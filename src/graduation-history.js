@@ -1,0 +1,128 @@
+import { addCommits, addComparisonPage, createTally, snapshotFromTally } from './graduation-compare.js'
+import { graduationDataPath } from './graduation-data.js'
+import { graduationGithub } from './graduation-github.js'
+import { releasePullRequests } from './graduation-releases.js'
+
+const day = 24 * 60 * 60 * 1000
+const perPage = 100
+const pagesPerRequest = 3
+
+function sameRelease(a, b) {
+  return a?.tag === b.tag && a.base === b.base && a.updatedAt === b.updatedAt && a.publishedAt === b.publishedAt
+}
+
+function ready(result) {
+  return { status: 'ready', ...result }
+}
+
+async function readPage(get, progress, tally, shas) {
+  const { baseSha, headSha, page } = progress
+  const pagination = 'per_page=' + perPage + '&page=' + page
+  if (baseSha) {
+    const comparison = await get('compare/' + baseSha + '...' + headSha + '?' + pagination)
+    return addComparisonPage(tally, comparison, sha => shas.push(sha))
+  }
+
+  // For the earliest published release include every commit reachable from the tag.
+  const commits = await get('commits?sha=' + headSha + '&' + pagination)
+  if (!Array.isArray(commits) || commits.length > perPage) throw new Error('Invalid GitHub commit history')
+  const processed = addCommits(tally, commits, sha => shas.push(sha))
+  if (commits.length === perPage) return false
+  tally.totalCommits = processed
+  return true
+}
+
+export async function getGraduationPhoto(env, release, { fetch: request = fetch } = {}) {
+  const repository = env.SOURCE_REPOSITORY || 'langgenius/dify'
+  const { tag, base } = release
+  const db = env.DB
+  const now = Date.now()
+  const row = await db.prepare('SELECT result, checked_at, locked_until, owner FROM graduation_history_photos WHERE repository=? AND tag=?')
+    .bind(repository, tag).first()
+  const cached = row?.result && JSON.parse(row.result)
+  const same = sameRelease(cached?.entry, release)
+  if (same && row.checked_at > now - day) return ready(cached)
+  if (row?.locked_until > now) {
+    if (same) return ready(cached)
+    if (!row.owner) {
+      throw Object.assign(new Error('GitHub rate limit'), { retryAfter: Math.ceil((row.locked_until - now) / 1000) })
+    }
+    return { status: 'pending' }
+  }
+
+  const owner = crypto.randomUUID()
+  const lease = await db.prepare(`INSERT INTO graduation_history_photos(repository,tag,owner,locked_until)
+    VALUES(?,?,?,?) ON CONFLICT(repository,tag) DO UPDATE SET owner=excluded.owner,locked_until=excluded.locked_until
+    WHERE graduation_history_photos.locked_until<=? AND graduation_history_photos.checked_at=? RETURNING progress`)
+    .bind(repository, tag, owner, now + 3 * 60 * 1000, now, row?.checked_at || 0).first()
+  if (!lease) return same ? ready(cached) : { status: 'pending' }
+
+  const get = (path, media) => graduationGithub(repository, path, env.GITHUB_TOKEN, request, media)
+  const clearSeen = () => db.prepare('DELETE FROM graduation_history_seen WHERE repository=? AND tag=?').bind(repository, tag)
+  // A superseded owner fails the CHECK constraint, rolling back its entire batch.
+  const save = (progress, result) => db.prepare(`UPDATE graduation_history_photos SET
+    locked_until=CASE WHEN owner=? THEN 0 ELSE -1 END, owner=NULL, progress=?, result=COALESCE(?,result),
+    checked_at=COALESCE(?,checked_at) WHERE repository=? AND tag=?`)
+    .bind(owner, progress && JSON.stringify(progress), result && JSON.stringify(result), result && Date.now(), repository, tag)
+
+  try {
+    let progress = lease.progress && JSON.parse(lease.progress)
+    const writes = []
+    if (!sameRelease(progress?.entry, release)) {
+      const resolve = ref => get('commits/' + encodeURIComponent(ref), 'application/vnd.github.sha')
+      const [baseSha, headSha, notes] = await Promise.all([
+        base ? resolve(base) : null, resolve(tag),
+        same ? null : get('releases/tags/' + encodeURIComponent(tag), 'application/vnd.github.full+json')
+      ])
+      if (notes && (notes.tag_name !== tag || notes.draft || notes.prerelease)) throw new Error('Release is no longer published')
+      const entry = { ...release, prs: notes ? releasePullRequests(repository, notes) : cached.entry.prs }
+      if (lease.progress) writes.push(clearSeen())
+
+      // Previously published editions may have been cached by the original five-photo Worker.
+      let previous = cached?.snapshot
+      if (!previous && baseSha) {
+        const old = await db.prepare('SELECT body FROM graduation_photo_assets WHERE repository=? AND path=? AND generation IS NOT NULL')
+          .bind(repository, graduationDataPath(tag, baseSha, headSha)).first()
+        if (old) previous = JSON.parse(old.body)
+      }
+      if (previous?.repository === repository && previous.tag === tag && previous.base === base &&
+          previous.baseSha === baseSha && previous.headSha === headSha) {
+        const result = { entry, snapshot: previous }
+        await db.batch([save(null, result), ...writes])
+        return ready(result)
+      }
+      progress = { entry, baseSha, headSha, page: 1 }
+    }
+
+    const tally = createTally(progress.tally)
+    const shas = []
+    let complete = false
+    for (let i = 0; i < pagesPerRequest && !complete; i++) {
+      complete = await readPage(get, progress, tally, shas)
+      progress.page++
+    }
+    if (shas.length) {
+      writes.push(db.prepare('INSERT INTO graduation_history_seen(repository,tag,sha) SELECT ?,?,value FROM json_each(?)')
+        .bind(repository, tag, JSON.stringify(shas)))
+    }
+    if (complete) {
+      const snapshot = snapshotFromTally(repository, { ...progress.entry, baseSha: progress.baseSha, headSha: progress.headSha }, tally)
+      const result = { entry: progress.entry, snapshot }
+      await db.batch([save(null, result), ...writes, clearSeen()])
+      return ready(result)
+    }
+    progress.tally = { ...tally, contributors: [...tally.contributors.values()] }
+    await db.batch([save(progress, null), ...writes])
+    return { status: 'pending' }
+  } catch (error) {
+    if (error.restart || String(error.message).includes('UNIQUE constraint failed: graduation_history_seen')) {
+      await db.batch([save(null, null), clearSeen()])
+    } else {
+      const retryAt = error.retryAfter ? Date.now() + error.retryAfter * 1000 : 0
+      await db.prepare('UPDATE graduation_history_photos SET locked_until=?,owner=NULL WHERE repository=? AND tag=? AND owner=?')
+        .bind(retryAt, repository, tag, owner).run()
+    }
+    if (same && !error.restart) return ready(cached)
+    throw error
+  }
+}

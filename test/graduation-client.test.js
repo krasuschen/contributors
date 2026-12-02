@@ -1,22 +1,19 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  graduationDataPath, loadGraduationManifest, loadGraduationSnapshot, observeGraduationManifest, resolveGraduationRelease
+  loadGraduationManifest, loadGraduationSnapshot, observeGraduationManifest, resolveGraduationRelease
 } from '../src/graduation-data.js'
 
 const repository = 'example/project'
 const older = { tag: '1.0.0', base: '0.9.0', publishedAt: '2025-01-01' }
 const latest = { tag: '1.0.1', base: '1.0.0', publishedAt: '2025-02-01' }
 
-test('follows the newest release, keeps explicit pins and recognizes links with a v prefix', () => {
-  const visited = new Map([[older.tag, older]])
-  const releases = [latest]
-  assert.equal(resolveGraduationRelease(releases, null, visited), latest)
-  assert.equal(resolveGraduationRelease(releases, older.tag, visited), older)
-  assert.equal(resolveGraduationRelease(releases, 'v1.0.1', visited), latest)
-  assert.equal(resolveGraduationRelease(releases, 'unknown', visited), latest)
-  const revision = { ...older, snapshot: graduationDataPath(older.tag, 'a'.repeat(40), 'b'.repeat(40)) }
-  assert.equal(resolveGraduationRelease([latest, revision], older.tag, visited), revision)
+test('follows the newest release, opens historical pins and never substitutes a missing tag', () => {
+  const releases = [latest, older]
+  assert.equal(resolveGraduationRelease(releases, null), latest)
+  assert.equal(resolveGraduationRelease(releases, older.tag), older)
+  assert.equal(resolveGraduationRelease(releases, 'v1.0.0'), older)
+  assert.equal(resolveGraduationRelease(releases, 'unknown'), undefined)
 })
 
 test('checks visible tabs every 15 minutes and coalesces focus, visibility and in-flight refreshes', async t => {
@@ -53,29 +50,110 @@ test('checks visible tabs every 15 minutes and coalesces focus, visibility and i
   finish()
 })
 
-test('loads only deployed assets, revalidates the directory and checks immutable snapshot revisions', async t => {
-  const baseURI = 'https://plaza.example/sub/graduation.html'
-  const baseSha = 'a'.repeat(40), headSha = 'b'.repeat(40)
-  const entry = { ...latest, snapshot: graduationDataPath(latest.tag, baseSha, headSha) }
-  const data = { repository, base: entry.base, tag: entry.tag, baseSha, headSha, countedCommits: 0, totalCommits: 0,
-    unattributedCommits: 0, botCommits: 0, compareUrl: 'https://github.com/example/project/compare/1.0.0...1.0.1', contributors: [] }
-  const seen = []
-  t.mock.method(globalThis, 'fetch', async (url, options) => {
-    seen.push([url.href, options.cache])
-    return Response.json(url.pathname.endsWith('release-photos.json') ? { repository, releases: [older, entry] } : data)
-  })
-  globalThis.document = { baseURI }
+function ready(entry) {
+  const repoUrl = 'https://github.com/' + repository
+  const compareUrl = entry.base === null ? repoUrl + '/commits/' + entry.tag : repoUrl + '/compare/' + entry.base + '...' + entry.tag
+  return {
+    status: 'ready', entry: { ...entry, prs: [] },
+    snapshot: { repository, tag: entry.tag, base: entry.base, compareUrl, countedCommits: 0, totalCommits: 0,
+      unattributedCommits: 0, botCommits: 0, contributors: [] }
+  }
+}
+
+function serve(t, handler) {
+  globalThis.document = { baseURI: 'https://plaza.example/sub/graduation.html' }
   t.after(() => { delete globalThis.document })
-  const manifest = await loadGraduationManifest()
-  assert.deepEqual(manifest.releases, [entry, older])
+  t.mock.method(globalThis, 'fetch', handler)
+}
+
+test('reads the full runtime catalog and fetches historical and first releases directly from the Worker', async t => {
+  const first = { tag: '0.2.1', base: null, publishedAt: '2023-01-01' }
+  const fix = { ...older, tag: '1.0.0-fix.1' }
+  const urls = []
+  serve(t, async (url, options) => {
+    urls.push(url.pathname)
+    assert.equal(url.origin, 'https://plaza.example')
+    assert.equal(options.cache, 'no-cache')
+    return Response.json(url.pathname.endsWith('/releases') ? { repository, releases: [first, fix, latest] }
+      : ready(url.pathname.endsWith(first.tag) ? first : fix))
+  })
+  assert.deepEqual((await loadGraduationManifest()).releases, [latest, fix, first])
   const { signal } = new AbortController()
-  assert.deepEqual(await loadGraduationSnapshot(entry, repository, signal), data)
-  assert.deepEqual(await loadGraduationSnapshot(latest, repository, signal), data)
-  assert.deepEqual(seen, [
-    [new URL('data/release-photos.json', baseURI).href, 'no-cache'],
-    [new URL(entry.snapshot, baseURI).href, 'default'],
-    [new URL(graduationDataPath(latest.tag), baseURI).href, 'no-cache']
-  ])
-  data.headSha = 'c'.repeat(40)
-  await assert.rejects(loadGraduationSnapshot(entry, repository, signal), /Invalid release snapshot/)
+  assert.deepEqual(await loadGraduationSnapshot(fix, repository, signal), ready(fix))
+  assert.deepEqual(await loadGraduationSnapshot(first, repository, signal), ready(first))
+  assert.deepEqual(urls, ['/api/graduation/releases', '/api/graduation/releases/1.0.0-fix.1', '/api/graduation/releases/0.2.1'])
+})
+
+test('resumes pending work after Retry-After and rejects a mismatched photo', async t => {
+  let read = 0
+  const responses = [
+    Response.json({ status: 'pending' }, { status: 202, headers: { 'Retry-After': '1' } }),
+    Response.json(ready(older)), Response.json(ready(latest))
+  ]
+  serve(t, () => responses[read++])
+  const { signal } = new AbortController()
+  let notified = 0
+  assert.deepEqual(await loadGraduationSnapshot(older, repository, signal, () => { notified++ }), ready(older))
+  assert.equal(notified, 1)
+  await assert.rejects(loadGraduationSnapshot(older, repository, signal), /Invalid release photo/)
+})
+
+test('switching away cancels pending polls immediately', async t => {
+  let requests = 0
+  serve(t, () => {
+    requests++
+    return Response.json({ status: 'pending' }, { status: 202, headers: { 'Retry-After': '300' } })
+  })
+  const controller = new AbortController()
+  const job = loadGraduationSnapshot(older, repository, controller.signal, () => {
+    queueMicrotask(() => controller.abort())
+  })
+  await assert.rejects(job, { name: 'AbortError' })
+  assert.equal(requests, 1)
+})
+
+test('waits for the server cooldown on a GitHub rate limit and allows switching away', async t => {
+  serve(t, () => Response.json({ error: 'graduationUnavailable' }, { status: 503, headers: { 'Retry-After': '60' } }))
+  const controller = new AbortController()
+  let retry
+  const job = loadGraduationSnapshot(older, repository, controller.signal, seconds => {
+    retry = seconds
+    controller.abort()
+  })
+  await assert.rejects(job, { name: 'AbortError' })
+  assert.equal(retry, 60)
+})
+
+test('a busy cold catalog automatically retries and a manual refresh replaces the pending timer', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let requests = 0
+  const available = { repository, releases: [latest] }
+  serve(t, () => {
+    requests++
+    return requests % 2 === 1
+      ? Response.json({ error: 'graduationUnavailable' }, { status: 503, headers: { 'Retry-After': '2' } })
+      : Response.json(available)
+  })
+  let loaded
+  const browser = new EventTarget()
+  browser.setInterval = () => {}
+  const refresh = observeGraduationManifest(async () => {
+    try { loaded = await loadGraduationManifest() } catch (error) { return error.retryAfter }
+  }, new EventTarget(), browser)
+  await refresh()
+  assert.equal(requests, 1)
+  t.mock.timers.tick(1999)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(requests, 1)
+  t.mock.timers.tick(1)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(requests, 2)
+  assert.deepEqual(loaded, available)
+
+  await refresh() // Another 503 schedules a fresh retry.
+  await refresh() // A manual click succeeds first.
+  assert.equal(requests, 4)
+  t.mock.timers.tick(2000)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(requests, 4)
 })

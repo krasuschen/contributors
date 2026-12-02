@@ -35,18 +35,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - name: Restore release photo snapshots
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
-        id: photo-cache
-        with:
-          key: dify-release-photos-v1-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: dify-release-photos-v1-
-          path: public/data/release-photo*.json
-      - name: Record restored photo content
-        id: restored-photos
-        env:
-          DIGEST: ${{ hashFiles('public/data/release-photo*.json') }}
-        run: echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
       - if: github.event_name == 'pull_request'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -57,16 +45,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run index
       - run: npm run build
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: npx wrangler d1 migrations apply dify-contributor-plaza --local
       - run: npx wrangler deploy --dry-run
-      - name: Cache updated release photo snapshots
-        if: github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && steps.restored-photos.outputs.digest != hashFiles('public/data/release-photo*.json')
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
-        with:
-          key: ${{ steps.photo-cache.outputs.cache-primary-key }}
-          path: public/data/release-photo*.json
       - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

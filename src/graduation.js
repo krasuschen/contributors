@@ -3,7 +3,7 @@ import './style.css'
 import './graduation.css'
 import { createPhotoStage, spriteIndex } from './graduation-stage.js'
 import { createGraduationAtlas, drawPortrait } from './graduation-atlas.js'
-import { loadGraduationManifest, loadGraduationSnapshot, observeGraduationManifest, resolveGraduationRelease, snapshotPath, versionLabel } from './graduation-data.js'
+import { loadGraduationManifest, loadGraduationSnapshot, observeGraduationManifest, resolveGraduationRelease, versionLabel } from './graduation-data.js'
 import { saveFile } from './share.js'
 
 const get = id => document.getElementById(id)
@@ -18,10 +18,7 @@ const status = get('status')
 
 const atlasReady = createGraduationAtlas(new URL('./', document.baseURI).href).catch(() => null)
 const releaseDate = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long', timeZone: 'UTC' })
-const loadedSnapshots = new Map()
-const visitedReleases = new Map()
 let directory
-let displayedEntry
 let pending
 let atlas
 let snapshot
@@ -110,12 +107,13 @@ function showRoster(data, entry) {
   stage = null
   download.disabled = true
   snapshot = data
-  displayedEntry = entry
   const { base, tag, contributors } = data
   showReleaseNotes(entry)
   get('compare').href = data.compareUrl
   get('total').textContent = `${contributors.length} 人`
-  get('method').textContent = `从 ${base} 到 ${tag} 共 ${data.totalCommits} 条提交，其中 ${data.botCommits} 条来自机器人，${data.unattributedCommits} 条未关联到个人账号。按本版提交数降序，从前排中央向两侧、再向后排安排站位。`
+  const range = base === null ? `截至首个版本 ${tag}` : `从 ${base} 到 ${tag}`
+  get('compare').textContent = base === null ? '查看版本提交' : '核对版本差异'
+  get('method').textContent = `${range}，共 ${data.totalCommits} 条提交，其中 ${data.botCommits} 条来自机器人，${data.unattributedCommits} 条未关联到个人账号。按本版提交数降序，从前排中央向两侧、再向后排安排站位。`
 
   ranks = []
   ties = new Map()
@@ -130,6 +128,8 @@ function showRoster(data, entry) {
   search.disabled = contributors.length === 0
   selection.hidden = contributors.length === 0
   if (contributors.length) selectMember(selected)
+  get('photo-panel').hidden = false
+  get('release-notes').hidden = false
 }
 
 function retryStatus(message, action) {
@@ -155,69 +155,81 @@ function paintPhoto() {
   download.disabled = false
 }
 
-function syncOptions(entry, pinned) {
-  const options = [['', `跟随最新版本（${versionLabel(directory.releases[0].tag)}）`]]
-  for (const { tag } of directory.releases) options.push([tag, versionLabel(tag)])
-  if (pinned && !options.some(([tag]) => tag === entry.tag)) options.push([entry.tag, versionLabel(entry.tag)])
-  if (options.length !== release.length || options.some(([tag, label], i) =>
-    release.options[i].value !== tag || release.options[i].text !== label)) {
-    release.replaceChildren(...options.map(([value, label]) => new Option(label, value)))
+function syncOptions(releases) {
+  const years = new Map()
+  const options = []
+  if (releases.length) options.push(new Option(`跟随最新版本（${versionLabel(releases[0].tag)}）`, ''))
+  for (const { tag, publishedAt } of releases) {
+    const year = new Date(publishedAt).getUTCFullYear()
+    if (!years.has(year)) {
+      const group = document.createElement('optgroup')
+      group.label = year + ' 年'
+      options.push(group)
+      years.set(year, group)
+    }
+    years.get(year).append(new Option(versionLabel(tag), tag))
   }
-  release.disabled = false
-  release.value = pinned ? entry.tag : ''
+  release.replaceChildren(...options)
+  release.disabled = releases.length === 0
+}
+
+function clearPhoto() {
+  snapshot = null
+  stage = null
+  get('photo-panel').hidden = true
+  get('release-notes').hidden = true
+  download.disabled = true
 }
 
 async function selectFromUrl() {
-  if (!directory?.releases.length) return
+  if (!directory) return
   const url = new URL(location.href)
   const requested = url.searchParams.get('release')
-  const entry = resolveGraduationRelease(directory.releases, requested, visitedReleases)
+  const entry = resolveGraduationRelease(directory.releases, requested)
+  const repository = directory.repository
+  if (!entry) {
+    pending?.controller.abort()
+    pending = null
+    release.selectedIndex = -1
+    clearPhoto()
+    get('summary').textContent = ''
+    status.textContent = requested
+      ? `历史目录中没有「${requested}」。请选择其他已发布版本。`
+      : '暂时没有已发布版本。'
+    return
+  }
   if (requested && requested !== entry.tag) {
     url.searchParams.set('release', entry.tag)
     history.replaceState(null, '', url)
   }
-  syncOptions(entry, Boolean(requested))
-  const { repository } = directory
-  const path = snapshotPath(entry)
-  const key = JSON.stringify([repository, entry.base, path])
-  if (pending?.key === key) {
-    // The release notes can change while the same snapshot is being fetched.
-    pending.entry = entry
-    return
-  }
+  release.value = requested ? entry.tag : ''
+  const key = JSON.stringify([repository, entry.tag, entry.base, entry.updatedAt])
+  if (pending?.key === key) return
   pending?.controller.abort()
-  pending = null
-  if (snapshot?.repository === repository && snapshot.base === entry.base && snapshotPath(displayedEntry) === path) {
-    if (JSON.stringify(entry) !== JSON.stringify(displayedEntry)) {
-      displayedEntry = entry
-      showReleaseNotes(entry)
-    }
-    visitedReleases.set(entry.tag, entry)
-    if (status.querySelector('button')) status.textContent = photoStatus()
-    return
-  }
-  const job = { key, entry, controller: new AbortController() }
+  const job = { key, controller: new AbortController() }
   pending = job
-  if (!snapshot) status.textContent = '正在加载版本名册…'
+  if (snapshot?.tag !== entry.tag || snapshot.repository !== repository) {
+    clearPhoto()
+    get('summary').textContent = `Dify ${versionLabel(entry.tag)} · ${releaseDate.format(new Date(entry.publishedAt))}发布`
+    status.textContent = '正在加载版本名册…'
+  }
   try {
-    const data = loadedSnapshots.get(key) || await loadGraduationSnapshot(entry, repository, job.controller.signal)
+    const result = await loadGraduationSnapshot(entry, repository, job.controller.signal, retryAfter => {
+      if (pending !== job) return
+      status.textContent = retryAfter ? `GitHub 暂时限制请求，约 ${Math.ceil(retryAfter / 60)} 分钟后自动重试。`
+        : `正在统计 ${versionLabel(entry.tag)} 的提交，完成后会自动显示合影…`
+    })
     if (pending !== job) return
-    loadedSnapshots.set(key, data)
-    visitedReleases.set(entry.tag, job.entry)
-    // A deployment can promote a bundled snapshot to an immutable URL
-    // without changing its contents. Keep the existing list and canvas then.
-    if (snapshot?.tag === data.tag && JSON.stringify(snapshot) === JSON.stringify(data)) {
-      displayedEntry = job.entry
-      showReleaseNotes(displayedEntry)
+    if (snapshot && JSON.stringify(snapshot) === JSON.stringify(result.snapshot)) {
+      showReleaseNotes(result.entry)
     } else {
-      showRoster(data, job.entry)
+      showRoster(result.snapshot, result.entry)
       paintPhoto()
     }
     status.textContent = photoStatus()
   } catch {
     if (pending !== job) return
-    const message = snapshot
-      ? `未能更新 ${versionLabel(entry.tag)}，当前显示 ${versionLabel(snapshot.tag)} 的版本名册。`
+    const message = snapshot ? `更新失败，当前显示上次加载的 ${versionLabel(entry.tag)} 合影。`
       : `未能加载 ${versionLabel(entry.tag)} 的版本名册。`
     retryStatus(message, selectFromUrl)
   } finally {
@@ -264,15 +276,14 @@ async function loadDirectory() {
   let next
   try {
     next = await loadGraduationManifest()
-  } catch {
-    if (!directory) retryStatus('未能加载版本列表。', refreshDirectory)
-    return
+  } catch (error) {
+    if (!directory) {
+      const message = error.retryAfter ? '历史版本目录暂时不可用，稍后会自动重试。' : '未能加载版本列表。'
+      retryStatus(message, refreshDirectory)
+    }
+    return error.retryAfter
   }
-  if (!next.releases.length) {
-    if (!directory) status.textContent = '暂时没有可查看的版本合影。'
-    return
-  }
-  if (directory && directory.repository !== next.repository) visitedReleases.clear()
+  if (!directory || JSON.stringify(directory.releases) !== JSON.stringify(next.releases)) syncOptions(next.releases)
   directory = next
   // Resolve against the current URL; the user may have switched during fetch.
   selectFromUrl()
@@ -282,7 +293,7 @@ atlasReady.then(result => {
   atlas = result
   if (snapshot) {
     paintPhoto()
-    if (!status.querySelector('button')) status.textContent = photoStatus()
+    if (!pending && !status.querySelector('button')) status.textContent = photoStatus()
   }
 })
 

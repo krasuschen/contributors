@@ -258,10 +258,9 @@ export function createPhotoStage(canvas, sprites, snapshot) {
     ctx.fillRect(0, rule, width, 1)
     const total = source.reduce((sum, p) => sum + p.count, 0)
     text(ctx, source.length + ' 位作者   /   ' + total + ' 次提交', 46, 1008, 'bold 23px "PingFang SC", sans-serif', '#283846')
-    const { repository, base, tag } = snapshot
-    const attribution = download
-      ? `github.com/${repository}/compare/${base}...${tag}`
-      : `${repository}   /   ${base} → ${tag}`
+    const { repository, base, tag, compareUrl } = snapshot
+    const range = base === null ? tag : `${base} → ${tag}`
+    const attribution = download ? compareUrl.replace('https://', '') : `${repository}   /   ${range}`
     text(ctx, attribution, width - 46, 1008, '19px Menlo, monospace', '#384b5c', 'right', 800)
     ctx.restore()
   }

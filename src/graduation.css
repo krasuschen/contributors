@@ -1,4 +1,6 @@
 .graduation-toolbar { flex-wrap: wrap; }
+.graduation-toolbar .studio-buttons { align-items: center; }
+.graduation #status:empty { margin: 0; }
 
 .graduation-photo {
   margin: 0;

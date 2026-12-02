@@ -6,7 +6,7 @@
   "workers_dev": true,
   "preview_urls": false,
   "triggers": {
-    "crons": ["35 * * * *"]
+    "crons": ["35 2 * * *"]
   },
   "vars": {
     "PROFILE_HOST": "contributor.langgenius.app"

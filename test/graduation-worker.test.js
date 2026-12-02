@@ -112,3 +112,38 @@ test('graduation routes reject writes and unrelated assets bypass graduation sto
 test('scheduled graduation refresh safely skips environments without the D1 binding', async () => {
   await worker.scheduled({ scheduledTime: Date.UTC(2026, 0, 1, 2, 35) }, {})
 })
+
+test('the history API lists and serves old releases from D1 without any built assets', async t => {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  for (const name of ['0005_graduation_catalog', '0006_graduation_history']) {
+    db.exec(readFileSync(new URL('../migrations/' + name + '.sql', import.meta.url), 'utf8'))
+  }
+  const env = {
+    DB: { prepare: sql => ({ bind: (...params) => ({ first: () => db.prepare(sql).get(...params) }) }) },
+    ASSETS: { fetch: () => assert.fail('runtime history should never fetch a static snapshot') }
+  }
+  t.mock.method(globalThis, 'fetch', () => assert.fail('fresh D1 entries should not need GitHub'))
+  const published = '2023-05-01T00:00:00Z'
+  const first = { tag: '0.2.1', base: null, publishedAt: published, updatedAt: published }
+  const later = { ...first, tag: '0.3.31-fix1', base: '0.3.31' }
+  const catalog = { repository, releases: [later, first] }
+  const now = Date.now()
+  db.prepare('INSERT INTO graduation_release_catalog(repository, body, checked_at, refresh_after) VALUES (?,?,?,?)')
+    .run(repository, JSON.stringify(catalog), now, now + 86400000)
+  const result = { entry: { ...first, prs: [] }, snapshot: { repository, tag: first.tag, base: null } }
+  db.prepare('INSERT INTO graduation_history_photos(repository, tag, result, checked_at) VALUES (?,?,?,?)')
+    .run(repository, first.tag, JSON.stringify(result), now)
+  db.prepare('INSERT INTO graduation_history_photos(repository, tag, owner, locked_until) VALUES (?,?,?,?)')
+    .run(repository, later.tag, 'active', now + 60000)
+  const path = '/api/graduation/releases'
+  assert.deepEqual(await (await worker.fetch(request(path), env)).json(), catalog)
+  assert.deepEqual(await (await worker.fetch(request(path + '/' + first.tag), env)).json(), { status: 'ready', ...result })
+  const pending = await worker.fetch(request(path + '/' + later.tag), env)
+  assert.equal(pending.status, 202)
+  assert.ok(Number(pending.headers.get('Retry-After')) > 0)
+  for (const suffix of ['/9.9.9', '/0.3.31%2Fother', '/%zz']) {
+    assert.equal((await worker.fetch(request(path + suffix), env)).status, 404)
+  }
+  assert.equal((await worker.fetch(request(path, 'POST'), env)).status, 405)
+})

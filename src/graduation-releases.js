@@ -1,19 +1,28 @@
-// Photo releases use stable major.minor.patch tags, with an optional v prefix or build suffix.
+// Dify also publishes numbered fixes (e.g. 0.9.1-fix1 and 1.10.1-fix.1) as stable releases.
 function version(tag) {
-  const match = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\+[\da-z-]+(?:\.[\da-z-]+)*)?$/i.exec(tag)
-  return match && match.slice(1).map(Number)
+  const match = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:hot)?fix\.?(\d+))?(?:\+[\da-z-]+(?:\.[\da-z-]+)*)?$/i.exec(tag)
+  return match && match.slice(1).map(part => Number(part || 0))
+}
+
+export function isGraduationTag(tag) {
+  return typeof tag === 'string' && Boolean(version(tag))
 }
 
 function compareVersions(a, b) {
-  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2]
+  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]
 }
 
 export const featuredTags = ['1.0.0', '1.0.1']
 
-export function photoReleases(releases, featured = featuredTags) {
-  const stable = releases.filter(item =>
-    !item.draft && !item.prerelease && Number.isFinite(Date.parse(item.published_at)) && version(item.tag_name)
+export function stablePhotoReleases(releases) {
+  return releases.filter(item =>
+    !item.draft && !item.prerelease && Number.isFinite(Date.parse(item.published_at)) && isGraduationTag(item.tag_name)
   ).sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at) || a.tag_name.localeCompare(b.tag_name))
+}
+
+// Shortlist used only by the optional static export CLI.
+export function photoReleases(releases, featured = featuredTags) {
+  const stable = stablePhotoReleases(releases)
   const selected = new Set(stable.slice(0, 3).map(item => item.tag_name))
   for (const tag of featured) {
     const historical = stable.find(item => item.tag_name === tag || item.tag_name === 'v' + tag)
@@ -35,7 +44,7 @@ function githubPath(value, repository) {
   return ''
 }
 
-export function releaseBase(repository, release, releases) {
+export function changelogBase(repository, release) {
   const tag = release.tag_name
   // Accept a comparison only from the official Full Changelog passage for this release.
   const passages = (release.body || '').matchAll(/\bfull changelog\b[^\n]*(?:\n[^\n]*)?/gi)
@@ -46,8 +55,13 @@ export function releaseBase(repository, release, releases) {
       if (match && match[2] === tag && match[1] !== tag && !/[:\s]|\.\./.test(match[1])) return match[1]
     }
   }
+  return null
+}
 
-  const target = version(tag)
+export function releaseBase(repository, release, releases, { allowInitial = false } = {}) {
+  const explicit = changelogBase(repository, release)
+  if (explicit) return explicit
+  const target = version(release.tag_name)
   let predecessor
   for (const item of releases) {
     const parts = version(item.tag_name)
@@ -56,8 +70,8 @@ export function releaseBase(repository, release, releases) {
         !parts || compareVersions(parts, target) >= 0) continue
     if (!predecessor || compareVersions(parts, version(predecessor.tag_name)) > 0) predecessor = item
   }
-  if (!predecessor) throw new Error('No published comparison or earlier stable release found for ' + tag)
-  return predecessor.tag_name
+  if (!predecessor && !allowInitial) throw new Error('No published comparison or earlier stable release found for ' + release.tag_name)
+  return predecessor?.tag_name ?? null
 }
 
 // GitHub renders shorthand references into /pull/ or /issues/ links. Keep only verified

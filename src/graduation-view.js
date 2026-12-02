@@ -21,14 +21,16 @@ document.querySelector('#app').innerHTML = `
         <p id="summary"></p>
       </div>
       <div class="studio-buttons">
-        <label class="languages">
+        <label class="result-meta" for="release">历史版本</label>
+        <span class="languages">
           ${icon('globe', 17)}
-          <select id="release" aria-label="选择 Dify 版本" disabled></select><i aria-hidden="true"></i>
-        </label>
+          <select id="release" disabled></select><i aria-hidden="true"></i>
+        </span>
         <button class="primary" type="button" id="download" disabled>${icon('download', 17)}下载合影</button>
       </div>
     </div>
-    <div class="studio-grid graduation-grid">
+    <p class="lookup-help" id="status" role="status"></p>
+    <div id="photo-panel" class="studio-grid graduation-grid" hidden>
       <figure class="graduation-photo">
         <canvas id="stage" width="1800" height="1040" aria-label="贡献者合影，可通过名册选择人物">通过名册查看成员及其提交记录。</canvas>
         <figcaption class="lookup-help">点击公仔，在名册中查看提交记录。公仔造型为示意。</figcaption>
@@ -49,7 +51,7 @@ document.querySelector('#app').innerHTML = `
         <div id="list" role="group" aria-label="按提交数排序的成员"></div>
       </aside>
     </div>
-    <div class="hero-links">
+    <div id="release-notes" class="hero-links" hidden>
       <details>
         <summary>站位怎么排？</summary>
         <p class="lookup-help" id="method"></p>
@@ -62,5 +64,4 @@ document.querySelector('#app').innerHTML = `
       <a class="text-link" id="compare">核对版本差异</a>
       <a class="text-link" id="release-link">GitHub 发布说明</a>
     </div>
-    <p class="lookup-help" id="status" role="status"></p>
   </main>`

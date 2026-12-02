@@ -1,5 +1,6 @@
 import { launchCampaign, launchSources, milestones } from './launch.js'
-import { syncGraduationPhotos } from './graduation-sync.js'
+import { graduationApi, graduationApiPath } from './graduation-api.js'
+import { getGraduationCatalog } from './graduation-catalog.js'
 import { githubAuth } from './oauth.js'
 import { profilePage } from './profile-pages.js'
 import { profileHost, profileUrl, publishProfile } from './profiles.js'
@@ -158,6 +159,9 @@ async function route(request, env, url) {
   if (url.pathname === '/api/launch-events') return launchEvent(request, env, url)
   if (url.pathname === '/api/profiles') return publishProfile(request, env, url)
   if (url.pathname.startsWith('/api/github/')) return githubAuth(request, env, url)
+  if (url.pathname === graduationApiPath || url.pathname.startsWith(graduationApiPath + '/')) {
+    return graduationApi(request, env)
+  }
   if (url.pathname.startsWith('/api/')) return new Response(null, { status: 404 })
   if (url.pathname === '/data/release-photos.json' || /^\/data\/release-photo-[^/]+\.json$/.test(url.pathname)) {
     return releasePhotoAsset(request, env, url.pathname)
@@ -166,11 +170,9 @@ async function route(request, env, url) {
 }
 
 export default {
-  async scheduled(controller, env) {
+  async scheduled(_controller, env) {
     if (!env.DB) return
-    const resumeOnly = new Date(controller.scheduledTime).getUTCHours() !== 2
-    const { status } = await syncGraduationPhotos(env, { resumeOnly })
-    console.info({ event: 'graduation_sync', status })
+    await getGraduationCatalog(env, { refresh: true })
   },
   async fetch(request, env) {
     const url = new URL(request.url)
