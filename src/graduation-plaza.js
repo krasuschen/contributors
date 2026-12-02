@@ -1,4 +1,5 @@
 import { drawDifyLogo, drawGraduationFigure, spriteIndex } from './graduation-stage.js'
+import { sceneMessages } from './graduation-scene-messages.js'
 
 const width = 1200
 const height = 700
@@ -107,7 +108,7 @@ const obstacles = [
   ...benches.map(([u, v]) => [u - 0.032, v - 0.018, u + 0.075, v + 0.026])
 ]
 
-function cottage(ctx) {
+function cottage(ctx, label) {
   const u = 0.523, v = 0.068, w = 0.306, d = 0.217, eave = 76
   const front = v + d
   const frontPoint = (t, z) => point(u + w * t, front, z)
@@ -171,22 +172,24 @@ function cottage(ctx) {
   // This sign belongs to the same clickable object as the roof and doorway.
   const [cx, anchorY] = point(u + w * 0.62, mid, ridge)
   const y = anchorY - 60
+  ctx.font = '600 21px "Helvetica Neue", system-ui, sans-serif'
+  const signWidth = Math.max(154, Math.min(310, Math.ceil(ctx.measureText(label).width) + 64))
+  const arrowX = cx + signWidth / 2 - 28
   line(ctx, [cx, y + 35], [cx, anchorY - 3], '#6f83af', 2)
   ctx.fillStyle = '#fff'
   ctx.strokeStyle = '#c3cee7'
   ctx.lineWidth = 1.4
   ctx.beginPath()
-  ctx.roundRect(cx - 77, y, 154, 38, 19)
+  ctx.roundRect(cx - signWidth / 2, y, signWidth, 38, 19)
   ctx.fill()
   ctx.stroke()
-  ctx.font = '600 21px "Helvetica Neue", "PingFang SC", sans-serif'
   ctx.textBaseline = 'middle'
   ctx.textAlign = 'center'
   ctx.fillStyle = ink
-  ctx.fillText('贡献小屋', cx - 9, y + 20)
-  line(ctx, [cx + 49, y + 22], [cx + 56, y + 15], blue, 2.2)
-  line(ctx, [cx + 49, y + 15], [cx + 56, y + 15], blue, 2.2)
-  line(ctx, [cx + 56, y + 15], [cx + 56, y + 22], blue, 2.2)
+  ctx.fillText(label, cx - 9, y + 20, signWidth - 64)
+  line(ctx, [arrowX, y + 22], [arrowX + 7, y + 15], blue, 2.2)
+  line(ctx, [arrowX, y + 15], [arrowX + 7, y + 15], blue, 2.2)
+  line(ctx, [arrowX + 7, y + 15], [arrowX + 7, y + 22], blue, 2.2)
 }
 
 function tree(ctx, u, v, variant) {
@@ -277,7 +280,7 @@ function step(p, elapsed) {
   if (p.remaining <= 0) p.wait = 0.35 + Math.random() * 1.45
 }
 
-export function createGraduationPlaza(canvas, sprites, snapshot, { onMember, onHouse, logo }) {
+export function createGraduationPlaza(canvas, sprites, snapshot, { onMember, onHouse, logo, language = 'en' }) {
   canvas.width = width
   canvas.height = height
   const ctx = canvas.getContext('2d')
@@ -285,7 +288,7 @@ export function createGraduationPlaza(canvas, sprites, snapshot, { onMember, onH
     floor(ctx)
     drawDifyLogo(ctx, logo, 54, 42, 172)
   })
-  const house = layer(673, 48, 399, 381, point(0.83, 0.29)[1], cottage)
+  const house = layer(673, 48, 399, 381, point(0.83, 0.29)[1], ctx => cottage(ctx, sceneMessages[language].house))
   const props = [house]
   for (const [i, [u, v]] of planted.entries()) {
     const [x, y] = point(u, v)

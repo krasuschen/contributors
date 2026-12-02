@@ -1,3 +1,5 @@
+import { sceneMessages } from './graduation-scene-messages.js'
+
 // Coordinates describe the entire photograph, independent of its display size.
 const width = 1800
 const height = 1040
@@ -112,7 +114,7 @@ function bunting(ctx, start, end) {
   }
 }
 
-function sky(ctx, snapshot, logo) {
+function sky(ctx, logo, title, titleFont) {
   ctx.fillStyle = gradient(ctx, 0, height, '#d6eaff', '#f4eeff')
   ctx.fillRect(0, 0, width, height)
   const light = ctx.createRadialGradient(920, 210, 10, 920, 210, 870)
@@ -149,10 +151,9 @@ function sky(ctx, snapshot, logo) {
   ctx.lineTo(0, height)
   ctx.fill()
 
-  const tag = snapshot.tag.replace(/^v/, '')
   const logoWidth = 210
   drawDifyLogo(ctx, logo, (width - logoWidth) / 2, 20, logoWidth)
-  text(ctx, 'Class of ' + tag, width / 2, 152, 'italic 64px Georgia, serif', '#283b6c', 'center', 1100)
+  text(ctx, title, width / 2, 152, titleFont, '#283b6c', 'center', 1100)
 }
 
 // Each riser has gently curved corners and a lip. Its rear edge sits behind
@@ -216,17 +217,22 @@ function selection(ctx, seat) {
 
 // sprites is a decoded 1152×1008 atlas. hit() accepts normalized coordinates.
 // draw() takes contributors in descending commit count, already tie-broken.
-export function createPhotoStage(canvas, sprites, snapshot, logo) {
+export function createPhotoStage(canvas, sprites, snapshot, logo, language = 'en') {
+  const copy = sceneMessages[language]
+  const title = copy.photoTitle(snapshot.tag.replace(/^v/, ''))
+  const titleFont = language === 'en' ? 'italic 64px Georgia, serif' : '64px serif'
+  canvas.lang = language
   canvas.width = width
   canvas.height = height
   let source = []
   let rows = []
   let flat = []
+  let totals = copy.totals(0, 0)
   function paint(target, selectedIndex, download) {
     const ctx = target.getContext('2d')
     ctx.save()
     ctx.scale(target.width / width, target.height / height)
-    sky(ctx, snapshot, logo)
+    sky(ctx, logo, title, titleFont)
     const floor = gradient(ctx, 300, 985, '#c4d2ef', '#c6cdeb')
     ctx.fillStyle = floor
     ctx.beginPath()
@@ -247,8 +253,7 @@ export function createPhotoStage(canvas, sprites, snapshot, logo) {
     ctx.fillRect(0, rule, width, height - rule)
     ctx.fillStyle = '#a8b3bf'
     ctx.fillRect(0, rule, width, 1)
-    const total = source.reduce((sum, p) => sum + p.count, 0)
-    text(ctx, source.length + ' 位作者   /   ' + total + ' 次提交', 46, 1008, 'bold 23px "PingFang SC", sans-serif', '#283846')
+    text(ctx, totals, 46, 1008, 'bold 23px system-ui, sans-serif', '#283846', 'left', 860)
     const { repository, base, tag, compareUrl } = snapshot
     const range = base === null ? tag : `${base} → ${tag}`
     const attribution = download ? compareUrl.replace('https://', '') : `${repository}   /   ${range}`
@@ -260,6 +265,7 @@ export function createPhotoStage(canvas, sprites, snapshot, logo) {
       source = contributors
       rows = arrange(source)
       flat = rows.flatMap(row => row.seats)
+      totals = copy.totals(source.length, source.reduce((sum, person) => sum + person.count, 0))
     }
     paint(canvas, selectedIndex, false)
   }
@@ -276,11 +282,12 @@ export function createPhotoStage(canvas, sprites, snapshot, logo) {
   }
   function exportPng() {
     const output = document.createElement('canvas')
+    output.lang = language
     output.width = width * 2
     output.height = height * 2
     paint(output, -1, true)
     return new Promise((resolve, reject) => {
-      output.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG 导出失败')), 'image/png')
+      output.toBlob(blob => blob ? resolve(blob) : reject(new Error(copy.exportError)), 'image/png')
     })
   }
   return { draw, hit, exportPng }

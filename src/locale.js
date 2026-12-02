@@ -1,7 +1,7 @@
 import { colorDefaults, colors, paletteLabels, partLabels, styles } from './options.js'
 
 const english = {
-  classPhoto: 'Class photo (中文)',
+  classPhoto: 'Release class photo',
   brand: 'Contributor Plaza', studioNav: 'Studio', plazaNav: 'Plaza', nav: 'Main navigation', language: 'Language', skip: 'Skip to content',
   heroLine1: 'Your first', heroLine2: 'Dify contribution',
   intro: 'Look up the first thing you contributed. Then make a 3D figure to remember it by.',
@@ -110,7 +110,7 @@ const chinese = {
 }
 
 const japanese = {
-  classPhoto: '集合写真（中文）',
+  classPhoto: 'リリースの集合写真',
   brand: 'コントリビューター広場', studioNav: 'スタジオ', plazaNav: '広場', nav: 'メインメニュー', language: '言語', skip: '本文へ移動',
   heroLine1: 'Dify への', heroLine2: '最初の貢献',
   intro: '最初に何をしたか振り返って、記念の 3D フィギュアを作ろう。',

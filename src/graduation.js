@@ -1,12 +1,15 @@
 import './graduation-view.js'
 import './style.css'
 import './graduation.css'
+import { graduationLanguage } from './graduation-language.js'
+import { graduationReleaseMessages } from './graduation-release-messages.js'
 import { spriteIndex } from './graduation-stage.js'
 import { createGraduationScenes } from './graduation-scenes.js'
 import { createGraduationHouse } from './graduation-house.js'
 import { createGraduationAtlas, drawPortrait } from './graduation-atlas.js'
 import { loadGraduationManifest, loadGraduationSnapshot, observeGraduationManifest, resolveGraduationRelease, versionLabel } from './graduation-data.js'
 
+const messages = graduationReleaseMessages(graduationLanguage)
 const get = id => document.getElementById(id)
 const portrait = document.querySelector('.portrait')
 const selection = document.querySelector('.graduation-selection')
@@ -14,14 +17,13 @@ const list = get('list')
 const search = get('search')
 const release = get('release')
 const status = get('status')
-const house = createGraduationHouse(get('open-house'))
-const scenes = createGraduationScenes(index => selectMember(index, true), () => house.open(), () => {
-  status.textContent = '合影导出失败，请重试。'
-})
+const house = createGraduationHouse(get('open-house'), graduationLanguage)
+const scenes = createGraduationScenes(index => selectMember(index, true), () => house.open(), message => {
+  status.textContent = message
+}, graduationLanguage)
 
 const atlasReady = createGraduationAtlas(new URL('./', document.baseURI).href).catch(() => null)
 const brandLogo = document.querySelector('.brand img')
-const releaseDate = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long', timeZone: 'UTC' })
 let directory
 let pending
 let atlas
@@ -39,9 +41,9 @@ function renderRows() {
     row.type = 'button'
     row.className = 'roster-figure member'
     row.dataset.index = String(index)
-    row.setAttribute('aria-label', `@${login}，${count} 次提交，排名第 ${ranks[index]}`)
+    row.setAttribute('aria-label', messages.memberLabel(login, count, ranks[index], ties.get(count) > 1))
     row.setAttribute('aria-pressed', String(index === selected))
-    for (const [tag, text] of [['span', ranks[index]], ['strong', login], ['b', count]]) {
+    for (const [tag, text] of [['span', messages.number(ranks[index])], ['strong', login], ['b', messages.number(count)]]) {
       const cell = document.createElement(tag)
       cell.textContent = text
       row.append(cell)
@@ -51,7 +53,7 @@ function renderRows() {
   if (!rows.length) {
     const empty = document.createElement('p')
     empty.className = 'empty'
-    empty.textContent = query ? '没有找到这个用户名。' : '这个版本没有可归属的提交。'
+    empty.textContent = query ? messages.noMatchingLogin : messages.noAttributedCommits
     rows.push(empty)
   }
   list.replaceChildren(...rows)
@@ -61,9 +63,8 @@ function selectMember(index, locate = false) {
   const member = snapshot?.contributors[index]
   if (!member) return
   selected = index
-  const rank = ties.get(member.count) > 1 ? '并列第' : '第'
   get('name').textContent = `@${member.login}`
-  get('position').textContent = `${member.count} 次提交 · ${rank} ${ranks[index]} 名`
+  get('position').textContent = messages.position(member.count, ranks[index], ties.get(member.count) > 1)
   get('commit').href = member.url
   if (atlas) drawPortrait(portrait, atlas.sheet, spriteIndex(member.login, index))
 
@@ -82,11 +83,15 @@ function selectMember(index, locate = false) {
   scenes.select(index)
 }
 
+function releaseHeading(entry) {
+  const date = messages.date(new Date(entry.publishedAt))
+  return `Dify ${versionLabel(entry.tag)} · ${messages.published(date)}`
+}
+
 function showReleaseNotes(entry) {
   const { repository, tag, contributors, countedCommits } = snapshot
   get('release-link').href = `https://github.com/${repository}/releases/tag/${encodeURIComponent(tag)}`
-  const date = releaseDate.format(new Date(entry.publishedAt))
-  get('summary').textContent = `Dify ${versionLabel(tag)} · ${date}发布 · ${contributors.length} 位提交作者，${countedCommits} 次可归属提交`
+  get('summary').textContent = `${releaseHeading(entry)} · ${messages.contributions(contributors.length, countedCommits)}`
   const prs = entry.prs || []
   const links = prs.map(({ number, url }) => {
     const link = document.createElement('a')
@@ -95,7 +100,7 @@ function showReleaseNotes(entry) {
     return link
   })
   get('release-pr-links').replaceChildren(...links.flatMap(link => [link, ' ']))
-  get('release-pr-count').textContent = `发布说明提到的 PR（${prs.length}）`
+  get('release-pr-count').textContent = messages.releasePrs(prs.length)
   get('release-prs').hidden = !prs.length
 }
 
@@ -110,13 +115,12 @@ function showRoster(data, entry) {
   scenes.clear()
   snapshot = data
   house.setRelease(data)
-  const { base, tag, contributors } = data
+  const { base, contributors } = data
   showReleaseNotes(entry)
   get('compare').href = data.compareUrl
-  get('total').textContent = `${contributors.length} 人`
-  const range = base === null ? `截至首个版本 ${tag}` : `从 ${base} 到 ${tag}`
-  get('compare').textContent = base === null ? '查看版本提交' : '核对版本差异'
-  get('method').textContent = `${range}，共 ${data.totalCommits} 条提交，其中 ${data.botCommits} 条来自机器人，${data.unattributedCommits} 条未关联到个人账号。按本版提交数降序，从前排中央向两侧、再向后排安排站位。`
+  get('total').textContent = messages.members(contributors.length)
+  get('compare').textContent = base === null ? messages.viewCommits : messages.compare
+  get('method').textContent = messages.method(data)
 
   ranks = []
   ties = new Map()
@@ -139,15 +143,15 @@ function retryStatus(message, action) {
   const retry = document.createElement('button')
   retry.type = 'button'
   retry.className = 'text-button'
-  retry.textContent = '重新加载'
+  retry.textContent = messages.retry
   retry.addEventListener('click', action, { once: true })
   status.replaceChildren(message + ' ', retry)
 }
 
 function photoStatus() {
-  if (atlas === undefined) return '正在生成公仔合影…'
-  if (!atlas) return '当前浏览器无法绘制公仔，可在名册中查看提交记录。'
-  return atlas.simplified ? '当前浏览器使用二维公仔合影。' : ''
+  if (atlas === undefined) return messages.drawing
+  if (!atlas) return messages.cannotDraw
+  return atlas.simplified ? messages.simplified : ''
 }
 
 function paintPhoto() {
@@ -160,12 +164,12 @@ function paintPhoto() {
 function syncOptions(releases) {
   const years = new Map()
   const options = []
-  if (releases.length) options.push(new Option(`跟随最新版本（${versionLabel(releases[0].tag)}）`, ''))
+  if (releases.length) options.push(new Option(messages.followLatest(versionLabel(releases[0].tag)), ''))
   for (const { tag, publishedAt } of releases) {
     const year = new Date(publishedAt).getUTCFullYear()
     if (!years.has(year)) {
       const group = document.createElement('optgroup')
-      group.label = year + ' 年'
+      group.label = messages.year(year)
       options.push(group)
       years.set(year, group)
     }
@@ -195,9 +199,7 @@ async function selectFromUrl() {
     release.selectedIndex = -1
     clearPhoto()
     get('summary').textContent = ''
-    status.textContent = requested
-      ? `历史目录中没有「${requested}」。请选择其他已发布版本。`
-      : '暂时没有已发布版本。'
+    status.textContent = requested ? messages.unknownRelease(requested) : messages.noReleases
     return
   }
   if (requested && requested !== entry.tag) {
@@ -212,14 +214,14 @@ async function selectFromUrl() {
   pending = job
   if (snapshot?.tag !== entry.tag || snapshot.repository !== repository) {
     clearPhoto()
-    get('summary').textContent = `Dify ${versionLabel(entry.tag)} · ${releaseDate.format(new Date(entry.publishedAt))}发布`
-    status.textContent = '正在加载版本名册…'
+    get('summary').textContent = releaseHeading(entry)
+    status.textContent = messages.loadingRoster
   }
   try {
     const result = await loadGraduationSnapshot(entry, repository, job.controller.signal, retryAfter => {
       if (pending !== job) return
-      status.textContent = retryAfter ? `GitHub 暂时限制请求，约 ${Math.ceil(retryAfter / 60)} 分钟后自动重试。`
-        : `正在统计 ${versionLabel(entry.tag)} 的提交，完成后会自动显示合影…`
+      status.textContent = retryAfter ? messages.rateLimited(Math.ceil(retryAfter / 60))
+        : messages.counting(versionLabel(entry.tag))
     })
     if (pending !== job) return
     if (snapshot && JSON.stringify(snapshot) === JSON.stringify(result.snapshot)) {
@@ -231,8 +233,8 @@ async function selectFromUrl() {
     status.textContent = photoStatus()
   } catch {
     if (pending !== job) return
-    const message = snapshot ? `更新失败，当前显示上次加载的 ${versionLabel(entry.tag)} 合影。`
-      : `未能加载 ${versionLabel(entry.tag)} 的版本名册。`
+    const tag = versionLabel(entry.tag)
+    const message = snapshot ? messages.updateFailed(tag) : messages.loadFailed(tag)
     retryStatus(message, selectFromUrl)
   } finally {
     if (pending === job) pending = null
@@ -254,17 +256,16 @@ list.addEventListener('click', event => {
 })
 
 async function loadDirectory() {
-  if (!directory) status.textContent = '正在加载版本列表…'
+  if (!directory) status.textContent = messages.loadingReleases
   let next
   try {
     next = await loadGraduationManifest()
   } catch (error) {
     if (!directory) {
-      let message = error.retryAfter ? '历史版本目录暂时不可用，稍后会自动重试。' : '未能加载版本列表。'
+      let message = error.retryAfter ? messages.catalogRetry : messages.catalogFailed
       if (error.missingApi) {
         message = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)
-          ? '本地预览缺少版本接口。请在项目中运行 npm run dev，再打开终端显示的地址。'
-          : '当前站点缺少版本接口，请检查 Worker 的部署。'
+          ? messages.missingLocalApi : messages.missingApi
       }
       retryStatus(message, refreshDirectory)
     }

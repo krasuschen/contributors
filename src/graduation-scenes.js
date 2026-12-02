@@ -1,16 +1,18 @@
 import { createPhotoStage } from './graduation-stage.js'
 import { createGraduationPlaza } from './graduation-plaza.js'
+import { sceneMessages } from './graduation-scene-messages.js'
 import { versionLabel } from './graduation-data.js'
 import { saveFile } from './share.js'
 
-export function createGraduationScenes(onMember, onHouse, onExportError) {
+export function createGraduationScenes(onMember, onHouse, onExportError, language = 'en') {
+  const copy = sceneMessages[language]
   const get = id => document.getElementById(id)
   const photoCanvas = get('stage'), plazaCanvas = get('wander-stage')
   const download = get('download'), motion = get('toggle-walk')
   const plazaTab = get('wander-tab'), photoTab = get('photo-tab')
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   let paused = reducedMotion.matches
-  let wandering = true
+  let wandering = !history.state?.graduationPhotoView
   let plaza, photo, snapshot
   let selected = 0
 
@@ -22,10 +24,8 @@ export function createGraduationScenes(onMember, onHouse, onExportError) {
     }
     motion.hidden = !wandering
     motion.disabled = !plaza
-    motion.textContent = paused ? '继续游走' : '暂停游走'
-    get('scene-hint').textContent = wandering
-      ? '点击公仔查看贡献，点击小屋查看本版合并的 PR。'
-      : '按提交数从前排中央向外排列。点击公仔可在名册中定位。'
+    motion.textContent = paused ? copy.resume : copy.pause
+    get('scene-hint').textContent = wandering ? copy.plazaHint : copy.photoHint
     plaza?.setPaused(!wandering || paused)
     if (!wandering && photo) photo.draw(snapshot.contributors, selected)
   }
@@ -66,7 +66,7 @@ export function createGraduationScenes(onMember, onHouse, onExportError) {
       const png = await active.exportPng()
       if (photo === active) saveFile(png, `dify-${versionLabel(tag)}-class-photo.png`)
     } catch {
-      if (photo === active) onExportError()
+      if (photo === active) onExportError(copy.exportError)
     } finally {
       if (photo === active) download.disabled = false
     }
@@ -83,10 +83,10 @@ export function createGraduationScenes(onMember, onHouse, onExportError) {
       clear()
       snapshot = data
       selected = index
-      photo = createPhotoStage(photoCanvas, sheet, data, logo)
+      photo = createPhotoStage(photoCanvas, sheet, data, logo, language)
       // Initialize the ranked arrangement for export even while the plaza is in view.
       photo.draw(data.contributors, index)
-      plaza = createGraduationPlaza(plazaCanvas, sheet, data, { onMember, onHouse, logo })
+      plaza = createGraduationPlaza(plazaCanvas, sheet, data, { onMember, onHouse, logo, language })
       plaza.select(index)
       download.disabled = false
       updateView()

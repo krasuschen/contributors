@@ -4,6 +4,7 @@ import { createStudio } from './studio.js'
 import { icon } from './icons.js'
 import { contributionIndex, contributionUrl, contributorNumber, lookup, normalizeLogin } from './github.js'
 import { messages } from './locale.js'
+import { languagePicker, pageLanguage, rememberLanguage } from './language-picker.js'
 import { colorFamilies, partColorFields, pickerGroups } from './options.js'
 import { languages, makeShareUrl, readShareUrl, saveFile } from './share.js'
 import { createShareDialog } from './share-dialog.js'
@@ -40,13 +41,9 @@ app.innerHTML = `
       <nav data-label="nav">
         <a href="#studio">${text('studioNav')}</a>
         <a href="#plaza">${text('plazaNav')}</a>
-        <a href="${base}graduation.html">${text('classPhoto')}</a>
+        <a id="class-photo-link" href="${base}graduation.html">${text('classPhoto')}</a>
       </nav>
-      <label class="languages">${icon('globe', 17)}<select id="language" data-label="language">
-        <option value="en" lang="en">English</option>
-        <option value="zh-CN" lang="zh-CN">简体中文</option>
-        <option value="ja" lang="ja">日本語</option>
-      </select><i aria-hidden="true"></i></label>
+      ${languagePicker()}
     </div>
   </header>
   <main class="page" id="main" tabindex="-1">
@@ -221,7 +218,7 @@ const sceneStatus = document.querySelector('#scene-status')
 const sceneFailure = document.querySelector('.scene-failure')
 const claimCaption = document.querySelector('#claim-caption')
 const claimCount = document.querySelector('#claim-count')
-let language = restored?.language || 'en'
+let language = restored?.language || pageLanguage(pageUrl, 'en')
 let strings = messages[language]
 let contribution
 let viewingShare = Boolean(shared)
@@ -636,6 +633,7 @@ function applyLanguage(next) {
   document.documentElement.lang = language
   document.title = `Dify · ${strings.brand}`
   languageField.value = language
+  document.querySelector('#class-photo-link').href = `${base}graduation.html?lang=${language}`
   document.querySelectorAll('[data-text]').forEach(node => { node.textContent = strings[node.dataset.text] })
   document.querySelectorAll('[data-label]').forEach(node => node.setAttribute('aria-label', strings[node.dataset.label]))
   document.querySelectorAll('[data-title]').forEach(node => { node.title = strings[node.dataset.title] })
@@ -713,7 +711,15 @@ function downloadSTL(model) {
   })
 }
 
-languageField.addEventListener('change', () => applyLanguage(languageField.value))
+languageField.addEventListener('change', () => {
+  applyLanguage(languageField.value)
+  rememberLanguage(language)
+  const url = new URL(location.href)
+  if (url.searchParams.has('lang') && !viewingShare) {
+    url.searchParams.set('lang', language)
+    history.replaceState(history.state, '', url)
+  }
+})
 document.querySelector('#find-own').addEventListener('click', event => {
   event.preventDefault()
   form.scrollIntoView({ block: 'center' })
