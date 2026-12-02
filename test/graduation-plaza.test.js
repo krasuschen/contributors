@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createGraduationPlaza } from '../src/graduation-plaza.js'
+import { createPhotoStage } from '../src/graduation-stage.js'
 
 test('wandering plaza shows the whole roster and releases its animation when paused, hidden or disposed', t => {
   const sheet = { width: 1152, height: 1008 }
-  let count = 0, positions = [], origin, label
+  const claimedSheet = { width: 1152, height: 168 }
+  const atlas = { spriteFor: login => login === 'person179' ? { sheet: claimedSheet, tile: 2 } : { sheet, tile: 0 } }
+  let count = 0, positions = [], origin, label, claimedCenter, maskSource
   const ctx = new Proxy({
     createLinearGradient: () => ({ addColorStop() {} }),
     createRadialGradient: () => ({ addColorStop() {} }),
@@ -12,7 +15,24 @@ test('wandering plaza shows the whole roster and releases its animation when pau
     translate: (x, y) => { origin = [x, y] },
     drawImage(image, ...args) {
       if (args.length === 2 && image.width === 1200) { count = 0; positions = [] }
-      if (image === sheet) { count++; positions.push(origin) }
+      if (args.length === 2) maskSource = image
+      if (args.length === 8 && (image === sheet || image === claimedSheet)) {
+        count++
+        positions.push(origin)
+        if (image === claimedSheet) {
+          assert.deepEqual(args.slice(0, 4), [288, 0, 144, 168])
+          claimedCenter = { clientX: origin[0], clientY: origin[1] - args[7] / 2 }
+        }
+      }
+    },
+    getImageData(x, y, w, h) {
+      const data = new Uint8ClampedArray(w * h * 4)
+      if (maskSource === claimedSheet) {
+        for (let row = 0; row < h; row++) {
+          data.fill(255, (row * w + 288) * 4, (row * w + 432) * 4)
+        }
+      }
+      return { data }
     },
     fillText: (text, x, y) => { label = { text, x, y } }
   }, { get: (obj, key) => obj[key] ?? (() => {}) })
@@ -44,9 +64,12 @@ test('wandering plaza shows the whole roster and releases its animation when pau
   const contributors = Array.from({ length: 180 }, (_, i) => ({ login: 'person' + i }))
   const canvas = new Canvas()
   let selected
-  const scene = createGraduationPlaza(canvas, sheet, { contributors }, { onMember: i => { selected = i } })
+  const scene = createGraduationPlaza(canvas, atlas, { contributors }, { onMember: i => { selected = i } })
   assert.equal(count, 180)
   assert.equal(frames.size, 0) // Reduced motion keeps the scene interactive.
+  canvas.dispatchEvent(Object.assign(new Event('click'), claimedCenter))
+  assert.equal(selected, 179)
+  selected = null
   scene.select(179)
   assert.equal(label.text, '@person179')
   const click = Object.assign(new Event('click'), { clientX: label.x, clientY: label.y })
@@ -75,4 +98,28 @@ test('wandering plaza shows the whole roster and releases its animation when pau
   selected = null
   canvas.dispatchEvent(click)
   assert.equal(selected, null)
+})
+
+test('ranked seats and the exported PNG use the same published and default sprites', async t => {
+  const draws = []
+  const ctx = new Proxy({
+    createLinearGradient: () => ({ addColorStop() {} }),
+    createRadialGradient: () => ({ addColorStop() {} }),
+    drawImage: (image, ...args) => draws.push([image, ...args.slice(0, 4)])
+  }, { get: (obj, key) => obj[key] ?? (() => {}) })
+  const canvas = { getContext: () => ctx }
+  const output = { ...canvas, toBlob: (callback, type) => callback(new Blob([], { type })) }
+  const previousDoc = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => output } })
+  t.after(() => previousDoc ? Object.defineProperty(globalThis, 'document', previousDoc) : delete globalThis.document)
+  const contributors = [{ login: 'claimed', count: 3 }, { login: 'other', count: 1 }]
+  const atlas = { spriteFor: login => login === 'claimed' ? { sheet: 'custom', tile: 9 } : { sheet: 'default', tile: 5 } }
+  const photo = createPhotoStage(canvas, atlas, { tag: 'v1.0.0', compareUrl: 'https://example.com/compare' })
+  photo.draw(contributors)
+  const expected = [['custom', 144, 168, 144, 168], ['default', 720, 0, 144, 168]]
+  assert.deepEqual(draws, expected)
+  draws.length = 0
+  const png = await photo.exportPng()
+  assert.equal(png.type, 'image/png')
+  assert.deepEqual(draws, expected)
 })

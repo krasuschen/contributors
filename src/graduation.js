@@ -3,10 +3,10 @@ import './style.css'
 import './graduation.css'
 import { graduationLanguage } from './graduation-language.js'
 import { graduationReleaseMessages } from './graduation-release-messages.js'
-import { spriteIndex } from './graduation-stage.js'
 import { createGraduationScenes } from './graduation-scenes.js'
 import { createGraduationHouse } from './graduation-house.js'
-import { createGraduationAtlas, drawPortrait } from './graduation-atlas.js'
+import { createClaimedAtlas, createGraduationAtlas, drawPortrait } from './graduation-atlas.js'
+import { loadPublicClaims } from './public-claims.js'
 import { loadGraduationManifest, loadGraduationSnapshot, observeGraduationManifest, resolveGraduationRelease, versionLabel } from './graduation-data.js'
 
 const messages = graduationReleaseMessages(graduationLanguage)
@@ -22,11 +22,17 @@ const scenes = createGraduationScenes(index => selectMember(index, true), () => 
   status.textContent = message
 }, graduationLanguage)
 
-const atlasReady = createGraduationAtlas(new URL('./', document.baseURI).href).catch(() => null)
+const assetBase = new URL('./', document.baseURI).href
 const brandLogo = document.querySelector('.brand img')
+const defaultAtlas = Promise.all([
+  createGraduationAtlas(assetBase).catch(() => null), brandLogo.decode().catch(() => null)
+]).then(([result]) => result)
+const claimsUrl = new URL('/api/claims', document.baseURI)
 let directory
 let pending
 let atlas
+let claims = new Map()
+let renderedLooks
 let snapshot
 let selected = 0
 let ranks = []
@@ -66,7 +72,7 @@ function selectMember(index, locate = false) {
   get('name').textContent = `@${member.login}`
   get('position').textContent = messages.position(member.count, ranks[index], ties.get(member.count) > 1)
   get('commit').href = member.url
-  if (atlas) drawPortrait(portrait, atlas.sheet, spriteIndex(member.login, index))
+  if (atlas) drawPortrait(portrait, atlas.spriteFor(member.login, index))
 
   if (locate && search.value) {
     search.value = ''
@@ -113,6 +119,8 @@ function showRoster(data, entry) {
     get('release-prs').open = false
   }
   scenes.clear()
+  atlas = undefined
+  portrait.getContext('2d')?.clearRect(0, 0, portrait.width, portrait.height)
   snapshot = data
   house.setRelease(data)
   const { base, contributors } = data
@@ -154,11 +162,22 @@ function photoStatus() {
   return atlas.simplified ? messages.simplified : ''
 }
 
-function paintPhoto() {
-  if (!snapshot || !atlas) return
-  scenes.show(snapshot, atlas.sheet, selected, brandLogo)
+async function paintPhoto(job, published) {
+  const [fallback, entries] = await Promise.all([defaultAtlas, published])
+  if (pending !== job) return
+  if (entries) claims = new Map(entries.map(({ login, figure }) => [login.toLowerCase(), figure]))
+  // Only rebuild the scene when a member of this release changes their published look.
+  const looks = JSON.stringify(snapshot.contributors.map(({ login }) => claims.get(login.toLowerCase())))
+  if (atlas && renderedLooks === looks) return
+  const next = fallback && await createClaimedAtlas(assetBase, fallback, snapshot.contributors, claims, job.controller.signal)
+    .catch(() => null)
+  if (pending !== job) return
+  atlas = next ?? fallback
+  renderedLooks = next ? looks : undefined
+  if (!atlas) return
+  scenes.show(snapshot, atlas, selected, brandLogo)
   const member = snapshot.contributors[selected]
-  if (member) drawPortrait(portrait, atlas.sheet, spriteIndex(member.login, selected))
+  if (member) drawPortrait(portrait, atlas.spriteFor(member.login, selected))
 }
 
 function syncOptions(releases) {
@@ -212,6 +231,9 @@ async function selectFromUrl() {
   pending?.controller.abort()
   const job = { key, controller: new AbortController() }
   pending = job
+  const claimsSignal = AbortSignal.any([job.controller.signal, AbortSignal.timeout(5000)])
+  // Keep already-loaded outfits if the optional public roster is temporarily unavailable.
+  const published = loadPublicClaims(claimsUrl, claimsSignal).catch(() => null)
   if (snapshot?.tag !== entry.tag || snapshot.repository !== repository) {
     clearPhoto()
     get('summary').textContent = releaseHeading(entry)
@@ -228,8 +250,10 @@ async function selectFromUrl() {
       showReleaseNotes(result.entry)
     } else {
       showRoster(result.snapshot, result.entry)
-      paintPhoto()
+      status.textContent = photoStatus()
     }
+    await paintPhoto(job, published)
+    if (pending !== job) return
     status.textContent = photoStatus()
   } catch {
     if (pending !== job) return
@@ -276,14 +300,6 @@ async function loadDirectory() {
   // Resolve against the current URL; the user may have switched during fetch.
   selectFromUrl()
 }
-
-Promise.all([atlasReady, brandLogo.decode().catch(() => null)]).then(([result]) => {
-  atlas = result
-  if (snapshot) {
-    paintPhoto()
-    if (!pending && !status.querySelector('button')) status.textContent = photoStatus()
-  }
-})
 
 const refreshDirectory = observeGraduationManifest(loadDirectory, document, window)
 refreshDirectory()

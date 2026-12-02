@@ -1,4 +1,4 @@
-import { drawDifyLogo, drawGraduationFigure, spriteIndex } from './graduation-stage.js'
+import { drawDifyLogo, drawGraduationFigure } from './graduation-stage.js'
 import { sceneMessages } from './graduation-scene-messages.js'
 
 const width = 1200
@@ -243,7 +243,7 @@ function chooseDestination(person) {
   person.wait = 0.25
 }
 
-function walkers(contributors) {
+function walkers(contributors, atlas) {
   // Stratified starting positions keep even a large release readable before the first step.
   const span = Math.ceil(Math.sqrt(contributors.length * 1.65)) + 2
   const sites = []
@@ -260,7 +260,7 @@ function walkers(contributors) {
   }
   if (sites.length) sites[0] = { u: 0.48, v: 0.58 }
   return contributors.map(({ login }, i) => ({
-    ...sites[i], login, index: i, tile: spriteIndex(login, i), speed: 18 + Math.random() * 23,
+    ...sites[i], login, index: i, sprite: atlas.spriteFor(login, i), speed: 18 + Math.random() * 23,
     phase: Math.random() * Math.PI * 2, remaining: 0, wait: Math.random() * 0.65, flip: false
   }))
 }
@@ -280,7 +280,7 @@ function step(p, elapsed) {
   if (p.remaining <= 0) p.wait = 0.35 + Math.random() * 1.45
 }
 
-export function createGraduationPlaza(canvas, sprites, snapshot, { onMember, onHouse, logo, language = 'en' }) {
+export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHouse, logo, language = 'en' }) {
   canvas.width = width
   canvas.height = height
   const ctx = canvas.getContext('2d')
@@ -298,7 +298,7 @@ export function createGraduationPlaza(canvas, sprites, snapshot, { onMember, onH
     const [x, y] = point(u, v)
     props.push(layer(Math.floor(x) - 28, Math.floor(y) - 38, 93, 72, y + 15, ctx => bench(ctx, u, v)))
   }
-  const people = walkers(snapshot.contributors)
+  const people = walkers(snapshot.contributors, atlas)
   const items = [...props, ...people]
   const size = Math.max(27, Math.min(99, Math.sqrt(200000 / Math.max(1, people.length))))
   let selected = -1, hovered = -1, frame = 0, previous = 0, visible = true, disposed = false
@@ -320,7 +320,7 @@ export function createGraduationPlaza(canvas, sprites, snapshot, { onMember, onH
     ctx.save()
     ctx.translate(p.x, p.feet)
     if (p.flip) ctx.scale(-1, 1)
-    drawGraduationFigure(ctx, sprites, p.tile, -w / 2, -p.h, w, p.h)
+    drawGraduationFigure(ctx, p.sprite.sheet, p.sprite.tile, -w / 2, -p.h, w, p.h)
     ctx.restore()
   }
 
@@ -390,8 +390,9 @@ export function createGraduationPlaza(canvas, sprites, snapshot, { onMember, onH
       } else {
         const u = 0.5 + (p.flip ? -1 : 1) * (x - p.x) / (p.h * tileRatio)
         const v = 1 + (y - p.feet) / p.h
+        const { sheet, tile } = p.sprite
         if (u >= 0 && u < 1 && v >= 0 && v < 1 &&
-            opaque(sprites, (p.tile % 8 + u) * 144, (Math.floor(p.tile / 8) + v) * 168)) return p
+            opaque(sheet, (tile % 8 + u) * 144, (Math.floor(tile / 8) + v) * 168)) return p
       }
     }
     return null

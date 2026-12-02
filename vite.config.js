@@ -1,8 +1,9 @@
 import { defineConfig, loadEnv } from 'vite'
 import { resolve } from 'node:path'
-import { graduationApi, graduationApiPath } from './src/graduation-api.js'
+import { graduationApiPath } from './src/graduation-api.js'
+import worker from './src/worker.js'
 
-// Run the same archive API against Wrangler's persistent local D1 during Vite development.
+// Run the release archive and public figure roster against Wrangler's persistent local D1.
 function graduationDevelopmentApi() {
   return {
     name: 'graduation-development-api',
@@ -10,12 +11,12 @@ function graduationDevelopmentApi() {
       let platform
       server.httpServer?.once('close', () => platform?.then(instance => instance.dispose()).catch(() => {}))
       server.middlewares.use(async (req, res, next) => {
-        const url = new URL(req.url, 'http://localhost')
-        if (url.pathname !== graduationApiPath && !url.pathname.startsWith(graduationApiPath + '/')) return next()
+        const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost'))
+        if (url.pathname !== '/api/claims' && url.pathname !== graduationApiPath && !url.pathname.startsWith(graduationApiPath + '/')) return next()
         try {
           platform ??= import('wrangler').then(({ getPlatformProxy }) => getPlatformProxy({ remoteBindings: false }))
           const { env } = await platform
-          const response = await graduationApi(new Request(url, { method: req.method }), env)
+          const response = await worker.fetch(new Request(url, { method: req.method }), env)
           res.writeHead(response.status, Object.fromEntries(response.headers))
           res.end(await response.text())
         } catch (error) {

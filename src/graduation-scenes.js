@@ -79,14 +79,14 @@ export function createGraduationScenes(onMember, onHouse, onExportError, languag
   }
   return {
     clear,
-    show(data, sheet, index, logo) {
+    show(data, atlas, index, logo) {
       clear()
       snapshot = data
       selected = index
-      photo = createPhotoStage(photoCanvas, sheet, data, logo, language)
+      photo = createPhotoStage(photoCanvas, atlas, data, logo, language)
       // Initialize the ranked arrangement for export even while the plaza is in view.
       photo.draw(data.contributors, index)
-      plaza = createGraduationPlaza(plazaCanvas, sheet, data, { onMember, onHouse, logo, language })
+      plaza = createGraduationPlaza(plazaCanvas, atlas, data, { onMember, onHouse, logo, language })
       plaza.select(index)
       download.disabled = false
       updateView()

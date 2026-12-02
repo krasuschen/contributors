@@ -1,10 +1,11 @@
 import { createPlaza } from './plaza.js'
-import { counts, initial, normalizeFigure, palettes, partColor, parts, randomFigure } from './figurine.js'
+import { counts, initial, palettes, partColor, parts, randomFigure } from './figurine.js'
 import { createStudio } from './studio.js'
 import { icon } from './icons.js'
 import { contributionIndex, contributionUrl, contributorNumber, lookup, normalizeLogin } from './github.js'
 import { messages } from './locale.js'
 import { languagePicker, pageLanguage, rememberLanguage } from './language-picker.js'
+import { loadPublicClaims } from './public-claims.js'
 import { colorFamilies, partColorFields, pickerGroups } from './options.js'
 import { languages, makeShareUrl, readShareUrl, saveFile } from './share.js'
 import { createShareDialog } from './share-dialog.js'
@@ -842,12 +843,7 @@ if (attribution.source !== 'direct' || attribution.campaign) trackLaunch('view',
 
 async function loadRoster() {
   try {
-    if (!import.meta.env.DEV) {
-      const response = await fetch(new URL('api/claims', absoluteBase), { signal: AbortSignal.timeout(15_000) })
-      if (!response.ok) throw new Error('Public roster unavailable')
-      const entries = await response.json()
-      publicEntries = entries.map(({ login, figure, url }) => ({ login, figure: normalizeFigure(figure), url }))
-    }
+    publicEntries = await loadPublicClaims(new URL('api/claims', absoluteBase))
     rosterStatus = ''
     focusFigure(featuredLogin)
   } catch {

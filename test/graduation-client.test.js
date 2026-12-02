@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { loadPublicClaims } from '../src/public-claims.js'
+import { initial } from '../src/selection.js'
 import {
   loadGraduationManifest, loadGraduationSnapshot, observeGraduationManifest, resolveGraduationRelease
 } from '../src/graduation-data.js'
@@ -65,6 +67,25 @@ function serve(t, handler) {
   t.after(() => { delete globalThis.document })
   t.mock.method(globalThis, 'fetch', handler)
 }
+
+test('the public roster restores older published looks and isolates malformed claims', async t => {
+  const url = new URL('https://plaza.example/api/claims')
+  const profile = 'https://plaza.example/figures/owner'
+  const controller = new AbortController()
+  const fetcher = t.mock.method(globalThis, 'fetch', (input, options) => {
+    assert.equal(input, url)
+    assert.equal(options.signal, controller.signal)
+    return Response.json([
+      { login: 'Owner', figure: { hair: 3 }, url: profile },
+      null, { login: 'broken', figure: null }, { login: '', figure: {} }
+    ])
+  })
+  assert.deepEqual(await loadPublicClaims(url, controller.signal), [
+    { login: 'Owner', figure: { ...initial, hair: 3 }, url: profile }
+  ])
+  fetcher.mock.mockImplementation(() => Response.json({ error: 'unavailable' }, { status: 503 }))
+  await assert.rejects(loadPublicClaims(url), /unavailable/)
+})
 
 test('reads the full runtime catalog and fetches historical and first releases directly from the Worker', async t => {
   const first = { tag: '0.2.1', base: null, publishedAt: '2023-01-01' }

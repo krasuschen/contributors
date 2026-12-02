@@ -27,7 +27,7 @@ export function drawDifyLogo(ctx, logo, x, y, width) {
 
 // Front rows fill first. Inside a row, the nearest available seat to its
 // center fills first, with equal-distance seats taken from left to right.
-function arrange(contributors) {
+function arrange(contributors, atlas) {
   if (!contributors.length) return []
   const rowCount = Math.max(1, Math.round(Math.sqrt(contributors.length / 3.35)))
   const sizes = Array.from({ length: rowCount }, () => Math.floor(contributors.length / rowCount))
@@ -59,7 +59,9 @@ function arrange(contributors) {
     }).sort((a, b) => Math.abs(a.offset) - Math.abs(b.offset) || a.offset - b.offset)
     for (const seat of seats) {
       seat.index = index
-      seat.person = contributors[index++]
+      seat.person = contributors[index]
+      seat.sprite = atlas.spriteFor(seat.person.login, index)
+      index++
     }
     return { baseline, depth, seats }
   })
@@ -187,8 +189,8 @@ function riser(ctx, row, topWidth) {
   ctx.stroke()
 }
 
-function paintPerson(ctx, sprites, seat, selected) {
-  const { x, y, h, person, index } = seat
+function paintPerson(ctx, seat, selected) {
+  const { x, y, h, sprite } = seat
   const w = (h * tileWidth) / tileHeight
   ellipse(ctx, x + 1, y - 1, w * 0.29, h * 0.043, '#5a65863b')
   if (selected) {
@@ -198,8 +200,7 @@ function paintPerson(ctx, sprites, seat, selected) {
     ctx.ellipse(x, y - 2, w * 0.38, h * 0.056, 0, 0, Math.PI * 2)
     ctx.stroke()
   }
-  const tile = spriteIndex(person.login, index)
-  drawGraduationFigure(ctx, sprites, tile, x - w / 2, y - h * (165 / 168), w, h)
+  drawGraduationFigure(ctx, sprite.sheet, sprite.tile, x - w / 2, y - h * (165 / 168), w, h)
 }
 
 function selection(ctx, seat) {
@@ -215,9 +216,9 @@ function selection(ctx, seat) {
   text(ctx, label, x, y + 14, 'bold 22px "Helvetica Neue", sans-serif', '#fff', 'center', w - 17)
 }
 
-// sprites is a decoded 1152×1008 atlas. hit() accepts normalized coordinates.
+// hit() accepts normalized coordinates.
 // draw() takes contributors in descending commit count, already tie-broken.
-export function createPhotoStage(canvas, sprites, snapshot, logo, language = 'en') {
+export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en') {
   const copy = sceneMessages[language]
   const title = copy.photoTitle(snapshot.tag.replace(/^v/, ''))
   const titleFont = language === 'en' ? 'italic 64px Georgia, serif' : '64px serif'
@@ -245,7 +246,7 @@ export function createPhotoStage(canvas, sprites, snapshot, logo, language = 'en
     for (const row of orderedRows) {
       const stageWidth = 1670 + (1 - row.depth) * 105
       riser(ctx, row, stageWidth)
-      for (const seat of row.seats) paintPerson(ctx, sprites, seat, seat.index === selectedIndex)
+      for (const seat of row.seats) paintPerson(ctx, seat, seat.index === selectedIndex)
     }
     if (flat[selectedIndex]) selection(ctx, flat[selectedIndex])
     const rule = 973
@@ -263,7 +264,7 @@ export function createPhotoStage(canvas, sprites, snapshot, logo, language = 'en
   function draw(contributors, selectedIndex = -1) {
     if (source !== contributors) {
       source = contributors
-      rows = arrange(source)
+      rows = arrange(source, atlas)
       flat = rows.flatMap(row => row.seats)
       totals = copy.totals(source.length, source.reduce((sum, person) => sum + person.count, 0))
     }
