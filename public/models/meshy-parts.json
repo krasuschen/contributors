@@ -183,6 +183,11 @@
     "minY": -0.12
   },
   {
+    "part": "hair",
+    "index": 6,
+    "file": "hair-6.glb"
+  },
+  {
     "part": "mouth",
     "index": 0,
     "file": "mouth-0.glb"

@@ -18,6 +18,8 @@ test('figure links round-trip the complete selection, locale, and public handle'
   const space = { ...initial, hair: 5, eyes: 5, ears: 5, body: 5, shoes: 5, extras: 6 }
   const spaceUrl = makeShareUrl(url, space, 'crazywoola', 'zh-CN')
   assert.deepEqual(readShareUrl(spaceUrl.hash), { figure: space, login: 'crazywoola', language: 'zh-CN' })
+  const longHair = { ...space, hair: 6, dye: 3 }
+  assert.deepEqual(readShareUrl(makeShareUrl(url, longHair, 'crazywoola', 'en').hash), { figure: longHair, login: 'crazywoola', language: 'en' })
   assert.deepEqual(readShareUrl('#figure=1000000000100').figure, initial)
   const painted = { ...space, eyeColor: 7, noseColor: 3, mouthColor: 2, earColor: 4, armColor: 1, shoeColor: 8, accessoryColor: 5 }
   const paintedUrl = makeShareUrl(url, painted, 'crazywoola', 'en')
@@ -51,7 +53,12 @@ test('the print export fuses installed parts into an outward, closed, connected 
   const directory = new URL('../public/models/', import.meta.url)
   t.mock.method(globalThis, 'fetch', async url => new Response(await readFile(new URL(new URL(url).pathname.split('/').at(-1), directory))))
   const footwear = Array.from({ length: counts.shoes }, (_, shoes) => ({ ...initial, shoes }))
-  for (const figure of [...footwear, { ...initial, hair: 4, arms: 1, ears: 4, extras: 4, shoes: 4 }, { ...initial, hair: 5, eyes: 5, ears: 5, body: 5, shoes: 5, extras: 6 }]) {
+  const featured = [
+    { ...initial, hair: 4, arms: 1, ears: 4, extras: 4, shoes: 4 },
+    { ...initial, hair: 5, eyes: 5, ears: 5, body: 5, shoes: 5, extras: 6 },
+    { ...initial, hair: 6, body: 4, ears: 4, extras: 1 }
+  ]
+  for (const figure of [...footwear, ...featured]) {
     assert.equal(await loadParts('https://example.test/', figure), figure.extras ? 9 : 8)
     const bytes = printableSTL(figure)
     const view = new DataView(bytes)

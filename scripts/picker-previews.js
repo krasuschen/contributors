@@ -27,6 +27,7 @@ const accessories = [
   [0.11, 1.23, 0.29, 0.56, front],
   [0.37, 3.03, 0.47, 0.45, front]
 ]
+const longHairView = [0, 2.48, 0.08, 1.13, [0.28, 0.23, 1]]
 
 const button = document.querySelector('#render')
 const status = document.querySelector('#status')
@@ -51,7 +52,8 @@ async function makeSheet() {
     for (const [row, part] of parts.entries()) {
       for (let index = 0; index < counts[part]; index++) {
         const option = { ...initial, hair: 1, [part]: index }
-        const [x, y, z, size, angle] = part === 'extras' ? accessories[index] : views[part]
+        const view = part === 'hair' && index === 6 ? longHairView : views[part]
+        const [x, y, z, size, angle] = part === 'extras' ? accessories[index] : view
         const camera = new T.OrthographicCamera(-size, size, size, -size, 0.1, 30)
         const center = new T.Vector3(x, y, z)
         camera.position.fromArray(angle).normalize().multiplyScalar(8).add(center)

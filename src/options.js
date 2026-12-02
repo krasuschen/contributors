@@ -7,7 +7,7 @@ export const pickerGroups = {
 export const partLabels = { hair: 'Hair', eyes: 'Eyes', nose: 'Nose', mouth: 'Mouth', ears: 'Ears', body: 'Clothes', arms: 'Arms', shoes: 'Shoes', extras: 'Accessories' }
 
 export const styles = {
-  hair: ['Side part', 'Curls', 'Quiff', 'Bob', 'Top knot', 'Space buns'],
+  hair: ['Side part', 'Curls', 'Quiff', 'Bob', 'Top knot', 'Space buns', 'Long waves'],
   eyes: ['Bean', 'Round', 'Half-closed', 'Smiling', 'Raised brow', 'Star eyes'],
   nose: ['Button', 'Rounded', 'Long', 'Low bridge', 'Pointed'],
   mouth: ['Grin', 'Big smile', 'Surprised', 'Smirk', 'Laugh'],

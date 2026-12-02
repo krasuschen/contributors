@@ -14,8 +14,8 @@ import { identifyPrompt, jobs, pilotPrompt, previewRequest } from '../scripts/me
 const taskId = '018a210d-8ba4-705c-b111-1f1776f7f578'
 const savedPilot = { type: 'text-to-3d-preview', id: taskId, prompt: pilotPrompt, status: 'IN_PROGRESS' }
 
-test('the approved plan covers every modeled style in exactly 51 T2 previews', () => {
-  assert.equal(jobs.length, 51)
+test('the approved plan covers every modeled style in exactly 52 T2 previews', () => {
+  assert.equal(jobs.length, 52)
   assert.equal(new Set(jobs.map(job => job.slot)).size, jobs.length)
   for (const [part, options] of Object.entries(counts)) {
     const first = part === 'extras' ? 1 : 0

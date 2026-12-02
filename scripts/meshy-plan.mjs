@@ -11,7 +11,8 @@ const descriptions = {
     'A short removable hairpiece with a raised quiff sweeping from left to right.',
     'A chin-length removable bob hairpiece with thick straight fringe and two rounded side locks.',
     'A swept-back removable hairpiece with a prominent round bun at the high back.',
-    'A removable doll hairpiece with two large round space buns high on opposite sides, attached to a smoothly rounded scalp cap with a short center-parted fringe.'
+    'A removable doll hairpiece with two large round space buns high on opposite sides, attached to a smoothly rounded scalp cap with a short center-parted fringe.',
+    'One removable shoulder-length wavy hairstyle for a round vinyl doll. A center part, a smooth rounded crown and two thick wavy locks falling past the shoulders. Keep a wide open U-shaped face opening between the locks. The back is a continuous flowing curtain of thick rounded waves. Make the hairstyle a single solid part. No face, head, visible skin, neck, bust, facial features, hair accessories, or individual strands.'
   ],
   eyes: [
     'One dark raised eye shaped like a tall rounded bean, with a slightly inward tilt.',
