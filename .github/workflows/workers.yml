@@ -80,4 +80,9 @@ jobs:
           name: worker-assets
           path: dist
       - run: npx wrangler d1 migrations apply dify-contributor-plaza --remote
-      - run: npx wrangler deploy
+      - name: Publish Worker version
+        run: |
+          output=$(mktemp)
+          WRANGLER_OUTPUT_FILE_PATH="$output" npx wrangler versions upload
+          version=$(jq -er 'select(.type == "version-upload") | .version_id | strings | select(length > 0)' "$output")
+          npx wrangler versions deploy "${version}@100%" --yes
