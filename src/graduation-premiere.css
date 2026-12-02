@@ -1,0 +1,26 @@
+.graduation-photo .premiere-stage { cursor: default; }
+.premiere-player { margin-top: 12px; }
+.premiere-controls { display: flex; align-items: center; gap: 12px; }
+.premiere-controls input { flex: 1; min-width: 0; accent-color: var(--blue); }
+.premiere-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.premiere-entry {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px 16px;
+  align-items: center;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.premiere-reviews { flex-shrink: 0; }
+@media (max-width: 600px) {
+  .premiere-entry { align-items: flex-start; flex-direction: column; }
+}
+.premiere-steps { display: flex; gap: 4px; }
+.premiere-steps .soft, .premiere-speed { min-height: 38px; padding: 6px 8px; }
+@media (max-width: 620px) {
+  .premiere-controls { display: grid; grid-template-columns: auto auto 1fr auto; gap: 6px; }
+  .premiere-controls input { grid-column: 1 / -1; grid-row: 2; width: 100%; min-height: 30px; }
+  .premiere-count { justify-self: end; }
+}

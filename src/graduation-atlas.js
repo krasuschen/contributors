@@ -1,3 +1,5 @@
+import { claimForMember } from './public-claims.js'
+import { githubId } from './github.js'
 import * as T from 'three'
 import { editions } from './editions.js'
 import { makeFigure, partColor } from './figurine.js'
@@ -171,24 +173,30 @@ export async function createGraduationAtlas(base) {
 
 export async function createClaimedAtlas(base, fallback, contributors, claims, signal) {
   signal?.throwIfAborted()
-  const byLogin = new Map(), byFigure = new Map(), looks = []
-  for (const { login } of contributors) {
-    const key = login.toLowerCase()
-    const figure = claims.get(key)
+  const byLogin = new Map(), byId = new Map(), byFigure = new Map(), looks = []
+  for (const member of contributors) {
+    const key = member.login.toLowerCase()
+    const figure = claimForMember(claims, member)
     if (!figure) continue
     const config = JSON.stringify(figure)
     if (!byFigure.has(config)) {
       byFigure.set(config, looks.length)
       looks.push({ figure, rotation: 0 })
     }
-    byLogin.set(key, byFigure.get(config))
+    const tile = byFigure.get(config)
+    const id = githubId(member.githubId)
+    if (id) byId.set(id, tile)
+    byLogin.set(key, { id, tile })
   }
   if (!looks.length) return fallback
   const { sprites, simplified } = await renderSprites(looks, base, fallback.simplified, signal)
   return {
     simplified,
-    spriteFor(login, index) {
-      return sprites[byLogin.get(login?.toLowerCase())] ?? fallback.spriteFor(login, index)
+    spriteFor(login, index, memberId) {
+      const named = byLogin.get(login?.toLowerCase())
+      const id = githubId(memberId)
+      const tile = id ? byId.get(id) ?? (named?.id ? undefined : named?.tile) : named?.tile
+      return sprites[tile] ?? fallback.spriteFor(login, index, id)
     }
   }
 }

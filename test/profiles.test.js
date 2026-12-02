@@ -152,6 +152,7 @@ test('a verified contributor can publish and update a crawlable profile at one p
   const roster = await (await run('/api/claims')).json()
   assert.equal(roster.length, 1)
   assert.equal(roster[0].login, 'craft-v2')
+  assert.equal(roster[0].githubId, '100')
   assert.equal(roster[0].figure.hair, 1)
 
   database.prepare('INSERT INTO public_claims (login, figure) VALUES (?, ?)').run('legacy', JSON.stringify(initial))

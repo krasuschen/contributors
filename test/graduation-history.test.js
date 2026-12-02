@@ -1,3 +1,4 @@
+import { addCommits, createTally } from '../src/graduation-compare.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
@@ -150,4 +151,18 @@ test('a concurrent request waits for the owner without issuing a second upstream
     .run(repository, release.tag, 'another', Date.now() + 60000)
   assert.deepEqual(await photo(), { status: 'pending' })
   assert.deepEqual(calls, [])
+})
+
+
+test('resumed attribution follows an account across renames and separates a reused handle', () => {
+  const tally = createTally({ countedCommits: 3, contributors: [
+    { login: 'early', count: 2, url: 'commit1' }, { login: 'late', count: 1, url: 'commit1' }
+  ] })
+  const authors = [{ login: 'early', id: 42 }, { login: 'late', id: 42 }, { login: 'early', id: 77 }]
+  const commits = authors.map((author, index) => ({ sha: String(index).padStart(40, '0'), html_url: 'commit2', author: { ...author, type: 'User' } }))
+  addCommits(tally, commits, () => {})
+  const resumed = createTally({ ...tally, contributors: [...tally.contributors.values()] })
+  assert.deepEqual([...resumed.contributors.values()].map(({ githubId, login, count }) => [githubId, login, count]), [
+    ['42', 'late', 5], ['77', 'early', 1]
+  ])
 })

@@ -27,7 +27,7 @@ export function drawDifyLogo(ctx, logo, x, y, width) {
 
 // Front rows fill first. Inside a row, the nearest available seat to its
 // center fills first, with equal-distance seats taken from left to right.
-function arrange(contributors, atlas) {
+export function arrangePhotoSeats(contributors, atlas) {
   if (!contributors.length) return []
   const rowCount = Math.max(1, Math.round(Math.sqrt(contributors.length / 3.35)))
   const sizes = Array.from({ length: rowCount }, () => Math.floor(contributors.length / rowCount))
@@ -60,7 +60,7 @@ function arrange(contributors, atlas) {
     for (const seat of seats) {
       seat.index = index
       seat.person = contributors[index]
-      seat.sprite = atlas.spriteFor(seat.person.login, index)
+      seat.sprite = atlas.spriteFor(seat.person.login, index, seat.person.githubId)
       index++
     }
     return { baseline, depth, seats }
@@ -189,7 +189,7 @@ function riser(ctx, row, topWidth) {
   ctx.stroke()
 }
 
-function paintPerson(ctx, seat, selected) {
+export function drawPhotoFigure(ctx, seat, selected = false) {
   const { x, y, h, sprite } = seat
   const w = (h * tileWidth) / tileHeight
   ellipse(ctx, x + 1, y - 1, w * 0.29, h * 0.043, '#5a65863b')
@@ -216,12 +216,27 @@ function selection(ctx, seat) {
   text(ctx, label, x, y + 14, 'bold 22px "Helvetica Neue", sans-serif', '#fff', 'center', w - 17)
 }
 
+export function drawPhotoBackdrop(ctx, logo, title, language) {
+  const titleFont = language === 'en' ? 'italic 64px Georgia, serif' : '64px serif'
+  sky(ctx, logo, title, titleFont)
+  ctx.fillStyle = gradient(ctx, 300, 985, '#c4d2ef', '#c6cdeb')
+  ctx.beginPath()
+  ctx.moveTo(0, 490)
+  ctx.quadraticCurveTo(width / 2, 359, width, 465)
+  ctx.lineTo(width, height)
+  ctx.lineTo(0, height)
+  ctx.fill()
+}
+
+export function drawPhotoRiser(ctx, row) {
+  riser(ctx, row, 1670 + (1 - row.depth) * 105)
+}
+
 // hit() accepts normalized coordinates.
 // draw() takes contributors in descending commit count, already tie-broken.
 export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en') {
   const copy = sceneMessages[language]
   const title = copy.photoTitle(snapshot.tag.replace(/^v/, ''))
-  const titleFont = language === 'en' ? 'italic 64px Georgia, serif' : '64px serif'
   canvas.lang = language
   canvas.width = width
   canvas.height = height
@@ -233,20 +248,11 @@ export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en')
     const ctx = target.getContext('2d')
     ctx.save()
     ctx.scale(target.width / width, target.height / height)
-    sky(ctx, logo, title, titleFont)
-    const floor = gradient(ctx, 300, 985, '#c4d2ef', '#c6cdeb')
-    ctx.fillStyle = floor
-    ctx.beginPath()
-    ctx.moveTo(0, 490)
-    ctx.quadraticCurveTo(width / 2, 359, width, 465)
-    ctx.lineTo(width, height)
-    ctx.lineTo(0, height)
-    ctx.fill()
+    drawPhotoBackdrop(ctx, logo, title, language)
     const orderedRows = [...rows].reverse()
     for (const row of orderedRows) {
-      const stageWidth = 1670 + (1 - row.depth) * 105
-      riser(ctx, row, stageWidth)
-      for (const seat of row.seats) paintPerson(ctx, seat, seat.index === selectedIndex)
+      drawPhotoRiser(ctx, row)
+      for (const seat of row.seats) drawPhotoFigure(ctx, seat, seat.index === selectedIndex)
     }
     if (flat[selectedIndex]) selection(ctx, flat[selectedIndex])
     const rule = 973
@@ -264,7 +270,7 @@ export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en')
   function draw(contributors, selectedIndex = -1) {
     if (source !== contributors) {
       source = contributors
-      rows = arrange(source, atlas)
+      rows = arrangePhotoSeats(source, atlas)
       flat = rows.flatMap(row => row.seats)
       totals = copy.totals(source.length, source.reduce((sum, person) => sum + person.count, 0))
     }

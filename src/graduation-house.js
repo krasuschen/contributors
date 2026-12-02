@@ -3,7 +3,7 @@ import { houseMessages } from './graduation-house-messages.js'
 import { icon } from './icons.js'
 import './graduation-house.css'
 
-function recordRow(record, strings, mergedTime) {
+function recordRow(record, strings, mergedTime, onReview) {
   const row = document.createElement('li')
   const link = document.createElement('a')
   link.className = 'result-link'
@@ -21,11 +21,19 @@ function recordRow(record, strings, mergedTime) {
   time.dateTime = record.mergedAt
   time.textContent = mergedTime.format(new Date(record.mergedAt)) + ' UTC'
   meta.append(record.author ? '@' + record.author + ' · ' : '', strings.mergedAt, time)
-  row.append(link, meta)
+  const review = document.createElement('button')
+  review.type = 'button'
+  review.className = 'text-button'
+  review.dataset.number = String(record.number)
+  review.textContent = strings.roundtable
+  review.setAttribute('aria-label', strings.roundtable + ' · #' + record.number)
+  review.setAttribute('aria-haspopup', 'dialog')
+  review.addEventListener('click', () => onReview(record, review))
+  row.append(link, meta, review)
   return row
 }
 
-export function createGraduationHouse(trigger, language = 'zh-CN') {
+export function createGraduationHouse(trigger, language, feed, onReview) {
   const strings = houseMessages[language]
   const mergedTime = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
   const dialog = document.createElement('dialog')
@@ -53,8 +61,7 @@ export function createGraduationHouse(trigger, language = 'zh-CN') {
   const retry = dialog.querySelector('.text-button')
   const list = dialog.querySelector('ol')
   let release
-  let job
-  let timer
+  let unsubscribe
   let records = []
   let message = ''
 
@@ -62,68 +69,36 @@ export function createGraduationHouse(trigger, language = 'zh-CN') {
     const query = search.value.trim().toLowerCase()
     const matches = records.filter(record =>
       (`#${record.number} ${record.title} @${record.author || ''}`).toLowerCase().includes(query))
-    const focused = list.contains(document.activeElement) ? document.activeElement.dataset.number : null
-    list.replaceChildren(...matches.map(record => recordRow(record, strings, mergedTime)))
-    if (focused) list.querySelector(`a[data-number="${focused}"]`)?.focus({ preventScroll: true })
+    const focus = list.contains(document.activeElement) && document.activeElement
+    const number = focus?.dataset?.number
+    list.replaceChildren(...matches.map(record => recordRow(record, strings, mergedTime, onReview)))
+    if (number) list.querySelector(`${focus.tagName}[data-number="${number}"]`)?.focus({ preventScroll: true })
     field.hidden = !records.length
     const count = query ? strings.matches(matches.length, records.length) : strings.total(records.length)
     status.textContent = records.length ? [count, message].filter(Boolean).join(' · ') : message || strings.empty
   }
 
   function stop() {
-    clearTimeout(timer)
-    job?.abort()
-    job = null
+    unsubscribe?.()
+    unsubscribe = undefined
   }
 
-  async function load() {
-    stop()
-    if (!release || !dialog.open) return
-    const request = new AbortController()
-    job = request
-    retry.hidden = true
-    if (!records.length) status.textContent = strings.loading
-    try {
-      const response = await fetch('/api/graduation/releases/' + encodeURIComponent(release.tag) + '/merges', {
-        cache: 'no-store', signal: AbortSignal.any([request.signal, AbortSignal.timeout(75000)])
-      })
-      if (request.signal.aborted) return
-      const wait = Number(response.headers.get('Retry-After'))
-      let pending
-      if (response.status === 503 && Number.isFinite(wait) && wait > 0) {
-        message = strings.cooldown(Math.ceil(wait / 60))
-        retry.hidden = false
-        pending = true
-      } else {
-        if (!response.ok) throw new Error('Missing merge records')
-        const data = await response.json()
-        if (request.signal.aborted) return
-        if (!['pending', 'ready'].includes(data?.status) || !Array.isArray(data.records) ||
-            data.records.some(item => !Number.isSafeInteger(item?.number) || item.number <= 0 ||
-              item.url !== `https://github.com/${release.repository}/pull/${item.number}` ||
-              typeof item.title !== 'string' || !Number.isFinite(Date.parse(item.mergedAt)))) {
-          throw new Error('Invalid merge records')
-        }
-        records = data.records.sort((a, b) => Date.parse(b.mergedAt) - Date.parse(a.mergedAt) || b.number - a.number)
-        pending = data.status === 'pending'
-        message = pending ? strings.checking : ''
-        if (pending && wait >= 60) message = strings.resume(Math.ceil(wait / 60))
-      }
-      render()
-      if (pending) timer = setTimeout(load, Math.max(1, Math.min(3600, wait || 3)) * 1000)
-    } catch {
-      if (request.signal.aborted) return
-      message = strings.unavailable
-      retry.hidden = false
-      render()
-    }
+  function receive(state) {
+    records = state.records
+    retry.hidden = state.status !== 'error'
+    if (state.status === 'error') message = strings.unavailable
+    else if (state.status === 'loading') message = strings.loading
+    else if (state.status === 'pending') {
+      message = state.retryAfter >= 60 ? strings.resume(Math.ceil(state.retryAfter / 60)) : strings.checking
+    } else message = ''
+    render()
   }
 
   function open() {
     if (!release || dialog.open) return
     caption.textContent = strings.release(versionLabel(release.tag))
     dialog.showModal()
-    load()
+    unsubscribe = feed.subscribe(receive)
   }
 
   function close() {
@@ -148,7 +123,7 @@ export function createGraduationHouse(trigger, language = 'zh-CN') {
   trigger.setAttribute('aria-controls', dialog.id)
   trigger.addEventListener('click', open)
   search.addEventListener('input', render)
-  retry.addEventListener('click', load)
+  retry.addEventListener('click', feed.retry)
   dialog.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
       event.preventDefault()

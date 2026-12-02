@@ -2,7 +2,7 @@ const minuteCount = n => `${n} ${n === 1 ? 'minute' : 'minutes'}`
 
 export const houseMessages = {
   en: {
-    title: 'Contribution cottage', close: 'Close contribution cottage',
+    title: 'Contribution cottage', roundtable: 'Review roundtable', close: 'Close contribution cottage',
     search: 'Search merged pull requests', placeholder: 'Search by PR number, title, or author',
     retry: 'Try again', list: 'Pull requests by merge time',
     source: 'Each PR is matched to the release by its merge commit.',
@@ -16,7 +16,7 @@ export const houseMessages = {
     resume: n => `Checking resumes in about ${minuteCount(n)}.`
   },
   'zh-CN': {
-    title: '贡献小屋', close: '关闭贡献小屋',
+    title: '贡献小屋', roundtable: '评审圆桌', close: '关闭贡献小屋',
     search: '搜索合并记录', placeholder: '搜索 PR 编号、标题或作者',
     retry: '重新加载', list: '按合并时间排序的 PR',
     source: '按 PR 的合并提交核对版本归属。',
@@ -30,7 +30,7 @@ export const houseMessages = {
     resume: n => `约 ${n} 分钟后继续核对。`
   },
   ja: {
-    title: '貢献の小屋', close: '貢献の小屋を閉じる',
+    title: '貢献の小屋', roundtable: 'レビュー円卓', close: '貢献の小屋を閉じる',
     search: 'マージ済み PR を検索', placeholder: 'PR 番号、タイトル、作成者で検索',
     retry: '再読み込み', list: 'マージ日時順の PR',
     source: 'マージコミットを照合し、このリリースに含まれる PR を表示します。',

@@ -259,8 +259,8 @@ function walkers(contributors, atlas) {
     sites[j] = site
   }
   if (sites.length) sites[0] = { u: 0.48, v: 0.58 }
-  return contributors.map(({ login }, i) => ({
-    ...sites[i], login, index: i, sprite: atlas.spriteFor(login, i), speed: 18 + Math.random() * 23,
+  return contributors.map(({ login, githubId }, i) => ({
+    ...sites[i], login, index: i, sprite: atlas.spriteFor(login, i, githubId), speed: 18 + Math.random() * 23,
     phase: Math.random() * Math.PI * 2, remaining: 0, wait: Math.random() * 0.65, flip: false
   }))
 }
@@ -420,6 +420,10 @@ export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHou
   paint()
   schedule()
   return {
+    setAtlas(next) {
+      for (const p of people) p.sprite = next.spriteFor(p.login, p.index, snapshot.contributors[p.index].githubId)
+      paint()
+    },
     select(index) { selected = index; paint() },
     setPaused(value) { paused = value; schedule() },
     dispose() {
@@ -434,3 +438,5 @@ export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHou
     }
   }
 }
+
+export { floor as drawPlazaFloor, cottage as drawPlazaCottage, point as plazaPoint }

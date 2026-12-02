@@ -1,3 +1,6 @@
+@import './graduation-premiere.css';
+@import './graduation-relay.css';
+
 .graduation-toolbar { flex-wrap: wrap; }
 .graduation-toolbar .studio-buttons { align-items: center; }
 .graduation #status:empty { margin: 0; }
@@ -8,7 +11,7 @@
 }
 
 .graduation-scene-tools { flex-wrap: wrap; margin-bottom: 10px; }
-.graduation-scene-tools .picker-tabs { grid-template-columns: repeat(2, auto); }
+.graduation-scene-tools .picker-tabs { grid-template-columns: repeat(4, minmax(0, auto)); max-width: 100%; }
 .graduation-scene-tools .picker-tab { min-height: 34px; padding-inline: 14px; }
 .graduation-caption { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
 .graduation-caption button { min-height: 38px; font-size: .875rem; }
@@ -63,4 +66,8 @@
 
 @media (max-width: 860px) {
   .graduation-roster #list { max-height: 16rem; }
+}
+
+@media (max-width: 620px) {
+  .graduation-scene-tools .picker-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
 }

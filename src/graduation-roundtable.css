@@ -1,0 +1,90 @@
+.share-dialog.graduation-roundtable {
+  width: min(40rem, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.graduation-roundtable .share-dialog-heading { align-items: flex-start; }
+.roundtable-pr { display: inline-block; margin-top: 4px; overflow-wrap: anywhere; }
+.roundtable-room {
+  position: relative;
+  height: clamp(13rem, 32vh, 19rem);
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 50% 52%, var(--panel) 36%, var(--accent));
+}
+.roundtable-desk {
+  position: absolute;
+  inset: 26% 18%;
+  border: 2px solid #899bdc;
+  background: radial-gradient(ellipse at 46% 32%, #f7f9ff, #ced9fa);
+  box-shadow: 0 8px 0 -2px #97a9dd, 0 17px 14px -8px #445a9c47;
+  border-radius: 50%;
+}
+.roundtable-card {
+  position: absolute;
+  z-index: 1;
+  transform: translate(-50%, -50%) rotate(-9deg);
+  border: 1px solid var(--blue);
+  border-radius: 5px;
+  background: var(--panel);
+  padding: 3px 6px;
+  color: var(--blue);
+  font-size: .75rem;
+  font-weight: 760;
+  box-shadow: 1px 2px 0 #717fc767;
+  pointer-events: none;
+}
+.roundtable-seat {
+  position: absolute;
+  z-index: 2;
+  width: clamp(4rem, 17%, 6rem);
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  color: var(--ink);
+  border: 0;
+  padding: 0;
+  background: transparent;
+  transform: translate(-50%, -50%);
+}
+.roundtable-seat canvas { display: block; width: auto; height: clamp(2.7rem, 7.5vh, 4.6rem); }
+.roundtable-seat span {
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: inherit;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 6px;
+  font-size: .6875rem;
+  font-weight: 680;
+}
+.roundtable-seat[aria-pressed="true"] span { border-color: var(--blue); color: var(--blue); }
+.roundtable-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+.roundtable-controls[hidden] { display: none; }
+.roundtable-controls .soft { min-height: 36px; padding: 6px 9px; }
+.roundtable-controls select {
+  flex: 1 1 9rem;
+  min-width: 0;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding-inline: 6px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: .8125rem;
+}
+.roundtable-review { margin: 12px 0; padding-inline-start: 12px; border-inline-start: 3px solid var(--blue); }
+.roundtable-review strong, .roundtable-review time:not([hidden]) { display: block; }
+.roundtable-review p { margin: 6px 0; white-space: pre-line; overflow-wrap: anywhere; }
+.roundtable-review .text-link { font-size: .8125rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .roundtable-card, .roundtable-seat { transition: left .45s ease, top .45s ease; }
+}

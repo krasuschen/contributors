@@ -6,7 +6,9 @@ import { graduationReleaseMessages } from './graduation-release-messages.js'
 import { createGraduationScenes } from './graduation-scenes.js'
 import { createGraduationHouse } from './graduation-house.js'
 import { createClaimedAtlas, createGraduationAtlas, drawPortrait } from './graduation-atlas.js'
-import { loadPublicClaims } from './public-claims.js'
+import { createMergeFeed } from './graduation-merge-feed.js'
+import { createRoundtable } from './graduation-roundtable.js'
+import { claimForMember, indexClaims, loadPublicClaims } from './public-claims.js'
 import { loadGraduationManifest, loadGraduationSnapshot, observeGraduationManifest, resolveGraduationRelease, versionLabel } from './graduation-data.js'
 
 const messages = graduationReleaseMessages(graduationLanguage)
@@ -17,10 +19,22 @@ const list = get('list')
 const search = get('search')
 const release = get('release')
 const status = get('status')
-const house = createGraduationHouse(get('open-house'), graduationLanguage)
-const scenes = createGraduationScenes(index => selectMember(index, true), () => house.open(), message => {
-  status.textContent = message
-}, graduationLanguage)
+const feed = createMergeFeed()
+const roundtable = createRoundtable({
+  language: graduationLanguage,
+  async getAtlas(members, signal) {
+    const [baseAtlas, published] = await Promise.all([defaultAtlas, currentClaims])
+    signal.throwIfAborted()
+    return baseAtlas && createClaimedAtlas(assetBase, baseAtlas, members, published || claims, signal)
+  }
+})
+const onReview = (record, trigger) => { if (snapshot) roundtable.open(record, snapshot, trigger) }
+const house = createGraduationHouse(get('open-house'), graduationLanguage, feed, onReview)
+const scenes = createGraduationScenes({
+  onMember: index => selectMember(index, true), onHouse: house.open, onReview,
+  onExportError: message => { status.textContent = message },
+  subscribeMerges: feed.subscribe, loadSnapshot: loadGraduationSnapshot, language: graduationLanguage
+})
 
 const assetBase = new URL('./', document.baseURI).href
 const brandLogo = document.querySelector('.brand img')
@@ -31,7 +45,8 @@ const claimsUrl = new URL('/api/claims', document.baseURI)
 let directory
 let pending
 let atlas
-let claims = new Map()
+let claims = indexClaims()
+let currentClaims, lastPublication
 let renderedLooks
 let snapshot
 let selected = 0
@@ -72,7 +87,7 @@ function selectMember(index, locate = false) {
   get('name').textContent = `@${member.login}`
   get('position').textContent = messages.position(member.count, ranks[index], ties.get(member.count) > 1)
   get('commit').href = member.url
-  if (atlas) drawPortrait(portrait, atlas.spriteFor(member.login, index))
+  if (atlas) drawPortrait(portrait, atlas.spriteFor(member.login, index, member.githubId))
 
   if (locate && search.value) {
     search.value = ''
@@ -111,7 +126,7 @@ function showReleaseNotes(entry) {
 }
 
 function showRoster(data, entry) {
-  const login = snapshot?.contributors[selected]?.login.toLowerCase()
+  const previous = snapshot?.contributors[selected]
   const sameRelease = snapshot?.tag === data.tag && snapshot?.repository === data.repository
   const scroll = sameRelease ? list.scrollTop : 0
   if (!sameRelease) {
@@ -119,6 +134,8 @@ function showRoster(data, entry) {
     get('release-prs').open = false
   }
   scenes.clear()
+  if (!sameRelease) roundtable.close()
+  renderedLooks = undefined
   atlas = undefined
   portrait.getContext('2d')?.clearRect(0, 0, portrait.width, portrait.height)
   snapshot = data
@@ -137,7 +154,8 @@ function showRoster(data, entry) {
     ranks.push(tied ? ranks[index - 1] : index + 1)
     ties.set(count, (ties.get(count) || 0) + 1)
   })
-  selected = Math.max(0, contributors.findIndex(member => member.login.toLowerCase() === login))
+  selected = Math.max(0, contributors.findIndex(member => member.githubId && previous?.githubId
+    ? member.githubId === previous.githubId : member.login.toLowerCase() === previous?.login.toLowerCase()))
   renderRows()
   list.scrollTop = scroll
   search.disabled = contributors.length === 0
@@ -163,21 +181,33 @@ function photoStatus() {
 }
 
 async function paintPhoto(job, published) {
-  const [fallback, entries] = await Promise.all([defaultAtlas, published])
+  const fallback = await defaultAtlas
   if (pending !== job) return
-  if (entries) claims = new Map(entries.map(({ login, figure }) => [login.toLowerCase(), figure]))
-  // Only rebuild the scene when a member of this release changes their published look.
-  const looks = JSON.stringify(snapshot.contributors.map(({ login }) => claims.get(login.toLowerCase())))
-  if (atlas && renderedLooks === looks) return
-  const next = fallback && await createClaimedAtlas(assetBase, fallback, snapshot.contributors, claims, job.controller.signal)
-    .catch(() => null)
-  if (pending !== job) return
-  atlas = next ?? fallback
-  renderedLooks = next ? looks : undefined
-  if (!atlas) return
-  scenes.show(snapshot, atlas, selected, brandLogo)
-  const member = snapshot.contributors[selected]
-  if (member) drawPortrait(portrait, atlas.spriteFor(member.login, selected))
+  if (!fallback) {
+    atlas = null
+    return
+  }
+  async function drawWith(index) {
+    const looks = JSON.stringify(snapshot.contributors.map(member => claimForMember(index, member)))
+    if (atlas && renderedLooks === looks) {
+      if (claims !== index) scenes.updateClaims(index)
+      claims = index
+      return
+    }
+    const next = await createClaimedAtlas(assetBase, fallback, snapshot.contributors, index, job.controller.signal)
+      .catch(() => null)
+    if (pending !== job) return
+    claims = index
+    atlas = next || fallback
+    renderedLooks = next ? looks : undefined
+    scenes.show({ snapshot, atlas, logo: brandLogo, releases: directory.releases, claims, defaultAtlas: fallback, assetBase }, selected)
+    const member = snapshot.contributors[selected]
+    if (member) drawPortrait(portrait, atlas.spriteFor(member.login, selected, member.githubId))
+  }
+  // A slow roster refresh can replace outfits in place after the square opens.
+  if (!atlas && !job.claimsReady) await drawWith(claims)
+  const publishedClaims = await published
+  if (pending === job) await drawWith(publishedClaims || claims)
 }
 
 function syncOptions(releases) {
@@ -200,7 +230,10 @@ function syncOptions(releases) {
 
 function clearPhoto() {
   snapshot = null
+  renderedLooks = undefined
+  roundtable.close()
   scenes.clear()
+  feed.setRelease(null)
   house.setRelease(null)
   get('photo-panel').hidden = true
   get('release-notes').hidden = true
@@ -233,7 +266,14 @@ async function selectFromUrl() {
   pending = job
   const claimsSignal = AbortSignal.any([job.controller.signal, AbortSignal.timeout(5000)])
   // Keep already-loaded outfits if the optional public roster is temporarily unavailable.
-  const published = loadPublicClaims(claimsUrl, claimsSignal).catch(() => null)
+  const published = loadPublicClaims(claimsUrl, claimsSignal).then(entries => {
+    if (pending !== job) return null
+    job.claimsReady = true
+    const revision = JSON.stringify(entries)
+    if (revision !== lastPublication?.revision) lastPublication = { revision, index: indexClaims(entries) }
+    return lastPublication.index
+  }).catch(() => null)
+  currentClaims = published
   if (snapshot?.tag !== entry.tag || snapshot.repository !== repository) {
     clearPhoto()
     get('summary').textContent = releaseHeading(entry)
@@ -246,6 +286,7 @@ async function selectFromUrl() {
         : messages.counting(versionLabel(entry.tag))
     })
     if (pending !== job) return
+    feed.setRelease(result.snapshot, result.entry.updatedAt)
     if (snapshot && JSON.stringify(snapshot) === JSON.stringify(result.snapshot)) {
       showReleaseNotes(result.entry)
     } else {
@@ -295,8 +336,11 @@ async function loadDirectory() {
     }
     return error.retryAfter
   }
-  if (!directory || JSON.stringify(directory.releases) !== JSON.stringify(next.releases)) syncOptions(next.releases)
-  directory = next
+  if (!directory || directory.repository !== next.repository || JSON.stringify(directory.releases) !== JSON.stringify(next.releases)) {
+    directory = next
+    syncOptions(next.releases)
+    scenes.updateDirectory(next.releases)
+  }
   // Resolve against the current URL; the user may have switched during fetch.
   selectFromUrl()
 }

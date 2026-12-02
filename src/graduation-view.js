@@ -43,8 +43,10 @@ document.querySelector('#app').innerHTML = `
       <figure class="graduation-photo">
         <div class="workbench-header graduation-scene-tools">
           <div id="scene-tabs" class="picker-tabs" role="tablist" aria-label="${view.views}">
-            <button type="button" class="picker-tab" role="tab" id="wander-tab" aria-controls="wander-view" aria-selected="true">${view.plaza}</button>
-            <button type="button" class="picker-tab" role="tab" id="photo-tab" aria-controls="photo-view" aria-selected="false" tabindex="-1">${view.photo}</button>
+            <button type="button" class="picker-tab" role="tab" data-scene="plaza" id="wander-tab" aria-controls="wander-view" aria-selected="true">${view.plaza}</button>
+            <button type="button" class="picker-tab" role="tab" data-scene="photo" id="photo-tab" aria-controls="photo-view" aria-selected="false" tabindex="-1">${view.photo}</button>
+            <button type="button" class="picker-tab" role="tab" data-scene="premiere" id="premiere-tab" aria-controls="premiere-view" aria-selected="false" tabindex="-1">${scene.premiere}</button>
+            <button type="button" class="picker-tab" role="tab" data-scene="relay" id="relay-tab" aria-controls="relay-view" aria-selected="false" tabindex="-1">${scene.relay}</button>
           </div>
           <button type="button" class="soft" id="open-house" disabled>${icon('house', 17)}${scene.house}</button>
         </div>
@@ -54,6 +56,8 @@ document.querySelector('#app').innerHTML = `
         <div role="tabpanel" id="photo-view" aria-labelledby="photo-tab" hidden>
           <canvas id="stage" width="1800" height="1040" aria-label="${view.photoCanvas}">${view.photoCanvas}</canvas>
         </div>
+        <div role="tabpanel" id="premiere-view" aria-labelledby="premiere-tab" hidden></div>
+        <div role="tabpanel" id="relay-view" aria-labelledby="relay-tab" hidden></div>
         <figcaption class="graduation-caption">
           <span id="scene-hint" class="lookup-help">${scene.plazaHint}</span>
           <button type="button" class="text-button" id="toggle-walk" disabled>${scene.pause}</button>
@@ -97,7 +101,6 @@ languageField.addEventListener('change', () => {
   const url = new URL(location.href)
   url.searchParams.set('lang', languageField.value)
   rememberLanguage(languageField.value)
-  const graduationPhotoView = document.querySelector('#photo-tab').getAttribute('aria-selected') === 'true'
-  history.replaceState({ ...history.state, graduationPhotoView }, '', url)
+  history.replaceState(history.state, '', url)
   location.reload()
 })

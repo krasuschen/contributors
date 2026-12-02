@@ -101,12 +101,17 @@ async function claims(request, env) {
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=60' }
   try {
     if (request.method === 'HEAD') return new Response(null, { headers })
-    const { results } = await env.DB.prepare(`SELECT login, figure, slug, updated_at AS published_at FROM contributor_profiles
-      UNION ALL SELECT login, figure, NULL AS slug, published_at FROM public_claims
+    const { results } = await env.DB.prepare(`SELECT login, github_id, figure, slug, updated_at AS published_at FROM contributor_profiles
+      UNION ALL SELECT login, NULL AS github_id, figure, NULL AS slug, published_at FROM public_claims
       WHERE NOT EXISTS (SELECT 1 FROM contributor_profiles WHERE login = public_claims.login OR slug = public_claims.login)
       ORDER BY published_at DESC, login`).all()
     const origin = new URL(request.url).origin
-    return Response.json(results.map(({ login, figure, slug }) => ({ login, figure: JSON.parse(figure), ...(slug ? { url: profileUrl(env, origin, slug).href } : {}) })), { headers })
+    const entries = results.map(({ login, github_id, figure, slug }) => ({
+      login, figure: JSON.parse(figure),
+      ...(github_id && { githubId: github_id }),
+      ...(slug && { url: profileUrl(env, origin, slug).href })
+    }))
+    return Response.json(entries, { headers })
   } catch (error) {
     console.error({ event: 'claims_unavailable', message: error.message })
     return Response.json({ error: 'claims_unavailable' }, { status: 503, headers: noStore })
