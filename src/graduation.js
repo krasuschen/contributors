@@ -3,7 +3,7 @@ import './style.css'
 import './graduation.css'
 import { createPhotoStage, spriteIndex } from './graduation-stage.js'
 import { createGraduationAtlas, drawPortrait } from './graduation-atlas.js'
-import { graduationDataPath, graduationReleases } from './graduation-data.js'
+import { graduationDataPath, loadGraduationManifest, versionLabel } from './graduation-data.js'
 import { saveFile } from './share.js'
 
 const get = id => document.getElementById(id)
@@ -17,6 +17,8 @@ const download = get('download')
 const status = get('status')
 
 const atlasReady = createGraduationAtlas(new URL('./', document.baseURI).href).catch(() => null)
+const releaseDate = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long', timeZone: 'UTC' })
+let directory
 let sprites
 let request
 let snapshot
@@ -87,7 +89,10 @@ function clearRelease(tag) {
   list.scrollTop = 0
   list.replaceChildren()
   selection.hidden = true
-  get('summary').textContent = `Dify v${tag}`
+  get('summary').textContent = `Dify ${versionLabel(tag)}`
+  get('release-prs').hidden = true
+  get('release-prs').open = false
+  get('release-pr-links').replaceChildren()
   for (const id of ['total', 'method', 'name', 'position']) get(id).textContent = ''
   for (const id of ['release-link', 'compare', 'commit']) get(id).removeAttribute('href')
   canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height)
@@ -95,12 +100,25 @@ function clearRelease(tag) {
   status.textContent = '正在加载版本名册…'
 }
 
-function showRoster(data) {
+function showRoster(data, entry) {
   snapshot = data
   const { base, tag, repository, contributors } = data
   get('release-link').href = `https://github.com/${repository}/releases/tag/${encodeURIComponent(tag)}`
   get('compare').href = data.compareUrl
-  get('summary').textContent = `Dify v${tag} · ${contributors.length} 位提交作者，${data.countedCommits} 次可归属提交`
+  const date = releaseDate.format(new Date(entry.publishedAt))
+  get('summary').textContent = `Dify ${versionLabel(tag)} · ${date}发布 · ${contributors.length} 位提交作者，${data.countedCommits} 次可归属提交`
+  const prs = entry.prs || []
+  if (prs.length) {
+    const links = get('release-pr-links')
+    for (const { number, url } of prs) {
+      const link = document.createElement('a')
+      link.href = url
+      link.textContent = `#${number}`
+      links.append(link, ' ')
+    }
+    get('release-pr-count').textContent = `发布说明提到的 PR（${prs.length}）`
+    get('release-prs').hidden = false
+  }
   get('total').textContent = `${contributors.length} 人`
   get('method').textContent = `从 ${base} 到 ${tag} 共 ${data.totalCommits} 条提交，其中 ${data.botCommits} 条来自机器人，${data.unattributedCommits} 条未关联到个人账号。按本版提交数降序，从前排中央向两侧、再向后排安排站位。`
 
@@ -117,29 +135,36 @@ function showRoster(data) {
   selectMember(0)
 }
 
-async function switchRelease(tag) {
+function retryStatus(message, action) {
+  const retry = document.createElement('button')
+  retry.type = 'button'
+  retry.className = 'text-button'
+  retry.textContent = '重新加载'
+  retry.addEventListener('click', action, { once: true })
+  status.replaceChildren(message + ' ', retry)
+}
+
+async function switchRelease(entry) {
+  const { tag } = entry
+  release.value = tag
   request?.abort()
   request = new AbortController()
   const { signal } = request
   clearRelease(tag)
   let data
   try {
-    const response = await fetch(new URL(graduationDataPath(tag), document.baseURI), { signal })
+    const response = await fetch(new URL(graduationDataPath(tag), document.baseURI), { signal, cache: 'no-cache' })
     if (!response.ok) throw new Error('Missing release snapshot')
     data = await response.json()
-    if (data?.tag !== tag || !Array.isArray(data.contributors)) throw new Error('Invalid release snapshot')
+    if (data?.tag !== tag || data.base !== entry.base || data.repository !== directory.repository ||
+        !Array.isArray(data.contributors)) throw new Error('Invalid release snapshot')
   } catch {
     if (signal.aborted) return
-    const retry = document.createElement('button')
-    retry.type = 'button'
-    retry.className = 'text-button'
-    retry.textContent = '重新加载'
-    retry.addEventListener('click', () => switchRelease(tag), { once: true })
-    status.replaceChildren(`未能加载 v${tag} 的版本名册。 `, retry)
+    retryStatus(`未能加载 ${versionLabel(tag)} 的版本名册。`, () => switchRelease(entry))
     return
   }
   if (signal.aborted) return
-  showRoster(data)
+  showRoster(data, entry)
   status.textContent = sprites ? '' : '正在生成公仔合影…'
 
   const atlas = await atlasReady
@@ -156,7 +181,28 @@ async function switchRelease(tag) {
   download.disabled = false
 }
 
-release.addEventListener('change', () => switchRelease(release.value))
+function selectFromUrl() {
+  if (!directory?.releases.length) return
+  const url = new URL(location.href)
+  const requested = url.searchParams.get('release')
+  const { releases } = directory
+  const entry = releases.find(item => item.tag === requested)
+    || releases.find(item => requested && versionLabel(item.tag) === versionLabel(requested))
+    || releases[0]
+  if (requested && requested !== entry.tag) {
+    url.searchParams.set('release', entry.tag)
+    history.replaceState(null, '', url)
+  }
+  return switchRelease(entry)
+}
+
+release.addEventListener('change', () => {
+  const url = new URL(location.href)
+  url.searchParams.set('release', release.value)
+  history.pushState(null, '', url)
+  selectFromUrl()
+})
+window.addEventListener('popstate', selectFromUrl)
 search.addEventListener('input', () => { if (snapshot) renderRows() })
 list.addEventListener('click', event => {
   const row = event.target.closest('.member')
@@ -175,7 +221,7 @@ download.addEventListener('click', async () => {
   download.disabled = true
   try {
     const png = await active.exportPng()
-    if (stage === active) saveFile(png, `dify-v${tag}-class-photo.png`)
+    if (stage === active) saveFile(png, `dify-${versionLabel(tag)}-class-photo.png`)
   } catch {
     if (stage === active) status.textContent = '合影导出失败，请重试。'
   } finally {
@@ -183,6 +229,21 @@ download.addEventListener('click', async () => {
   }
 })
 
-for (const { tag } of graduationReleases) release.add(new Option(`v${tag}`, tag))
-release.value = (graduationReleases.find(({ tag }) => tag === '1.0.0') || graduationReleases[0]).tag
-switchRelease(release.value)
+async function loadDirectory() {
+  status.textContent = '正在加载版本列表…'
+  try {
+    directory = await loadGraduationManifest()
+  } catch {
+    retryStatus('未能加载版本列表。', loadDirectory)
+    return
+  }
+  if (!directory.releases.length) {
+    status.textContent = '暂时没有可查看的版本合影。'
+    return
+  }
+  for (const { tag } of directory.releases) release.add(new Option(versionLabel(tag), tag))
+  release.disabled = false
+  await selectFromUrl()
+}
+
+loadDirectory()

@@ -23,7 +23,7 @@ document.querySelector('#app').innerHTML = `
       <div class="studio-buttons">
         <label class="languages">
           ${icon('globe', 17)}
-          <select id="release" aria-label="选择 Dify 版本"></select><i aria-hidden="true"></i>
+          <select id="release" aria-label="选择 Dify 版本" disabled></select><i aria-hidden="true"></i>
         </label>
         <button class="primary" type="button" id="download" disabled>${icon('download', 17)}下载合影</button>
       </div>
@@ -37,13 +37,13 @@ document.querySelector('#app').innerHTML = `
         <div class="workbench-header">
           <h2 id="roster-title">贡献者名册</h2><span id="total" class="result-meta"></span>
         </div>
-        <div class="graduation-selection" aria-live="polite">
+        <div class="graduation-selection" aria-live="polite" hidden>
           <canvas class="portrait" width="144" height="168" aria-hidden="true"></canvas>
           <div><strong id="name"></strong><p class="result-meta" id="position"></p><a class="text-link" id="commit">查看一条提交</a></div>
         </div>
         <label class="handle-field">
           <span aria-hidden="true">@</span>
-          <input id="search" type="search" aria-label="搜索 GitHub 用户名" placeholder="搜索 GitHub 用户名" autocomplete="off">
+          <input id="search" type="search" disabled aria-label="搜索 GitHub 用户名" placeholder="搜索 GitHub 用户名" autocomplete="off">
         </label>
         <div class="workbench-header result-meta"><span>名次 / 用户名</span><span>提交数</span></div>
         <div id="list" role="group" aria-label="按提交数排序的成员"></div>
@@ -54,6 +54,10 @@ document.querySelector('#app').innerHTML = `
         <summary>站位怎么排？</summary>
         <p class="lookup-help" id="method"></p>
         <p class="lookup-help">提交按 GitHub 主作者计数，包含合并提交。仅通过评审、Issue 或共同署名参与的贡献不计入此排名。同数并列，组内按用户名安排座位。</p>
+      </details>
+      <details id="release-prs" hidden>
+        <summary id="release-pr-count"></summary>
+        <p class="lookup-help" id="release-pr-links"></p>
       </details>
       <a class="text-link" id="compare">核对版本差异</a>
       <a class="text-link" id="release-link">GitHub 发布说明</a>

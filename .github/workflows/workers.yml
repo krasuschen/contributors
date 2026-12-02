@@ -43,6 +43,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run index
       - run: npm run build
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: npx wrangler d1 migrations apply dify-contributor-plaza --local
       - run: npx wrangler deploy --dry-run
       - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
