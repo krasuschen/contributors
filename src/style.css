@@ -175,7 +175,7 @@ h1, .hero-title, .section-heading h2 { font-weight: 760; letter-spacing: -0.062e
   background: radial-gradient(ellipse at 42% 1%, #7477f0 0%, #4445d1 48%, #2d2aa9 100%);
 }
 .hero-scene canvas, .preview canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
-.scene-marker, .scene-caption, .scene-failure { position: absolute; color: #fff; z-index: 1; }
+.scene-marker, .scene-caption, .scene-status, .scene-failure { position: absolute; color: #fff; z-index: 1; }
 .scene-marker, .stage-label {
   inset: 16px auto auto 16px;
   border-radius: 999px;
@@ -195,7 +195,8 @@ h1, .hero-title, .section-heading h2 { font-weight: 760; letter-spacing: -0.062e
   background: linear-gradient(transparent, #12134fe8);
   font-size: 0.875rem;
 }
-.scene-failure, .preview-failure { inset: 50% 16px auto; text-align: center; transform: translateY(-50%); }
+.scene-status, .scene-failure, .preview-failure { inset: 50% 16px auto; text-align: center; transform: translateY(-50%); }
+.scene-status { font-size: 0.9375rem; font-weight: 600; }
 .featured-label {
   position: absolute;
   z-index: 2;

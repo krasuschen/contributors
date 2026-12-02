@@ -86,26 +86,19 @@ jobs:
         with:
           name: worker-assets
           path: dist
-      - name: Prepare the indexed roster and approved figure
+      - name: Prepare approved figure
+        if: inputs.claim_login != '' || inputs.claim_url != ''
         env:
           CLAIM_LOGIN: ${{ inputs.claim_login }}
           CLAIM_URL: ${{ inputs.claim_url }}
-        run: |
-          node scripts/prepare-roster.mjs dist/data/contributions.json > "$RUNNER_TEMP/plaza-roster.sql"
-          if [[ -n "$CLAIM_LOGIN" || -n "$CLAIM_URL" ]]; then
-            node scripts/prepare-claim.mjs "$CLAIM_LOGIN" "$CLAIM_URL" dist/data/contributions.json > "$RUNNER_TEMP/plaza-claim.sql"
-          fi
+        run: node scripts/prepare-claim.mjs "$CLAIM_LOGIN" "$CLAIM_URL" dist/data/contributions.json > "$RUNNER_TEMP/plaza-claim.sql"
       - run: npx wrangler d1 migrations apply dify-contributor-plaza --remote
-      - name: Populate the production roster
-        run: |
-          npx wrangler d1 execute dify-contributor-plaza --remote --file "$RUNNER_TEMP/plaza-roster.sql" --yes
-          if [[ -f "$RUNNER_TEMP/plaza-claim.sql" ]]; then
-            npx wrangler d1 execute dify-contributor-plaza --remote --file "$RUNNER_TEMP/plaza-claim.sql" --yes
-          fi
-          npx wrangler d1 execute dify-contributor-plaza --remote --command 'SELECT snapshot_at, json_array_length(contributors) AS indexed_figures, (SELECT count(*) FROM public_claims) AS published_figures FROM plaza_roster WHERE id = 1'
       - name: Publish Worker version
         run: |
           output=$(mktemp)
           WRANGLER_OUTPUT_FILE_PATH="$output" npx wrangler versions upload
           version=$(jq -er 'select(.type == "version-upload") | .version_id | strings | select(length > 0)' "$output")
           npx wrangler versions deploy "${version}@100%" --yes
+      - name: Publish the approved figure to production D1
+        if: inputs.claim_login != '' || inputs.claim_url != ''
+        run: npx wrangler d1 execute dify-contributor-plaza --remote --file "$RUNNER_TEMP/plaza-claim.sql" --yes

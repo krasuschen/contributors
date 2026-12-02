@@ -10,7 +10,7 @@ Keep the figure beside the controls on desktop and in view while editing on tall
 
 ## Plaza
 
-Distinguish the demo crowd from published figures and from a figure added in the current tab. Make it clear that clicking a published handle selects its figure in the crowd. Keep Studio and Plaza navigation available on phones.
+Show only published figures and the visitor’s current-tab preview. Make it clear that clicking a published handle selects its figure in the plaza. Keep Studio and Plaza navigation available on phones.
 
 ## Acceptance
 

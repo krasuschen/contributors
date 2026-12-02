@@ -2,7 +2,7 @@
 
 Look up your first public contribution, then make a 3D figure to mark it. [Dify on GitHub](https://github.com/langgenius/dify).
 
-![The Dify Contributor Plaza with the GitHub lookup and a crowd of colorful 3D figures](docs/design/images/plaza.webp)
+![The Dify Contributor Plaza with the GitHub lookup and its first published 3D figure](docs/design/images/plaza.webp)
 
 ## Make a figure
 
@@ -50,7 +50,7 @@ npx wrangler d1 migrations apply dify-contributor-plaza --local
 npm run dev:worker
 ```
 
-The plaza shows up to 126 real Dify contributors. D1 stores the selection of GitHub accounts and any figures published with permission. The roster distinguishes illustrated accounts from published figures. Joining from the app is session-only, and a shared link restores the figure from the URL.
+The plaza shows figures published with permission from D1. Joining from the app adds a private preview for the current tab. A shared link restores the figure from the URL.
 
 ## Design and assets
 

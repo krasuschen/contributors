@@ -1,22 +1,21 @@
 # Cloudflare Workers deployment
 
-The Three.js application and contribution snapshot ship as one Worker with static assets. The Worker serves the public roster, prepares social preview metadata on the homepage, and receives anonymous launch milestones. D1 stores the indexed crowd, consented figures, and visit-level launch metrics in separate tables. A session figure remains in the browser. Sharing continues to encode the figure in the link.
+The Three.js application and contribution snapshot ship as one Worker with static assets. The Worker serves the public roster, prepares social preview metadata on the homepage, and receives anonymous launch milestones. D1 stores consented figures and visit-level launch metrics in separate tables. A session figure remains in the browser. Sharing continues to encode the figure in the link.
 
-GitHub Actions validates pull requests without deployment credentials. Main branch, scheduled, and manual production runs build the full GitHub snapshot, apply D1 migrations, replace the indexed crowd in one statement, and deploy the Worker. An older snapshot cannot overwrite a newer one. The deployment waits for GitHub's production environment protections when they are configured. See [contribution lookup availability](contribution-availability.md) for snapshot freshness and rollout checks.
+GitHub Actions validates pull requests without deployment credentials. Main branch, scheduled, and manual production runs build the full GitHub snapshot, apply D1 migrations, and deploy the Worker. A manual run can also publish an approved figure. See [contribution lookup availability](contribution-availability.md) for snapshot freshness and rollout checks.
 
 ## Runtime contract
 
 - `GET /api/claims` returns a JSON array of `{ login, figure }` records.
-- `GET /api/plaza` returns `snapshotAt`, `contributors` with GitHub handles and first contribution references, and `claims` with published figures.
-- The plaza and claims endpoints accept only read requests. A roster database error returns HTTP 503 and the UI reports that the roster is unavailable.
+- The claims endpoint accepts read requests. A roster database error returns HTTP 503 and the UI reports that the roster is unavailable.
 - `POST /api/launch-events` accepts same-origin anonymous milestones. The existing migration step creates the metrics table. See the [community launch plan](community-launch.md) for the report and release check.
 - Static requests use the Cloudflare assets binding. The Worker writes the absolute preview image URL into the homepage metadata on the request hostname.
-- A local D1 database uses the committed migrations. With a complete local contribution snapshot, run `node scripts/prepare-roster.mjs public/data/contributions.json > /tmp/dify-plaza-roster.sql` and `npx wrangler d1 execute dify-contributor-plaza --local --file /tmp/dify-plaza-roster.sql` to populate the crowd. The deploy job fills the DB binding from the production environment variable.
+- A local D1 database uses the committed migrations. The deploy job fills the DB binding from the production environment variable.
 
 ## Acceptance
 
 - The Worker serves the built app and the roster endpoint in local Wrangler.
-- The indexed crowd and curated D1 figures appear in the plaza. A session join leaves the D1 roster unchanged.
+- Published D1 figures appear in the plaza. A session join leaves the D1 roster unchanged.
 - A production dry run bundles the Worker and static assets.
 - The release checklist names the GitHub environment, Cloudflare account, D1 database, token scopes, and later domain attachment.
 

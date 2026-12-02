@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { initial } from '../src/figurine.js'
 import { launchAttribution, launchCampaign } from '../src/launch.js'
-import { contributorFigure } from '../src/plaza.js'
 import { makeShareUrl } from '../src/share.js'
 import worker from '../src/worker.js'
 
@@ -31,50 +32,31 @@ test('the public roster returns D1 claims and rejects writes', async () => {
   assert.equal(await head.text(), '')
 })
 
-test('plaza refresh keeps real contributor references and approved figures in separate tables', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'dify-plaza-test-'))
-  const snapshot = join(directory, 'index.json')
+test('production publication accepts a matching contributor and approved plaza link', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'dify-plaza-claim-'))
+  const snapshot = join(directory, 'contributions.json')
   const database = new DatabaseSync(':memory:')
+  const script = fileURLToPath(new URL('../scripts/prepare-claim.mjs', import.meta.url))
+  const prepare = (login, link) => execFileSync(process.execPath, [script, login, link, snapshot], {
+    encoding: 'utf8', env: { ...process.env, SOURCE_REPOSITORY: 'langgenius/dify' }, stdio: ['ignore', 'pipe', 'pipe']
+  })
+  const site = 'https://contributor.langgenius.app/'
+  const login = 'Contributor-1'
+  const link = makeShareUrl(site, initial, login, 'en').href
   try {
-    for (const filename of ['0001_public_claims.sql', '0003_indexed_plaza.sql']) {
-      database.exec(await readFile(new URL(`../migrations/${filename}`, import.meta.url), 'utf8'))
-    }
-    const env = { DB: { prepare: sql => ({
-      first: () => database.prepare(sql).get(), all: () => ({ results: database.prepare(sql).all() })
-    }) } }
-    const plaza = method => worker.fetch(request('/api/plaza', method), env)
-    assert.equal((await plaza('GET')).status, 503)
-    assert.equal((await plaza('POST')).status, 405)
-
-    const contributors = Object.fromEntries(Array.from({ length: 251 }, (_, i) => {
-      const login = `Contributor-${i}`
-      return [login.toLowerCase(), { login, kind: 'pull', ref: String(i + 1), date: new Date(i * 60_000).toISOString() }]
+    await writeFile(snapshot, JSON.stringify({
+      repository: 'langgenius/dify', complete: true, contributors: { [login.toLowerCase()]: { login } }
     }))
-    const index = { repository: 'langgenius/dify', complete: true, generatedAt: '2026-12-02T00:00:00.000Z', contributors }
-    const prepare = (script, ...args) => execFileSync(process.execPath, [new URL(`../scripts/${script}`, import.meta.url).pathname, ...args], { encoding: 'utf8', env: { ...process.env, SOURCE_REPOSITORY: index.repository }, stdio: ['ignore', 'pipe', 'pipe'] })
-    await writeFile(snapshot, JSON.stringify(index))
-    database.exec(prepare('prepare-roster.mjs', snapshot))
-
-    const login = 'Contributor-0'
-    const figure = contributorFigure(login)
-    const link = makeShareUrl('https://contributor.langgenius.app/', figure, login, 'en')
-    assert.deepEqual(figure, contributorFigure(login.toLowerCase()))
-    assert.throws(() => prepare('prepare-claim.mjs', login, link.href.replace('contributor.langgenius.app', 'example.com'), snapshot))
-    const outsider = makeShareUrl('https://contributor.langgenius.app/', figure, 'outsider', 'en')
-    assert.throws(() => prepare('prepare-claim.mjs', 'outsider', outsider.href, snapshot))
-    database.exec(prepare('prepare-claim.mjs', login.toLowerCase(), link.href, snapshot))
-
-    await writeFile(snapshot, JSON.stringify({ ...index, generatedAt: '2026-12-01T00:00:00.000Z', contributors: { [login.toLowerCase()]: contributors[login.toLowerCase()] } }))
-    database.exec(prepare('prepare-roster.mjs', snapshot))
-    const body = await (await plaza('GET')).json()
-    assert.equal(body.snapshotAt, index.generatedAt)
-    assert.equal(body.contributors.length, 126)
-    assert.equal(new Set(body.contributors.map(entry => entry.login)).size, 126)
-    assert.deepEqual(body.contributors[0], { login, kind: 'pull', ref: '1' })
-    assert.equal(body.contributors.at(-1).login, 'Contributor-250')
-    assert.equal(body.claims.length, 1)
-    assert.equal(body.claims[0].login, login)
-    assert.equal(body.claims[0].figure.hair, figure.hair)
+    database.exec(await readFile(new URL('../migrations/0001_public_claims.sql', import.meta.url), 'utf8'))
+    assert.throws(() => prepare(login, link.replace('contributor.langgenius.app', 'example.com')))
+    assert.throws(() => prepare('outsider', makeShareUrl(site, initial, 'outsider', 'en').href))
+    assert.throws(() => prepare('outsider', link))
+    database.exec(prepare(login.toLowerCase(), link))
+    database.exec(prepare(login, link))
+    const row = database.prepare('SELECT login, figure FROM public_claims').get()
+    assert.equal(row.login, login)
+    assert.equal(JSON.parse(row.figure).hair, initial.hair)
+    assert.equal(database.prepare('SELECT count(*) AS count FROM public_claims').get().count, 1)
   } finally {
     database.close()
     await rm(directory, { recursive: true, force: true })

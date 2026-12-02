@@ -2,7 +2,7 @@
 
 ## Experience
 
-Pair the lookup with a deep 3D crowd built from chibi figures. The scene should read as a crowded plaza at a glance. The look is closer to molded vinyl than a game lobby. The figures have broad faces, simple colored forms, and rounded silhouettes.
+Pair the lookup with a 3D plaza built from chibi figures. Center a small group and draw the view back as more figures are published. The look is closer to molded vinyl than a game lobby. The figures have broad faces, simple colored forms, and rounded silhouettes.
 
 ## Visual direction
 
@@ -10,14 +10,14 @@ Give the scene a saturated Dify blue background and a cool, receding horizon. Us
 
 ## Crowd rules
 
-Fill up to 126 places with real Dify contributors. The deployment selects contributors across the full history in the contribution index and stores the selection in D1. Each indexed account gets a consistent generated outfit. Selecting a contributor spotlights their figure and links to their GitHub profile and first contribution when available.
+Use figures published with the contributor’s permission from the D1 roster. Selecting a published contributor spotlights their figure and links to their GitHub profile. A plaza without published figures shows an empty state.
 
-Show the session figure and published figures first. A published figure is a specific design shown with the contributor’s permission. Label generated, published, and session figures in the roster. Use each GitHub handle once. A session figure is discarded when the page reloads unless the visitor opens its share link.
+The visitor can preview one figure for the current tab. Label published and session figures in the roster. Use each GitHub handle once. A session figure is discarded when the page reloads unless the visitor opens its share link.
 
 ## Acceptance
 
 - The plaza and preview render actual 3D geometry.
-- A full plaza shows 126 distinct accounts with public Dify contributions and renders them with instancing.
-- The interface identifies figures generated from the contribution index and those published with permission.
+- A full plaza renders up to 126 published figures at once with instancing. Visitors can select any published figure from the roster.
+- The published count comes from D1. No demo figures are added to the scene or roster.
 - No figures appear while the roster is loading or when it is unavailable, except for the current session figure.
 - The layout stays legible when the scene stacks below the form.

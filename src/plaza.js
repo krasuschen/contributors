@@ -1,11 +1,24 @@
 import * as T from 'three'
-import { makeFigure, randomFigure } from './figurine.js'
-import { plazaCapacity, seeded } from './roster.js'
+import { makeFigure } from './figurine.js'
 
-export function contributorFigure(login) {
-  let hash = 2166136261
-  for (const character of login.toLowerCase()) hash = Math.imul(hash ^ character.charCodeAt(0), 16777619)
-  return randomFigure(seeded(hash), { independentColors: false })
+const plazaCapacity = 126
+
+function seeded(seed) {
+  let state = seed >>> 0
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0
+    return state / 4294967296
+  }
+}
+
+function smallGroupSlots(count) {
+  const columns = Math.min(4, count)
+  return Array.from({ length: count }, (_, i) => {
+    const row = Math.floor(i / columns)
+    const rowLength = Math.min(columns, count - row * columns)
+    const x = (i % columns - (rowLength - 1) / 2) * 2.15
+    return { row, x, z: -row * 2.7, scale: 1, rotation: 0.04 }
+  }).sort((a, b) => a.row - b.row || Math.abs(a.x) - Math.abs(b.x))
 }
 
 export function lightScene(scene, lower = 0x96a3e8) {
@@ -85,13 +98,22 @@ export function createPlaza(node) {
   spotlight.scale.set(1.12, 1, 0.81)
   spotlight.visible = false
   scene.add(crowd, shadow, spotlight)
-  const { render } = mountRenderer(node, scene, camera, (width, height) => {
+  let figureCount = 0
+  function frame(width, height) {
+    const narrow = width < 480
     camera.aspect = width / height
-    camera.fov = width < 480 ? 45 : 39
-    camera.position.set(5.3, 8.2, width < 480 ? 17.7 : 17.0)
-    camera.lookAt(0.15, 1.3, -3.7)
+    camera.fov = narrow ? 45 : 39
+    if (figureCount <= 7) {
+      const distance = figureCount <= 1 ? (narrow ? 7.5 : 7) : (narrow ? 14.2 : 11.2)
+      camera.position.set(figureCount <= 1 ? 0.85 : 1.6, 3.9, distance)
+      camera.lookAt(0, figureCount <= 1 ? 1.65 : 1.35, figureCount > 4 ? -0.9 : 0)
+    } else {
+      camera.position.set(5.3, 8.2, narrow ? 17.7 : 17.0)
+      camera.lookAt(0.15, 1.3, Math.max(-3.7, 7 - Math.floor(figureCount / 14) * 1.35))
+    }
     camera.updateProjectionMatrix()
-  })
+  }
+  const { render } = mountRenderer(node, scene, camera, frame)
   return function updateFeatured(entries, focusedLogin) {
     const previous = crowd.children[0]
     if (previous) {
@@ -105,14 +127,20 @@ export function createPlaza(node) {
     if (focused) {
       const index = visible.indexOf(focused)
       if (index > 0) [visible[0], visible[index]] = [focused, visible[0]]
+      if (index === -1) {
+        visible.pop()
+        visible.unshift(focused)
+      }
     }
+    figureCount = visible.length
+    const placements = figureCount <= 7 ? smallGroupSlots(figureCount) : slots
     const figures = visible.map((entry, index) => {
-      const { x, z, scale, rotation } = slots[index]
+      const { x, z, scale, rotation } = placements[index]
       const selected = entry === focused
-      const model = makeFigure(entry.figure, { primitiveOnly: entry.generated && !selected })
+      const model = makeFigure(entry.figure)
       model.position.set(x, 0.02, z)
       model.rotation.y = selected ? 0.10 : rotation
-      model.scale.setScalar(scale * (selected ? 1.26 : 1))
+      model.scale.setScalar(scale * (selected && figureCount > 1 ? 1.26 : 1))
       matrix.makeScale(0.83 * scale, 1, 0.58 * scale)
       matrix.setPosition(x, 0.011, z)
       shadow.setMatrixAt(index, matrix)
@@ -126,6 +154,7 @@ export function createPlaza(node) {
     shadow.instanceMatrix.needsUpdate = true
     shadow.computeBoundingSphere()
     if (figures.length) crowd.add(batch(figures))
+    if (node.clientWidth && node.clientHeight) frame(node.clientWidth, node.clientHeight)
     render()
   }
 }
