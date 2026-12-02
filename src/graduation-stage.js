@@ -14,6 +14,11 @@ export function spriteIndex(login, index = 0) {
   return (hash >>> 0) % atlasCount
 }
 
+export function drawGraduationFigure(ctx, sprites, tile, x, y, w, h) {
+  ctx.drawImage(sprites, tile % atlasColumns * tileWidth, Math.floor(tile / atlasColumns) * tileHeight,
+    tileWidth, tileHeight, x, y, w, h)
+}
+
 // Front rows fill first. Inside a row, the nearest available seat to its
 // center fills first, with equal-distance seats taken from left to right.
 function arrange(contributors) {
@@ -197,17 +202,7 @@ function paintPerson(ctx, sprites, seat, selected) {
     ctx.stroke()
   }
   const tile = spriteIndex(person.login, index)
-  ctx.drawImage(
-    sprites,
-    (tile % atlasColumns) * tileWidth,
-    Math.floor(tile / atlasColumns) * tileHeight,
-    tileWidth,
-    tileHeight,
-    x - w / 2,
-    y - h * (165 / 168),
-    w,
-    h
-  )
+  drawGraduationFigure(ctx, sprites, tile, x - w / 2, y - h * (165 / 168), w, h)
 }
 
 function selection(ctx, seat) {

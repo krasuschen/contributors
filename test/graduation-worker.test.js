@@ -116,7 +116,7 @@ test('scheduled graduation refresh safely skips environments without the D1 bind
 test('the history API lists and serves old releases from D1 without any built assets', async t => {
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
-  for (const name of ['0005_graduation_catalog', '0006_graduation_history']) {
+  for (const name of ['0005_graduation_catalog', '0006_graduation_history', '0007_graduation_merges']) {
     db.exec(readFileSync(new URL('../migrations/' + name + '.sql', import.meta.url), 'utf8'))
   }
   const env = {
@@ -131,18 +131,27 @@ test('the history API lists and serves old releases from D1 without any built as
   const now = Date.now()
   db.prepare('INSERT INTO graduation_release_catalog(repository, body, checked_at, refresh_after) VALUES (?,?,?,?)')
     .run(repository, JSON.stringify(catalog), now, now + 86400000)
-  const result = { entry: { ...first, prs: [] }, snapshot: { repository, tag: first.tag, base: null } }
+  const headSha = 'f'.repeat(40)
+  const result = { entry: { ...first, prs: [] }, snapshot: { repository, tag: first.tag, base: null, baseSha: null, headSha } }
   db.prepare('INSERT INTO graduation_history_photos(repository, tag, result, checked_at) VALUES (?,?,?,?)')
     .run(repository, first.tag, JSON.stringify(result), now)
   db.prepare('INSERT INTO graduation_history_photos(repository, tag, owner, locked_until) VALUES (?,?,?,?)')
     .run(repository, later.tag, 'active', now + 60000)
+  const records = [{ number: 7, title: 'Fix the example', author: 'sam', mergedAt: published, mergeSha: headSha,
+    url: 'https://github.com/' + repository + '/pull/7' }]
+  db.prepare('INSERT INTO graduation_merge_history(repository, tag, revision, records) VALUES (?,?,?,?)')
+    .run(repository, first.tag, JSON.stringify([null, headSha, published]), JSON.stringify(records))
   const path = '/api/graduation/releases'
   assert.deepEqual(await (await worker.fetch(request(path), env)).json(), catalog)
   assert.deepEqual(await (await worker.fetch(request(path + '/' + first.tag), env)).json(), { status: 'ready', ...result })
+  const merges = path + '/' + first.tag + '/merges'
+  assert.deepEqual(await (await worker.fetch(request(merges), env)).json(), { status: 'ready', records })
+  assert.equal(await (await worker.fetch(request(merges, 'HEAD'), env)).text(), '')
+  assert.equal((await worker.fetch(request(merges, 'POST'), env)).status, 405)
   const pending = await worker.fetch(request(path + '/' + later.tag), env)
   assert.equal(pending.status, 202)
   assert.ok(Number(pending.headers.get('Retry-After')) > 0)
-  for (const suffix of ['/9.9.9', '/0.3.31%2Fother', '/%zz']) {
+  for (const suffix of ['/9.9.9', '/0.3.31%2Fother', '/%zz', '/0.2.1/merges/extra', '/0.2.1/unknown']) {
     assert.equal((await worker.fetch(request(path + suffix), env)).status, 404)
   }
   assert.equal((await worker.fetch(request(path, 'POST'), env)).status, 405)

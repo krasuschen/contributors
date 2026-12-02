@@ -31,6 +31,9 @@ function validRelease(entry) {
 export async function loadGraduationManifest() {
   const url = new URL(releaseApi, document.baseURI)
   const response = await fetch(url, { cache: 'no-cache', signal: AbortSignal.timeout(60000) })
+  if (response.headers.get('Content-Type')?.includes('text/html')) {
+    throw Object.assign(new Error('The release API returned a web page'), { missingApi: true })
+  }
   if (!response.ok) throw Object.assign(new Error('Missing release directory'), { retryAfter: cooldownSeconds(response) })
   const data = await response.json()
   if (!repositoryPattern.test(data?.repository) || !Array.isArray(data.releases) || !data.releases.every(validRelease)) {

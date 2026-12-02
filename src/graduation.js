@@ -1,20 +1,23 @@
 import './graduation-view.js'
 import './style.css'
 import './graduation.css'
-import { createPhotoStage, spriteIndex } from './graduation-stage.js'
+import { spriteIndex } from './graduation-stage.js'
+import { createGraduationScenes } from './graduation-scenes.js'
+import { createGraduationHouse } from './graduation-house.js'
 import { createGraduationAtlas, drawPortrait } from './graduation-atlas.js'
 import { loadGraduationManifest, loadGraduationSnapshot, observeGraduationManifest, resolveGraduationRelease, versionLabel } from './graduation-data.js'
-import { saveFile } from './share.js'
 
 const get = id => document.getElementById(id)
-const canvas = get('stage')
 const portrait = document.querySelector('.portrait')
 const selection = document.querySelector('.graduation-selection')
 const list = get('list')
 const search = get('search')
 const release = get('release')
-const download = get('download')
 const status = get('status')
+const house = createGraduationHouse(get('open-house'))
+const scenes = createGraduationScenes(index => selectMember(index, true), () => house.open(), () => {
+  status.textContent = '合影导出失败，请重试。'
+})
 
 const atlasReady = createGraduationAtlas(new URL('./', document.baseURI).href).catch(() => null)
 const releaseDate = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long', timeZone: 'UTC' })
@@ -22,7 +25,6 @@ let directory
 let pending
 let atlas
 let snapshot
-let stage
 let selected = 0
 let ranks = []
 let ties = new Map()
@@ -76,7 +78,7 @@ function selectMember(index, locate = false) {
         - (list.clientHeight - row.clientHeight) / 2
     }
   }
-  stage?.draw(snapshot.contributors, index)
+  scenes.select(index)
 }
 
 function showReleaseNotes(entry) {
@@ -104,9 +106,9 @@ function showRoster(data, entry) {
     search.value = ''
     get('release-prs').open = false
   }
-  stage = null
-  download.disabled = true
+  scenes.clear()
   snapshot = data
+  house.setRelease(data)
   const { base, tag, contributors } = data
   showReleaseNotes(entry)
   get('compare').href = data.compareUrl
@@ -149,10 +151,9 @@ function photoStatus() {
 
 function paintPhoto() {
   if (!snapshot || !atlas) return
-  stage = createPhotoStage(canvas, atlas.sheet, snapshot)
-  if (snapshot.contributors.length) selectMember(selected)
-  else stage.draw(snapshot.contributors)
-  download.disabled = false
+  scenes.show(snapshot, atlas.sheet, selected)
+  const member = snapshot.contributors[selected]
+  if (member) drawPortrait(portrait, atlas.sheet, spriteIndex(member.login, selected))
 }
 
 function syncOptions(releases) {
@@ -175,10 +176,10 @@ function syncOptions(releases) {
 
 function clearPhoto() {
   snapshot = null
-  stage = null
+  scenes.clear()
+  house.setRelease(null)
   get('photo-panel').hidden = true
   get('release-notes').hidden = true
-  download.disabled = true
 }
 
 async function selectFromUrl() {
@@ -250,26 +251,6 @@ list.addEventListener('click', event => {
   const row = event.target.closest('.member')
   if (row) selectMember(Number(row.dataset.index))
 })
-canvas.addEventListener('click', event => {
-  if (!stage) return
-  const bounds = canvas.getBoundingClientRect()
-  const index = stage.hit((event.clientX - bounds.left) / bounds.width, (event.clientY - bounds.top) / bounds.height)
-  if (index >= 0) selectMember(index, true)
-})
-download.addEventListener('click', async () => {
-  const active = stage
-  if (!active) return
-  const tag = snapshot.tag
-  download.disabled = true
-  try {
-    const png = await active.exportPng()
-    if (stage === active) saveFile(png, `dify-${versionLabel(tag)}-class-photo.png`)
-  } catch {
-    if (stage === active) status.textContent = '合影导出失败，请重试。'
-  } finally {
-    if (stage === active) download.disabled = false
-  }
-})
 
 async function loadDirectory() {
   if (!directory) status.textContent = '正在加载版本列表…'
@@ -278,7 +259,12 @@ async function loadDirectory() {
     next = await loadGraduationManifest()
   } catch (error) {
     if (!directory) {
-      const message = error.retryAfter ? '历史版本目录暂时不可用，稍后会自动重试。' : '未能加载版本列表。'
+      let message = error.retryAfter ? '历史版本目录暂时不可用，稍后会自动重试。' : '未能加载版本列表。'
+      if (error.missingApi) {
+        message = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)
+          ? '本地预览缺少版本接口。请在项目中运行 npm run dev，再打开终端显示的地址。'
+          : '当前站点缺少版本接口，请检查 Worker 的部署。'
+      }
       retryStatus(message, refreshDirectory)
     }
     return error.retryAfter

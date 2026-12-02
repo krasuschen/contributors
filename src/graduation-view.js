@@ -32,8 +32,23 @@ document.querySelector('#app').innerHTML = `
     <p class="lookup-help" id="status" role="status"></p>
     <div id="photo-panel" class="studio-grid graduation-grid" hidden>
       <figure class="graduation-photo">
-        <canvas id="stage" width="1800" height="1040" aria-label="贡献者合影，可通过名册选择人物">通过名册查看成员及其提交记录。</canvas>
-        <figcaption class="lookup-help">点击公仔，在名册中查看提交记录。公仔造型为示意。</figcaption>
+        <div class="workbench-header graduation-scene-tools">
+          <div id="scene-tabs" class="picker-tabs" role="tablist" aria-label="展示方式">
+            <button type="button" class="picker-tab" role="tab" id="wander-tab" aria-controls="wander-view" aria-selected="true">自由广场</button>
+            <button type="button" class="picker-tab" role="tab" id="photo-tab" aria-controls="photo-view" aria-selected="false" tabindex="-1">合影站位</button>
+          </div>
+          <button type="button" class="soft" id="open-house" disabled>${icon('house', 17)}贡献小屋</button>
+        </div>
+        <div role="tabpanel" id="wander-view" aria-labelledby="wander-tab">
+          <canvas id="wander-stage" width="1200" height="700" aria-label="贡献者游走的广场，可通过名册选人，也可进入贡献小屋">通过名册查看成员，或通过贡献小屋按钮查看已合并 PR。</canvas>
+        </div>
+        <div role="tabpanel" id="photo-view" aria-labelledby="photo-tab" hidden>
+          <canvas id="stage" width="1800" height="1040" aria-label="按贡献量排位的版本合影">通过名册查看成员及其提交记录。</canvas>
+        </div>
+        <figcaption class="graduation-caption">
+          <span id="scene-hint" class="lookup-help">点击公仔查看贡献，点击小屋查看本版合并的 PR。</span>
+          <button type="button" class="text-button" id="toggle-walk" disabled>暂停游走</button>
+        </figcaption>
       </figure>
       <aside class="workbench graduation-roster" aria-labelledby="roster-title">
         <div class="workbench-header">
@@ -53,7 +68,7 @@ document.querySelector('#app').innerHTML = `
     </div>
     <div id="release-notes" class="hero-links" hidden>
       <details>
-        <summary>站位怎么排？</summary>
+        <summary>合影怎么排？</summary>
         <p class="lookup-help" id="method"></p>
         <p class="lookup-help">提交按 GitHub 主作者计数，包含合并提交。仅通过评审、Issue 或共同署名参与的贡献不计入此排名。同数并列，组内按用户名安排座位。</p>
       </details>

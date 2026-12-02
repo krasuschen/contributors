@@ -84,6 +84,11 @@ test('reads the full runtime catalog and fetches historical and first releases d
   assert.deepEqual(urls, ['/api/graduation/releases', '/api/graduation/releases/1.0.0-fix.1', '/api/graduation/releases/0.2.1'])
 })
 
+test('recognizes a static preview that serves HTML instead of the release API', async t => {
+  serve(t, () => new Response('<!doctype html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }))
+  await assert.rejects(loadGraduationManifest(), { missingApi: true })
+})
+
 test('resumes pending work after Retry-After and rejects a mismatched photo', async t => {
   let read = 0
   const responses = [

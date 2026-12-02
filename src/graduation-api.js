@@ -1,5 +1,6 @@
 import { getGraduationCatalog } from './graduation-catalog.js'
 import { getGraduationPhoto } from './graduation-history.js'
+import { getGraduationMerges } from './graduation-merges.js'
 import { isGraduationTag } from './graduation-releases.js'
 
 export const graduationApiPath = '/api/graduation/releases'
@@ -15,9 +16,13 @@ export async function graduationApi(request, env) {
   }
   const path = new URL(request.url).pathname
   let tag = null
+  let merges = false
   if (path !== graduationApiPath) {
+    const parts = path.slice(graduationApiPath.length + 1).split('/')
+    merges = parts.length === 2 && parts[1] === 'merges'
+    if (parts.length !== 1 && !merges) return json({ error: 'unknownRelease' }, 404)
     try {
-      tag = decodeURIComponent(path.slice(graduationApiPath.length + 1))
+      tag = decodeURIComponent(parts[0])
     } catch {
       return json({ error: 'unknownRelease' }, 404)
     }
@@ -28,8 +33,10 @@ export async function graduationApi(request, env) {
     if (tag === null) return json(catalog)
     const entry = catalog.releases.find(release => release.tag === tag)
     if (!entry) return json({ error: 'unknownRelease' }, 404)
-    const result = await getGraduationPhoto(env, entry)
-    return result.status === 'pending' ? json(result, 202, { 'Retry-After': '2' }) : json(result)
+    const result = merges ? await getGraduationMerges(env, entry) : await getGraduationPhoto(env, entry)
+    return result.status === 'pending'
+      ? json(result, 202, { 'Retry-After': String(result.retryAfter || 2) })
+      : json(result)
   } catch (error) {
     console.error({ event: 'graduation_unavailable', message: error.message })
     const extra = error.retryAfter ? { 'Retry-After': String(error.retryAfter) } : {}

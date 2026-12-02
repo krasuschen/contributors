@@ -7,6 +7,12 @@
   min-width: 0;
 }
 
+.graduation-scene-tools { flex-wrap: wrap; margin-bottom: 10px; }
+.graduation-scene-tools .picker-tabs { grid-template-columns: repeat(2, auto); }
+.graduation-scene-tools .picker-tab { min-height: 34px; padding-inline: 14px; }
+.graduation-caption { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+.graduation-caption button { min-height: 38px; font-size: .875rem; }
+
 .graduation-photo canvas {
   display: block;
   width: 100%;

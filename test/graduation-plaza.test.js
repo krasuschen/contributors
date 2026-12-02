@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createGraduationPlaza } from '../src/graduation-plaza.js'
+
+test('wandering plaza shows the whole roster and releases its animation when paused, hidden or disposed', t => {
+  const sheet = { width: 1152, height: 1008 }
+  let count = 0, positions = [], origin, label
+  const ctx = new Proxy({
+    createLinearGradient: () => ({ addColorStop() {} }),
+    createRadialGradient: () => ({ addColorStop() {} }),
+    measureText: text => ({ width: text.length * 10 }),
+    translate: (x, y) => { origin = [x, y] },
+    drawImage(image, ...args) {
+      if (args.length === 2 && image.width === 1200) { count = 0; positions = [] }
+      if (image === sheet) { count++; positions.push(origin) }
+    },
+    fillText: (text, x, y) => { label = { text, x, y } }
+  }, { get: (obj, key) => obj[key] ?? (() => {}) })
+  class Canvas extends EventTarget {
+    style = { removeProperty() {} }
+    getContext() { return ctx }
+    getBoundingClientRect() { return { left: 0, top: 0, width: 1200, height: 700 } }
+  }
+  const doc = new EventTarget()
+  doc.createElement = () => new Canvas()
+  const frames = new Map()
+  let frameId = 0, visibility, disconnected = false
+  const globals = {
+    document: doc,
+    window: { matchMedia: () => ({ matches: true }) },
+    requestAnimationFrame(callback) { frames.set(++frameId, callback); return frameId },
+    cancelAnimationFrame(id) { frames.delete(id) },
+    IntersectionObserver: class {
+      constructor(callback) { visibility = callback }
+      observe() {}
+      disconnect() { disconnected = true }
+    }
+  }
+  for (const [name, value] of Object.entries(globals)) {
+    const prior = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, { configurable: true, value })
+    t.after(() => prior ? Object.defineProperty(globalThis, name, prior) : delete globalThis[name])
+  }
+  const contributors = Array.from({ length: 180 }, (_, i) => ({ login: 'person' + i }))
+  const canvas = new Canvas()
+  let selected
+  const scene = createGraduationPlaza(canvas, sheet, { contributors }, { onMember: i => { selected = i } })
+  assert.equal(count, 180)
+  assert.equal(frames.size, 0) // Reduced motion keeps the scene interactive.
+  scene.select(179)
+  assert.equal(label.text, '@person179')
+  const click = Object.assign(new Event('click'), { clientX: label.x, clientY: label.y })
+  canvas.dispatchEvent(click)
+  assert.equal(selected, 179)
+
+  scene.setPaused(false)
+  const before = positions
+  for (let time = 1; time < 1200; time += 40) {
+    const [id, callback] = frames.entries().next().value
+    frames.delete(id)
+    callback(time)
+  }
+  assert.equal(count, 180)
+  assert.notDeepEqual(positions, before)
+  scene.setPaused(true)
+  assert.equal(frames.size, 0)
+  scene.setPaused(false)
+  visibility([{ isIntersecting: false }])
+  assert.equal(frames.size, 0)
+  visibility([{ isIntersecting: true }])
+  assert.equal(frames.size, 1)
+  scene.dispose()
+  assert.equal(frames.size, 0)
+  assert.equal(disconnected, true)
+  selected = null
+  canvas.dispatchEvent(click)
+  assert.equal(selected, null)
+})
