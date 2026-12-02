@@ -1,0 +1,80 @@
+name: Contributor Plaza
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  schedule:
+    - cron: '35 2 * * *'
+  workflow_dispatch:
+env:
+  SOURCE_REPOSITORY: langgenius/dify
+permissions:
+  contents: read
+concurrency:
+  group: contributor-plaza-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - if: github.event_name == 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INDEX_SAMPLE_PAGES: '1'
+        run: npm run index -- /tmp/contribution-smoke.json
+      - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run index
+      - run: npm run build
+      - run: npx wrangler d1 migrations apply dify-contributor-plaza --local
+      - run: npx wrangler deploy --dry-run
+      - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: worker-assets
+          path: dist
+          if-no-files-found: error
+          retention-days: 7
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - name: Check production configuration
+        run: |
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Set the production CLOUDFLARE_ACCOUNT_ID variable"; exit 1; }
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Set the production CLOUDFLARE_API_TOKEN secret"; exit 1; }
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const id = JSON.parse(readFileSync("wrangler.jsonc", "utf8")).d1_databases[0].database_id;
+            if (id === "00000000-0000-0000-0000-000000000000") {
+              console.error("::error::Set the production D1 database ID in wrangler.jsonc");
+              process.exit(1);
+            }
+          '
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: worker-assets
+          path: dist
+      - run: npx wrangler d1 migrations apply dify-contributor-plaza --remote
+      - run: npx wrangler deploy

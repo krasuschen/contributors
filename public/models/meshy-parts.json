@@ -1,0 +1,295 @@
+[
+  {
+    "part": "arms",
+    "index": 0,
+    "file": "arms-0.glb"
+  },
+  {
+    "part": "arms",
+    "index": 1,
+    "file": "arms-1.glb"
+  },
+  {
+    "part": "arms",
+    "index": 2,
+    "file": "arms-2.glb"
+  },
+  {
+    "part": "arms",
+    "index": 3,
+    "file": "arms-3.glb"
+  },
+  {
+    "part": "arms",
+    "index": 4,
+    "file": "arms-4.glb"
+  },
+  {
+    "part": "body",
+    "index": 0,
+    "file": "body-0.glb"
+  },
+  {
+    "part": "body",
+    "index": 1,
+    "file": "body-1.glb"
+  },
+  {
+    "part": "body",
+    "index": 2,
+    "file": "body-2.glb"
+  },
+  {
+    "part": "body",
+    "index": 3,
+    "file": "body-3.glb"
+  },
+  {
+    "part": "body",
+    "index": 4,
+    "file": "body-4.glb"
+  },
+  {
+    "part": "body",
+    "index": 5,
+    "file": "body-5.glb",
+    "minY": -0.76
+  },
+  {
+    "part": "ears",
+    "index": 0,
+    "file": "ears-0.glb"
+  },
+  {
+    "part": "ears",
+    "index": 1,
+    "file": "ears-1.glb"
+  },
+  {
+    "part": "ears",
+    "index": 2,
+    "file": "ears-2.glb"
+  },
+  {
+    "part": "ears",
+    "index": 3,
+    "file": "ears-3.glb"
+  },
+  {
+    "part": "ears",
+    "index": 4,
+    "file": "ears-4.glb"
+  },
+  {
+    "part": "ears",
+    "index": 5,
+    "file": "ears-5.glb",
+    "rotation": [
+      0,
+      0,
+      2.32
+    ]
+  },
+  {
+    "part": "extras",
+    "index": 1,
+    "file": "extras-1.glb"
+  },
+  {
+    "part": "extras",
+    "index": 2,
+    "file": "extras-2.glb"
+  },
+  {
+    "part": "extras",
+    "index": 3,
+    "file": "extras-3.glb"
+  },
+  {
+    "part": "extras",
+    "index": 4,
+    "file": "extras-4.glb"
+  },
+  {
+    "part": "extras",
+    "index": 5,
+    "file": "extras-5.glb"
+  },
+  {
+    "part": "extras",
+    "index": 6,
+    "file": "extras-6.glb",
+    "minY": -0.22
+  },
+  {
+    "part": "eyes",
+    "index": 0,
+    "file": "eyes-0.glb"
+  },
+  {
+    "part": "eyes",
+    "index": 1,
+    "file": "eyes-1.glb"
+  },
+  {
+    "part": "eyes",
+    "index": 2,
+    "file": "eyes-2.glb"
+  },
+  {
+    "part": "eyes",
+    "index": 3,
+    "file": "eyes-3.glb"
+  },
+  {
+    "part": "eyes",
+    "index": 4,
+    "file": "eyes-4.glb"
+  },
+  {
+    "part": "eyes",
+    "index": 5,
+    "file": "eyes-5.glb"
+  },
+  {
+    "part": "hair",
+    "index": 0,
+    "file": "hair-0.glb"
+  },
+  {
+    "part": "hair",
+    "index": 1,
+    "file": "hair-1.glb"
+  },
+  {
+    "part": "hair",
+    "index": 2,
+    "file": "hair-2.glb"
+  },
+  {
+    "part": "hair",
+    "index": 3,
+    "file": "hair-3.glb"
+  },
+  {
+    "part": "hair",
+    "index": 4,
+    "file": "hair-4.glb"
+  },
+  {
+    "part": "hair",
+    "index": 5,
+    "file": "hair-5.glb",
+    "minY": -0.12
+  },
+  {
+    "part": "mouth",
+    "index": 0,
+    "file": "mouth-0.glb"
+  },
+  {
+    "part": "mouth",
+    "index": 1,
+    "file": "mouth-1.glb"
+  },
+  {
+    "part": "mouth",
+    "index": 2,
+    "file": "mouth-2.glb"
+  },
+  {
+    "part": "mouth",
+    "index": 3,
+    "file": "mouth-3.glb"
+  },
+  {
+    "part": "mouth",
+    "index": 4,
+    "file": "mouth-4.glb"
+  },
+  {
+    "part": "nose",
+    "index": 0,
+    "file": "nose-0.glb"
+  },
+  {
+    "part": "nose",
+    "index": 1,
+    "file": "nose-1.glb"
+  },
+  {
+    "part": "nose",
+    "index": 2,
+    "file": "nose-2.glb"
+  },
+  {
+    "part": "nose",
+    "index": 3,
+    "file": "nose-3.glb"
+  },
+  {
+    "part": "nose",
+    "index": 4,
+    "file": "nose-4.glb"
+  },
+  {
+    "part": "shoes",
+    "index": 0,
+    "file": "shoes-0.glb",
+    "rotation": [
+      0,
+      1.5707963267948966,
+      0
+    ]
+  },
+  {
+    "part": "shoes",
+    "index": 1,
+    "file": "shoes-1.glb",
+    "rotation": [
+      0,
+      1.5707963267948966,
+      0
+    ]
+  },
+  {
+    "part": "shoes",
+    "index": 2,
+    "file": "shoes-2.glb",
+    "rotation": [
+      0,
+      1.5707963267948966,
+      0
+    ]
+  },
+  {
+    "part": "shoes",
+    "index": 3,
+    "file": "shoes-3.glb",
+    "rotation": [
+      0,
+      1.5707963267948966,
+      0
+    ]
+  },
+  {
+    "part": "shoes",
+    "index": 4,
+    "file": "shoes-4.glb",
+    "rotation": [
+      1.5707963267948966,
+      0,
+      0
+    ]
+  },
+  {
+    "part": "shoes",
+    "index": 5,
+    "file": "shoes-5.glb",
+    "rotation": [
+      0,
+      1.5707963267948966,
+      0
+    ]
+  }
+]

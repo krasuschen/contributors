@@ -1,0 +1,8 @@
+node_modules/
+dist/
+public/data/contributions.json
+.DS_Store
+
+.meshy-workbench/
+.wrangler/
+.dev.vars*

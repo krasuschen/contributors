@@ -1,0 +1,280 @@
+import * as T from 'three'
+import { colorFamilies, partColorFields, styles } from './options.js'
+
+export const pairedParts = new Set(['eyes', 'ears', 'arms', 'shoes'])
+export const counts = Object.fromEntries(Object.entries(styles).map(([part, options]) => [part, options.length]))
+export const parts = Object.keys(counts)
+const basePalettes = {
+  skin: ['#f8ceaa', '#ecab80', '#c7835e', '#a26448', '#754732', '#f3b19b'],
+  dye: ['#29253f', '#634035', '#873f32', '#ded0f7', '#263d73', '#e99343'],
+  outfit: ['#0033ff', '#e34077', '#8057e4', '#248574', '#eb9b22', '#f2f2ff', '#30374d', '#ec6756']
+}
+export const overrideColorFields = Object.keys(colorFamilies)
+export const palettes = {
+  ...basePalettes,
+  ...Object.fromEntries(overrideColorFields.map(key => [key, [null, ...basePalettes[colorFamilies[key]]]]))
+}
+export const legacyFields = [...parts, ...Object.keys(basePalettes)]
+export const fields = [...legacyFields, ...overrideColorFields]
+export const initial = { ...Object.fromEntries(fields.map(key => [key, 0])), skin: 1 }
+
+export function normalizeFigure(value) {
+  return Object.fromEntries(fields.map(key => {
+    const upper = counts[key] || palettes[key].length
+    return [key, Number.isInteger(value?.[key]) && value[key] >= 0 && value[key] < upper ? value[key] : initial[key]]
+  }))
+}
+
+export function randomFigure(random = Math.random, { independentColors = true } = {}) {
+  return { ...initial, ...Object.fromEntries((independentColors ? fields : legacyFields).map(key => [key, Math.floor(random() * (counts[key] || palettes[key].length))])) }
+}
+
+const sphere = new T.SphereGeometry(1, 20, 14)
+const loop = new T.TorusGeometry(1, 0.16, 10, 24)
+const button = new T.CylinderGeometry(1, 1, 1, 24)
+const skinWhite = '#fff4ed'
+const rubber = '#f0ecff'
+const pupil = '#232039'
+const extraColors = ['#242440', '#242440', '#ffd273', '#f6608f', '#b2c2ff', '#ffd273', '#63dac9']
+const shoeSizes = [[0.218, 0.205, 0.328], [0.215, 0.243, 0.34], [0.22, 0.155, 0.34], [0.212, 0.166, 0.326], [0.232, 0.142, 0.35], [0.23, 0.245, 0.342]]
+const shoeFloor = 0.052
+
+const materials = new Map()
+const assets = new Map()
+
+export function setPartAsset(part, index, geometry, mirrored) {
+  assets.set(`${part}:${index}`, { geometry, mirrored })
+}
+
+function material(color) {
+  if (!materials.has(color)) materials.set(color, new T.MeshStandardMaterial({ color, roughness: 0.7 }))
+  return materials.get(color)
+}
+
+export function partColor(fig, part, selected = fig[partColorFields[part]]) {
+  const color = palettes[partColorFields[part]][selected]
+  if (color) return color
+  const skin = palettes.skin[fig.skin]
+  const outfit = palettes.outfit[fig.outfit]
+  switch (part) {
+    case 'eyes': return pupil
+    case 'nose': return new T.Color(skin).lerp(new T.Color('#ef9e8b'), 0.18).getStyle()
+    case 'mouth': return new T.Color(skin).lerp(new T.Color('#611e3e'), 0.72).getStyle()
+    case 'ears': return skin
+    case 'arms': return outfit
+    case 'shoes': return [rubber, new T.Color(outfit).multiplyScalar(0.44).getStyle(), rubber, outfit, '#ffca62', rubber][fig.shoes]
+    case 'extras': return extraColors[fig.extras]
+  }
+}
+
+export function makeFigure(fig, { primitiveOnly = false } = {}) {
+  const figure = new T.Group()
+  const skin = partColor(fig, 'skin')
+  const dye = partColor(fig, 'hair')
+  const outfit = partColor(fig, 'body')
+  const eyes = partColor(fig, 'eyes')
+  const ears = partColor(fig, 'ears')
+  const arms = partColor(fig, 'arms')
+  const shoeColor = partColor(fig, 'shoes')
+  const [sx, sy, sz] = shoeSizes[fig.shoes]
+  const legBottom = Math.max(0.37, shoeFloor + sy * 2 - 0.045)
+  const legHeight = (1.17 - legBottom) / 2
+  const dark = new T.Color(outfit).multiplyScalar(0.44).getStyle()
+  const sides = [-1, 1]
+  function mesh(geometry, color, position, scale, turn = [0, 0, 0]) {
+    const part = new T.Mesh(geometry, material(color))
+    part.position.set(...position)
+    part.scale.set(...scale)
+    part.rotation.set(...turn)
+    figure.add(part)
+    return part
+  }
+  function blob(color, x, y, z, a, b, c, tilt = 0) {
+    return mesh(sphere, color, [x, y, z], [a, b, c], [0, 0, tilt])
+  }
+  function ring(color, x, y, z, a, b, c, tilt = 0) {
+    return mesh(loop, color, [x, y, z], [a, b, c], [0, 0, tilt])
+  }
+  function external(part, color, position, scale, turn, side = 1) {
+    const asset = primitiveOnly ? null : assets.get(`${part}:${fig[part]}`)
+    if (!asset) return false
+    mesh(side < 0 ? asset.mirrored : asset.geometry, color, position, scale, turn)
+    return true
+  }
+  blob(skin, 0, 2.57, 0, 0.76, 0.72, 0.62)
+  blob(skin, 0, 1.93, 0, 0.27, 0.35, 0.26)
+  const bodySizes = [[0.56, 0.58, 0.43], [0.55, 0.68, 0.41], [0.61, 0.59, 0.45], [0.47, 0.65, 0.41], [0.65, 0.58, 0.43], [0.60, 0.64, 0.44]]
+  if (!external('body', outfit, [0, 1.36, 0], bodySizes[fig.body])) {
+    blob(outfit, 0, 1.36, 0, ...bodySizes[fig.body])
+    switch (fig.body) {
+      case 1:
+        blob(dark, 0, 1.81, -0.09, 0.41, 0.22, 0.35)
+        blob(rubber, 0.19, 1.56, 0.367, 0.037, 0.13, 0.034, -0.12)
+        blob(rubber, -0.19, 1.56, 0.367, 0.037, 0.13, 0.034, 0.12)
+        break
+      case 2:
+        blob(dark, 0, 1.13, 0.04, 0.58, 0.12, 0.43)
+        blob(rubber, 0, 1.46, 0.426, 0.055, 0.22, 0.035)
+        break
+      case 3:
+        for (const y of [1.2, 1.41, 1.62]) blob(rubber, 0, y, 0.065, 0.47, 0.068, 0.366)
+        break
+      case 4:
+        for (const x of [-0.28, 0.28]) blob(dark, x, 1.55, 0.37, 0.087, 0.29, 0.085)
+        blob(dark, 0, 1.29, 0.35, 0.43, 0.32, 0.12)
+        break
+      case 5:
+        blob(rubber, 0, 1.89, 0.02, 0.33, 0.135, 0.27)
+        blob(dark, 0, 1.44, 0.42, 0.235, 0.158, 0.05)
+        for (const x of [-0.102, 0, 0.102]) blob(rubber, x, 1.45, 0.466, 0.032, 0.032, 0.023)
+        break
+      default:
+        blob(rubber, 0.24, 1.63, 0.35, 0.11, 0.085, 0.048, 0.15)
+    }
+  }
+
+  const eyeSizes = [[0.095, 0.128, 0.085], [0.119, 0.137, 0.09], [0.119, 0.054, 0.08], [0.115, 0.06, 0.081], [0.11, 0.148, 0.087], [0.141, 0.141, 0.083]]
+  for (const s of sides) {
+    const armPoses = [[0.57, 1.36, 0.00, 0.27], [0.67, 1.50, 0.04, 0.58], [0.56, 1.39, 0.19, -0.22], [0.59, 1.46, 0.07, 0.35], [0.60, 1.41, -0.10, 0.48]]
+    const [ax, ay, az, angle] = armPoses[fig.arms]
+    const handX = ax + Math.sin(angle) * 0.28
+    blob(dark, s * 0.246, legBottom + legHeight, 0, 0.243, legHeight, 0.255, s * 0.06)
+    blob(dark, s * 0.271, 0.45, -0.028, 0.115, 0.27, 0.13)
+    const fittedArm = external('arms', arms, [s * ax, ay + 0.067, az], [0.21, 0.35, 0.23], [0, 0, s * angle], s)
+    blob(arms, s * ax, ay + 0.10, az, ...(fittedArm ? [0.166, 0.305, 0.175] : [0.22, 0.39, 0.24]), s * angle)
+    blob(skin, s * handX, ay - (fig.arms === 4 && fittedArm ? 0.30 : 0.25), az + 0.012, 0.145, 0.17, 0.147, s * angle)
+    const foot = [s * 0.282, shoeFloor + sy, 0.12]
+    if (!external('shoes', shoeColor, foot, [sx, sy, sz], [0, s * 0.095, 0], s)) {
+      blob(shoeColor, ...foot, sx, sy, sz)
+      blob(fig.shoes === 0 ? '#c3bdf4' : rubber, foot[0], shoeFloor + 0.053, 0.14, sx, 0.053, sz * 0.93)
+      if (fig.shoes === 2 || fig.shoes === 4) blob(dark, s * 0.27, 0.30, 0.3, 0.2, 0.055, 0.11)
+      if (fig.shoes === 5) blob(dark, s * 0.27, 0.42, 0.07, 0.254, 0.058, 0.26)
+    }
+
+    const earSizes = [[0.16, 0.23, 0.15], [0.20, 0.17, 0.16], [0.14, 0.28, 0.15], [0.20, 0.22, 0.15], [0.14, 0.17, 0.14], [0.24, 0.24, 0.15]]
+    if (!external('ears', ears, [s * 0.69, 2.52, 0.012], earSizes[fig.ears], [0, 0, s * -0.13], s)) {
+      blob(ears, s * 0.69, 2.52, 0.012, ...earSizes[fig.ears], s * -0.18)
+      if (fig.ears === 4) blob('#ffca62', s * 0.745, 2.39, 0.095, 0.064, 0.086, 0.055)
+      if (fig.ears === 5) blob(ears, s * 0.835, 2.64, 0.012, 0.087, 0.18, 0.09, s * -0.75)
+    }
+
+    if (external('eyes', eyes, [s * 0.269, fig.eyes === 4 ? 2.588 : 2.54, 0.557], eyeSizes[fig.eyes], undefined, s)) continue
+    if (fig.eyes === 3) {
+      for (let n = 0; n < 3; n++) blob(eyes, s * 0.265 + (n - 1) * 0.058, 2.55 - Math.abs(n - 1) * 0.031, 0.559, 0.061, 0.037, 0.042, 0)
+      continue
+    }
+    if (fig.eyes === 5) {
+      for (let i = 0; i < 5; i++) {
+        const angle = i * Math.PI * 0.4
+        blob(eyes, s * 0.269 + Math.sin(angle) * 0.062, 2.54 + Math.cos(angle) * 0.062, 0.583, 0.041, 0.079, 0.046, -angle)
+      }
+      continue
+    }
+    if (fig.eyes === 1 || fig.eyes === 4) blob(skinWhite, s * 0.28, 2.53, 0.55, 0.145, fig.eyes === 1 ? 0.158 : 0.116, 0.082)
+    const heights = [0.107, 0.117, 0.057, 0, 0.081]
+    blob(eyes, s * 0.266, 2.55, 0.574, fig.eyes === 2 ? 0.095 : 0.073, heights[fig.eyes], 0.07, s * (fig.eyes === 2 ? -0.24 : 0.12))
+    if (fig.eyes !== 2) blob(skinWhite, s * 0.263 - 0.017, 2.584, 0.634, 0.023, 0.032, 0.015)
+    if (fig.eyes === 4) blob(eyes, s * 0.29, 2.748, 0.535, 0.128, 0.041, 0.045, s * 0.26)
+  }
+
+  const noseSizes = [[0.085, 0.066, 0.103], [0.112, 0.080, 0.115], [0.072, 0.114, 0.113], [0.118, 0.056, 0.092], [0.082, 0.093, 0.127]]
+  const noseColor = partColor(fig, 'nose')
+  if (!external('nose', noseColor, [0, 2.423, 0.583], noseSizes[fig.nose])) blob(noseColor, 0, 2.423, 0.583, ...noseSizes[fig.nose])
+
+  const mouthColor = partColor(fig, 'mouth')
+  const mouthSizes = [[0.12, 0.04, 0.065], [0.15, 0.075, 0.063], [0.056, 0.059, 0.061], [0.12, 0.029, 0.059], [0.14, 0.055, 0.06]]
+  if (!external('mouth', mouthColor, [0, 2.28, 0.543], mouthSizes[fig.mouth])) {
+    blob(mouthColor, 0, 2.28, 0.543, ...mouthSizes[fig.mouth], fig.mouth === 3 ? 0.15 : 0)
+    if (fig.mouth === 0) for (const s of sides) blob(mouthColor, s * 0.092, 2.298, 0.54, 0.043, 0.021, 0.054, s * 0.45)
+    if (fig.mouth === 1 || fig.mouth === 4) blob(skinWhite, 0, 2.290, 0.592, 0.101, 0.026, 0.031)
+  }
+
+  blob(dye, 0, 2.83, -0.19, 0.769, 0.56, 0.53)
+  const hairSizes = [[0.79, 0.48, 0.62], [0.80, 0.55, 0.64], [0.75, 0.39, 0.64], [0.83, 0.47, 0.64], [0.74, 0.57, 0.62], [0.92, 0.57, 0.61]]
+  if (external('hair', dye, [0, 3.02, 0.04], hairSizes[fig.hair])) {
+    blob(dye, 0, 3.03, 0.012, 0.695, 0.375, 0.557)
+    if (fig.hair === 4) blob(dye, 0, 3.42, -0.035, 0.135, 0.104, 0.125)
+    if (fig.hair === 5) for (const s of sides) blob(dye, s * 0.51, 3.381, -0.046, 0.148, 0.14, 0.15)
+  } else {
+    switch (fig.hair) {
+      case 1:
+        for (let n = 0; n < 9; n++) {
+          const t = n * Math.PI * 2 / 9
+          blob(dye, Math.cos(t) * 0.55, 3.06 + Math.sin(n * 2.13) * 0.08, Math.sin(t) * 0.31 + 0.04, 0.27, 0.28, 0.34)
+        }
+        blob(dye, 0, 3.25, 0.02, 0.49, 0.285, 0.52)
+        break
+      case 2:
+        blob(dye, 0, 3.04, 0.02, 0.75, 0.28, 0.61)
+        blob(dye, 0.21, 3.12, 0.37, 0.53, 0.22, 0.32, -0.27)
+        break
+      case 3:
+        for (const s of sides) {
+          blob(dye, s * 0.64, 2.63, 0.07, 0.224, 0.62, 0.38, s * -0.16)
+          blob(dye, s * 0.27, 3.075, 0.29, 0.55, 0.24, 0.35, s * 0.20)
+        }
+        break
+      case 4:
+        blob(dye, 0, 3.04, 0.16, 0.72, 0.32, 0.47)
+        blob(dye, 0.07, 3.36, -0.27, 0.30, 0.31, 0.29)
+        blob(dye, -0.27, 3.02, 0.41, 0.39, 0.19, 0.30, 0.48)
+        break
+      case 5:
+        blob(dye, 0, 3.02, 0.05, 0.73, 0.40, 0.58)
+        for (const s of sides) blob(dye, s * 0.65, 3.32, -0.02, 0.31, 0.29, 0.30)
+        break
+      default:
+        blob(dye, -0.28, 3.045, 0.31, 0.57, 0.25, 0.4, 0.42)
+        blob(dye, 0.41, 3.00, 0.28, 0.37, 0.26, 0.36, -0.55)
+    }
+  }
+
+  if (fig.extras) {
+    const placements = [
+      null, [[0, 2.55, 0.60], [0.575, 0.21, 0.105]], [[0, 2.91, 0.31], [0.77, 0.14, 0.36]],
+      [[0.51, 3.07, 0.38], [0.22, 0.16, 0.13]], [[0, 2.77, -0.04], [0.83, 0.61, 0.47]],
+      [[0.22, 1.22, 0.37], [0.29, 0.24, 0.14]], [[0.42, 3.04, 0.52], [0.30, 0.17, 0.17]]
+    ]
+    const color = partColor(fig, 'extras')
+    if (!external('extras', color, ...placements[fig.extras])) {
+      switch (fig.extras) {
+        case 1:
+          for (const s of sides) ring(color, s * 0.268, 2.55, 0.61, 0.192, 0.156, 0.32)
+          blob(color, 0, 2.58, 0.632, 0.11, 0.024, 0.067)
+          break
+        case 2:
+          ring(color, 0, 2.94, 0.06, 0.67, 0.43, 0.86, -0.15)
+          break
+        case 3:
+          for (const s of sides) blob(color, 0.48 + s * 0.11, 3.06, 0.42, 0.15, 0.088, 0.11, s * -0.58)
+          blob(rubber, 0.48, 3.06, 0.45, 0.068, 0.072, 0.071)
+          break
+        case 4:
+          ring(color, 0, 2.77, -0.038, 0.74, 0.53, 0.56)
+          for (const s of sides) {
+            blob(color, s * 0.74, 2.54, 0.005, 0.151, 0.245, 0.18)
+            blob(pupil, s * 0.79, 2.54, 0.015, 0.128, 0.18, 0.13)
+          }
+          break
+        case 5:
+          blob(color, 0, 1.47, 0.361, 0.078, 0.48, 0.076, 0.57)
+          blob(color, 0.198, 1.20, 0.365, 0.307, 0.22, 0.151, -0.12)
+          blob(dark, 0.2, 1.26, 0.494, 0.041, 0.048, 0.037)
+          break
+        case 6:
+          blob(color, 0.42, 3.06, 0.52, 0.27, 0.095, 0.14, -0.12)
+          blob(color, 0.42, 3.13, 0.53, 0.132, 0.12, 0.115)
+          for (const x of [0.28, 0.42, 0.56]) blob(rubber, x, 3.04, 0.648, 0.028, 0.027, 0.028)
+          break
+      }
+    }
+  }
+  return figure
+}
+
+export function printBase() {
+  const base = new T.Mesh(button, material('#e2e6ff'))
+  base.position.set(0, 0.082, 0.08)
+  base.scale.set(0.88, 0.187, 0.63)
+  return base
+}

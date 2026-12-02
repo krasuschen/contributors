@@ -1,0 +1,28 @@
+{
+  "name": "dify-contributor-plaza",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "index": "node scripts/index-contributions.mjs",
+    "test": "node --test",
+    "meshy": "node scripts/meshy-batch.mjs",
+    "launch:check": "node scripts/check-launch.mjs",
+    "launch:claim": "node scripts/prepare-claim.mjs",
+    "dev:worker": "wrangler dev --local"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.0",
+    "wrangler": "^4.170.0"
+  },
+  "overrides": {
+    "miniflare": {
+      "ws": "8.23.1"
+    }
+  }
+}
