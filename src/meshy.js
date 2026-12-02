@@ -1,5 +1,5 @@
 import { BufferGeometry, Box3, Float32BufferAttribute, Vector3 } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { counts, pairedParts, setPartAsset } from './figurine.js'
 
@@ -97,6 +97,7 @@ export async function loadParts(base, figure = null) {
         if (!response.ok) return
         const gltf = await loader.parseAsync(await response.arrayBuffer(), '')
         const geometry = fitMesh(gltf.scene, rotation, minY)
+        if (part === 'hair' || part === 'body' || part === 'arms') toCreasedNormals(geometry)
         setPartAsset(part, index, geometry, pairedParts.has(part) ? reflectedGeometry(geometry) : geometry)
         loaded++
       } catch {

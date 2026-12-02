@@ -10,7 +10,7 @@ Enter a GitHub username to see their earliest public issue, pull request, or def
 
 Build a figure in the Head, Outfit, and Accessories tabs. Each part has its own color palette. Take the figure for a spin, join the current visit’s crowd, or share a link that opens with the same parts and colors. The studio is available in English, Simplified Chinese, and Japanese.
 
-![The 3D studio showing a space-themed figure beside the footwear styles and shoe color palette](docs/design/images/studio.webp)
+![The 3D figure studio with the satin vinyl finish, beveled pedestal, and hair controls](docs/design/images/studio.webp)
 
 The X composer accepts the figure link. A shared link opens the figure alongside the original GitHub contribution when indexed and gives visitors a way to find their own first contribution. Download the PNG to share an image with the Dify logo. A contribution lookup adds a small footer with the GitHub handle, first contribution reference, and date. The chronological contributor number appears when the complete index has a match. The 80 mm STL includes a pedestal and opens in a 3D slicer as a single-color model.
 

@@ -1,7 +1,23 @@
 import * as T from 'three'
-import { makeFigure } from './figurine.js'
+import { makeFigure, makeVinylMaterial } from './figurine.js'
 
 const plazaCapacity = 126
+const shadowSize = 32
+const shadowPixels = new Uint8Array(shadowSize * shadowSize * 4)
+for (let i = 0; i < shadowSize * shadowSize; i++) {
+  const x = (i % shadowSize + 0.5) / shadowSize * 2 - 1
+  const y = (Math.floor(i / shadowSize) + 0.5) / shadowSize * 2 - 1
+  const opacity = Math.round(255 * Math.max(0, 1 - x * x - y * y) ** 1.7)
+  shadowPixels.set([opacity, opacity, opacity, 255], i * 4)
+}
+const shadowTexture = new T.DataTexture(shadowPixels, shadowSize, shadowSize)
+shadowTexture.magFilter = T.LinearFilter
+shadowTexture.minFilter = T.LinearFilter
+shadowTexture.needsUpdate = true
+
+export function contactShadow(color, opacity) {
+  return new T.MeshBasicMaterial({ color, opacity, alphaMap: shadowTexture, transparent: true, depthWrite: false })
+}
 
 function seeded(seed) {
   let state = seed >>> 0
@@ -21,14 +37,15 @@ function smallGroupSlots(count) {
   }).sort((a, b) => a.row - b.row || Math.abs(a.x) - Math.abs(b.x))
 }
 
-export function lightScene(scene, lower = 0x96a3e8) {
-  scene.add(new T.HemisphereLight(0xfff6eb, lower, 2.25))
-  const key = new T.DirectionalLight(0xfff5ee, 2.2)
-  key.position.set(-4, 7, 4)
-  scene.add(key)
-  const edge = new T.DirectionalLight(0xa9c4ff, 1.05)
-  edge.position.set(4, 4, -4)
-  scene.add(edge)
+export function lightScene(scene, lower = 0xb0b6ee) {
+  scene.add(new T.HemisphereLight(0xfff5eb, lower, 1.82))
+  const key = new T.DirectionalLight(0xffefe4, 2.5)
+  key.position.set(-3.5, 6, 5)
+  const fill = new T.DirectionalLight(0xdce7ff, 0.84)
+  fill.position.set(4, 2, 5)
+  const rim = new T.DirectionalLight(0xb6cdff, 1.6)
+  rim.position.set(3, 4.5, -5)
+  scene.add(key, fill, rim)
 }
 
 export function mountRenderer(node, scene, camera, onSize) {
@@ -61,7 +78,7 @@ function batch(figures) {
     })
   }
   const group = new T.Group()
-  const material = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 })
+  const material = makeVinylMaterial(0xffffff)
   for (const [geo, children] of pool) {
     const instanced = new T.InstancedMesh(geo, material, children.length)
     children.forEach((child, index) => {
@@ -75,12 +92,12 @@ function batch(figures) {
 
 export function createPlaza(node) {
   const scene = new T.Scene()
-  scene.fog = new T.Fog(0x535ae1, 18, 56)
-  lightScene(scene, 0x7983f1)
+  scene.fog = new T.Fog(0x4652d2, 18, 56)
+  lightScene(scene, 0x8193ee)
   const camera = new T.PerspectiveCamera(41, 1, 0.1, 100)
   const random = seeded(30917)
   const shadowGeo = new T.CircleGeometry(1, 24).rotateX(-Math.PI / 2)
-  const shadow = new T.InstancedMesh(shadowGeo, new T.MeshBasicMaterial({ color: 0x172184, transparent: true, opacity: 0.28, depthWrite: false }), plazaCapacity)
+  const shadow = new T.InstancedMesh(shadowGeo, contactShadow(0x1a1b79, 0.51), plazaCapacity)
   shadow.count = 0
   const matrix = new T.Matrix4()
   const slots = Array.from({ length: plazaCapacity }, (_, i) => {
@@ -141,7 +158,7 @@ export function createPlaza(node) {
       model.position.set(x, 0.02, z)
       model.rotation.y = selected ? 0.10 : rotation
       model.scale.setScalar(scale * (selected && figureCount > 1 ? 1.26 : 1))
-      matrix.makeScale(0.83 * scale, 1, 0.58 * scale)
+      matrix.makeScale(1.16 * scale, 1, 0.84 * scale)
       matrix.setPosition(x, 0.011, z)
       shadow.setMatrixAt(index, matrix)
       if (selected) {

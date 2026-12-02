@@ -6,7 +6,7 @@ const tetrahedra = [[0, 5, 1, 6], [0, 1, 2, 6], [0, 2, 3, 6], [0, 3, 7, 6], [0, 
 const sides = [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]]
 
 function sampledVolume(figure) {
-  const group = makeFigure(figure)
+  const group = makeFigure(figure, { painted: false })
   group.add(printBase())
   group.updateMatrixWorld(true)
   const box = new Box3().setFromObject(group, true)

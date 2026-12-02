@@ -20,6 +20,22 @@ const longHairLocks = [-1, 1].map(side => {
 })
 const loop = new T.TorusGeometry(1, 0.16, 10, 24)
 const button = new T.CylinderGeometry(1, 1, 1, 24)
+const faceY = 2.57
+const faceRadii = [0.76, 0.72, 0.62]
+const sides = [-1, 1]
+const cheeks = sides.map(side => {
+  const geometry = new T.CircleGeometry(1, 28)
+  const vertices = geometry.attributes.position
+  const [width, height, depth] = faceRadii
+  for (let i = 0; i < vertices.count; i++) {
+    const x = side * 0.425 + vertices.getX(i) * 0.105
+    const y = faceY - 0.196 + vertices.getY(i) * 0.046 + side * vertices.getX(i) * 0.012
+    const z = depth * Math.sqrt(1 - (x / width) ** 2 - ((y - faceY) / height) ** 2)
+    vertices.setXYZ(i, x, y, z + 0.007)
+  }
+  geometry.computeVertexNormals()
+  return geometry
+})
 const skinWhite = '#fff4ed'
 const rubber = '#f0ecff'
 const pupil = '#232039'
@@ -29,13 +45,26 @@ const shoeFloor = 0.052
 
 const materials = new Map()
 const assets = new Map()
+const catchlights = new WeakMap()
+const eyeRay = new T.Raycaster(new T.Vector3(-0.22, 0.27, 2), new T.Vector3(0, 0, -1))
+
+function eyeCatchlight(geometry) {
+  if (!catchlights.has(geometry)) {
+    catchlights.set(geometry, eyeRay.intersectObject(new T.Mesh(geometry))[0]?.point ?? null)
+  }
+  return catchlights.get(geometry)
+}
 
 export function setPartAsset(part, index, geometry, mirrored) {
   assets.set(`${part}:${index}`, { geometry, mirrored })
 }
 
+export function makeVinylMaterial(color) {
+  return new T.MeshStandardMaterial({ color, roughness: 0.53 })
+}
+
 function material(color) {
-  if (!materials.has(color)) materials.set(color, new T.MeshStandardMaterial({ color, roughness: 0.7 }))
+  if (!materials.has(color)) materials.set(color, makeVinylMaterial(color))
   return materials.get(color)
 }
 
@@ -55,7 +84,7 @@ export function partColor(fig, part, selected = fig[partColorFields[part]]) {
   }
 }
 
-export function makeFigure(fig, { primitiveOnly = false } = {}) {
+export function makeFigure(fig, { primitiveOnly = false, painted = true } = {}) {
   const figure = new T.Group()
   const skin = partColor(fig, 'skin')
   const dye = partColor(fig, 'hair')
@@ -68,7 +97,6 @@ export function makeFigure(fig, { primitiveOnly = false } = {}) {
   const legBottom = Math.max(0.37, shoeFloor + sy * 2 - 0.045)
   const legHeight = (1.17 - legBottom) / 2
   const dark = new T.Color(outfit).multiplyScalar(0.44).getStyle()
-  const sides = [-1, 1]
   function mesh(geometry, color, position, scale, turn = [0, 0, 0]) {
     const part = new T.Mesh(geometry, material(color))
     part.position.set(...position)
@@ -86,10 +114,13 @@ export function makeFigure(fig, { primitiveOnly = false } = {}) {
   function external(part, color, position, scale, turn, side = 1) {
     const asset = primitiveOnly ? null : assets.get(`${part}:${fig[part]}`)
     if (!asset) return false
-    mesh(side < 0 ? asset.mirrored : asset.geometry, color, position, scale, turn)
-    return true
+    return mesh(side < 0 ? asset.mirrored : asset.geometry, color, position, scale, turn)
   }
-  blob(skin, 0, 2.57, 0, 0.76, 0.72, 0.62)
+  blob(skin, 0, faceY, 0, ...faceRadii)
+  if (painted) {
+    const blush = new T.Color(skin).lerp(new T.Color('#e87a91'), 0.42).getStyle()
+    for (const cheek of cheeks) mesh(cheek, blush, [0, 0, 0], [1, 1, 1])
+  }
   blob(skin, 0, 1.93, 0, 0.27, 0.35, 0.26)
   const bodySizes = [[0.56, 0.58, 0.43], [0.55, 0.68, 0.41], [0.61, 0.59, 0.45], [0.47, 0.65, 0.41], [0.65, 0.58, 0.43], [0.60, 0.64, 0.44]]
   if (!external('body', outfit, [0, 1.36, 0], bodySizes[fig.body])) {
@@ -146,7 +177,18 @@ export function makeFigure(fig, { primitiveOnly = false } = {}) {
       if (fig.ears === 5) blob(ears, s * 0.835, 2.64, 0.012, 0.087, 0.18, 0.09, s * -0.75)
     }
 
-    if (external('eyes', eyes, [s * 0.269, fig.eyes === 4 ? 2.588 : 2.54, 0.557], eyeSizes[fig.eyes], undefined, s)) continue
+    const eye = external('eyes', eyes, [s * 0.269, fig.eyes === 4 ? 2.588 : 2.54, 0.557], eyeSizes[fig.eyes], undefined, s)
+    if (eye) {
+      if (painted && [0, 1, 4].includes(fig.eyes)) {
+        const point = eyeCatchlight(eye.geometry)
+        if (point) {
+          eye.updateMatrix()
+          const glint = point.clone().applyMatrix4(eye.matrix)
+          blob(skinWhite, glint.x, glint.y, glint.z + 0.006, 0.019, 0.024, 0.010, -0.22)
+        }
+      }
+      continue
+    }
     if (fig.eyes === 3) {
       for (let n = 0; n < 3; n++) blob(eyes, s * 0.265 + (n - 1) * 0.058, 2.55 - Math.abs(n - 1) * 0.031, 0.559, 0.061, 0.037, 0.042, 0)
       continue

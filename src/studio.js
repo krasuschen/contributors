@@ -1,22 +1,22 @@
 import * as T from 'three'
-import { makeFigure, printBase } from './figurine.js'
-import { lightScene, mountRenderer } from './plaza.js'
+import { makeFigure, makeVinylMaterial } from './figurine.js'
+import { contactShadow, lightScene, mountRenderer } from './plaza.js'
 
 export function createStudio(node, logoSource) {
   const logo = new Image()
   logo.src = logoSource
   const scene = new T.Scene()
   lightScene(scene)
-  const stand = printBase()
-  stand.scale.set(1.2, 0.205, 0.91)
-  stand.position.set(0, -0.05, 0.03)
+  const profile = [[0, -0.17], [0.95, -0.17], [1.04, -0.15], [1.10, -0.10], [1.12, -0.045], [1.10, 0.005], [1.04, 0.045], [0.98, 0.052], [0, 0.052]]
+  const stand = new T.Mesh(new T.LatheGeometry(profile.map(([radius, height]) => new T.Vector2(radius, height)), 64), makeVinylMaterial(0xe2e8ff))
+  stand.scale.z = 0.84
   scene.add(stand)
   const ground = new T.Mesh(
     new T.CircleGeometry(1, 48).rotateX(-Math.PI / 2),
-    new T.MeshBasicMaterial({ color: 0x8495da, transparent: true, opacity: 0.22, depthWrite: false })
+    contactShadow(0x5e72be, 0.43)
   )
-  ground.position.set(0.19, -0.162, -0.06)
-  ground.scale.set(1.39, 1, 1.01)
+  ground.position.set(0.12, -0.172, -0.05)
+  ground.scale.set(1.76, 1, 1.34)
   scene.add(ground)
   const turntable = new T.Group()
   turntable.rotation.y = -0.18
@@ -25,7 +25,7 @@ export function createStudio(node, logoSource) {
   const { render, renderer } = mountRenderer(node, scene, camera, (width, height) => {
     camera.aspect = width / height
     const compact = height < 320
-    camera.position.set(0, 2.56, compact ? 10.1 : width / height < 0.72 ? 9.4 : 8.3)
+    camera.position.set(0, 2.38, compact ? 10.1 : width / height < 0.72 ? 9.4 : 8.3)
     camera.lookAt(0, compact ? 1.63 : 1.7, 0)
     camera.updateProjectionMatrix()
   })
@@ -70,8 +70,9 @@ export function createStudio(node, logoSource) {
       image.height = height
       const context = image.getContext('2d')
       const sky = context.createRadialGradient(width * 0.5, height * 0.38, 0, width * 0.5, height * 0.50, width * 0.78)
-      sky.addColorStop(0, '#f8f5ff')
-      sky.addColorStop(1, '#c5d0ff')
+      sky.addColorStop(0, '#fcf9ff')
+      sky.addColorStop(0.54, '#e8e9ff')
+      sky.addColorStop(1, '#c4d5ff')
       context.fillStyle = sky
       context.fillRect(0, 0, width, height)
       try {
