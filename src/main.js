@@ -38,6 +38,7 @@ app.innerHTML = `
       <nav data-label="nav">
         <a href="#studio">${text('studioNav')}</a>
         <a href="#plaza">${text('plazaNav')}</a>
+        <a href="${base}graduation.html">${text('classPhoto')}</a>
       </nav>
       <label class="languages">${icon('globe', 17)}<select id="language" data-label="language">
         <option value="en" lang="en">English</option>

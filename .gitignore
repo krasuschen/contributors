@@ -6,3 +6,5 @@ public/data/contributions.json
 .meshy-workbench/
 .wrangler/
 .dev.vars*
+
+/docs/design/release-photo-*.json

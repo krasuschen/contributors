@@ -1,6 +1,7 @@
 import { colorDefaults, colors, paletteLabels, partLabels, styles } from './options.js'
 
 const english = {
+  classPhoto: 'Class photo (中文)',
   brand: 'Contributor Plaza', studioNav: 'Studio', plazaNav: 'Plaza', nav: 'Main navigation', language: 'Language', skip: 'Skip to content',
   heroLine1: 'Your first', heroLine2: 'Dify contribution',
   intro: 'Look up the first thing you contributed. Then make a 3D figure to remember it by.',
@@ -47,6 +48,7 @@ const english = {
 }
 
 const chinese = {
+  classPhoto: '版本毕业照',
   brand: '贡献者广场', studioNav: '捏人', plazaNav: '广场', nav: '主导航', language: '语言', skip: '跳到正文',
   heroLine1: '你给 Dify 的', heroLine2: '第一份贡献',
   intro: '看看你是从哪里开始的，再捏个 3D 小人留作纪念。',
@@ -106,6 +108,7 @@ const chinese = {
 }
 
 const japanese = {
+  classPhoto: '集合写真（中文）',
   brand: 'コントリビューター広場', studioNav: 'スタジオ', plazaNav: '広場', nav: 'メインメニュー', language: '言語', skip: '本文へ移動',
   heroLine1: 'Dify への', heroLine2: '最初の貢献',
   intro: '最初に何をしたか振り返って、記念の 3D フィギュアを作ろう。',

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Dify · 版本毕业照</title>
+  <link rel="icon" href="./brand/mark.svg">
+  <script type="module" src="./src/graduation.js"></script>
+</head>
+<body><main>
+  <header><a class="brand" href="./"><img src="./brand/dify.svg" alt="Dify"><span>贡献者广场</span></a><a id="release-link" href="https://github.com/langgenius/dify/releases/tag/1.0.0">GitHub 发布说明 ↗</a></header>
+  <div class="title-line"><div><h1>版本毕业照</h1><p id="summary" class="summary"></p></div>
+    <div class="actions"><label>版本 <select id="release" aria-label="版本"></select></label><button id="download" disabled>下载合影 ↓</button></div>
+  </div>
+  <div class="spread">
+    <section class="photo" aria-label="版本合影">
+      <canvas id="stage" width="1800" height="1040" aria-label="贡献者合影，可通过右侧名册选择人物">通过贡献者名册查看成员及其提交记录。</canvas>
+      <div class="caption"><span>点击公仔，找到它在名册中的位置</span><small>公仔造型为示意</small></div>
+    </section>
+    <aside aria-label="贡献者名册">
+      <h2>贡献者名册 <small id="total"></small></h2>
+      <div id="selection" aria-live="polite">
+        <canvas class="portrait" width="144" height="168" aria-hidden="true"></canvas><div><strong id="name"></strong><p id="position"></p><a id="commit">查看一条提交 ↗</a></div>
+      </div>
+      <label class="search"><span aria-hidden="true">⌕</span><input type="search" placeholder="搜索 GitHub 用户名" aria-label="搜索 GitHub 用户名" id="search" autocomplete="off"></label>
+      <div class="list-head"><span>名次 / 用户名</span><span>提交数</span></div>
+      <div id="list" role="group" aria-label="按提交数排序的成员"></div>
+    </aside>
+  </div>
+  <div class="bottom"><details><summary>站位怎么排？</summary><p id="method"></p><p>计数采用提交的 GitHub 主作者，含合并提交。评审、Issue、共同署名的工作未单独计分。同数并列，组内按用户名安排左右站位。</p></details><a id="compare">核对版本差异 ↗</a></div>
+  <p role="status" id="status"></p>
+</main></body></html>
