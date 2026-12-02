@@ -1,6 +1,8 @@
 # Dify Contributor Plaza
 
-Look up your first public contribution, then make a 3D figure to mark it. [Dify on GitHub](https://github.com/langgenius/dify).
+Look up your first public contribution, then make a 3D figure to mark it. [Open the Contributor Plaza](https://contributor.langgenius.app/) · [Dify on GitHub](https://github.com/langgenius/dify)
+
+Use the [security policy](SECURITY.md) to report a vulnerability privately.
 
 ![The Dify Contributor Plaza with the GitHub lookup and its first published 3D figure](docs/design/images/plaza.webp)
 
@@ -12,7 +14,7 @@ Build a figure in the Head, Outfit, and Accessories tabs. Each part has its own 
 
 ![The 3D figure studio with the satin vinyl finish, beveled pedestal, and hair controls](docs/design/images/studio.webp)
 
-The X composer accepts the figure link. A shared link opens the figure alongside the original GitHub contribution when indexed and gives visitors a way to find their own first contribution. Download the PNG to share an image with the Dify logo. A contribution lookup adds a small footer with the GitHub handle, first contribution reference, and date. The chronological contributor number appears when the complete index has a match. The 80 mm STL includes a pedestal and opens in a 3D slicer as a single-color model.
+Choose **Share on X** to preview the post and figure image. Send both through your device’s share menu if it supports files, or download the JPEG and attach it in the prefilled X composer. Published profiles also provide a personalized link preview when they have a saved figure image. A shared link opens the figure alongside the original GitHub contribution when indexed and gives visitors a way to find their own first contribution. The PNG export includes the Dify logo. A contribution lookup adds the GitHub handle, first contribution reference, and date to the export. The chronological contributor number appears when the complete index has a match. The 80 mm STL includes a pedestal and opens in a 3D slicer as a single-color model.
 
 <details>
 <summary>See the Japanese mobile layout</summary>
@@ -64,7 +66,9 @@ The design history includes the [interface and copy refinement](docs/design/ui-r
 | 4 | [Sharing, printing, and languages](docs/design/04-share-print.md) |
 | 5 | [Crowd spotlight, responsive finish, and release](docs/design/05-release.md) |
 
-The studio has 51 Meshy T2 models and one empty accessory option. The space-themed additions include space buns, star eyes, elf ears, a spacesuit, moon boots, and a UFO clip. Mix them with the original styles. The [asset plan](docs/design/mesh-parts.md) records the prompts, fitting rules, and import process.
+The studio has 53 Meshy T2 models and one empty accessory option. The [outfit art pass](docs/design/outfit-art-pass.md) adds an Expedition vest, revises the six original garments, and preserves independent clothing and sleeve colors. The [asset plan](docs/design/mesh-parts.md) records the prompts, fitting rules, and import process.
+
+![Four fitted figures wearing a hoodie, bomber jacket, striped tee, and Expedition vest](docs/design/images/outfit-lineup.webp)
 
 ![Four assembled figures wearing spacesuits and moon boots, with star eyes and UFO hair clips](docs/design/images/space-outfits.webp)
 

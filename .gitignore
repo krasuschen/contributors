@@ -8,3 +8,6 @@ public/data/release-photos.json
 .meshy-workbench/
 .wrangler/
 .dev.vars*
+.env
+.env.*
+!.env.example

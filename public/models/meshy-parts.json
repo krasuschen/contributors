@@ -12,12 +12,14 @@
   {
     "part": "arms",
     "index": 2,
-    "file": "arms-2.glb"
+    "file": "arms-2.glb",
+    "minY": -0.68
   },
   {
     "part": "arms",
     "index": 3,
-    "file": "arms-3.glb"
+    "file": "arms-3.glb",
+    "minY": -0.72
   },
   {
     "part": "arms",
@@ -32,12 +34,14 @@
   {
     "part": "body",
     "index": 1,
-    "file": "body-1.glb"
+    "file": "body-1.glb",
+    "minY": -0.35
   },
   {
     "part": "body",
     "index": 2,
-    "file": "body-2.glb"
+    "file": "body-2.glb",
+    "minY": -0.55
   },
   {
     "part": "body",
@@ -47,13 +51,20 @@
   {
     "part": "body",
     "index": 4,
-    "file": "body-4.glb"
+    "file": "body-4.glb",
+    "minY": -0.28
   },
   {
     "part": "body",
     "index": 5,
     "file": "body-5.glb",
-    "minY": -0.76
+    "minY": -0.3
+  },
+  {
+    "part": "body",
+    "index": 6,
+    "file": "body-6.glb",
+    "minY": -0.25
   },
   {
     "part": "ears",

@@ -8,6 +8,7 @@ const english = {
   username: 'GitHub username', placeholder: 'octocat', find: 'Find contribution', searching: 'Searching…',
   lookupHelp: 'Includes public issues, pull requests, and commits on the default branch of this repository. Numbers follow the date of each person’s first contribution.',
   lookupSupport: 'Get help on Discord', firstIssues: 'Browse good first issues', website: 'Dify website',
+  projectSource: 'Plaza source on GitHub',
   sharedBy: login => `@${login}’s figure`, sharedFigure: 'A figure from the plaza',
   sharedMissing: 'The first contribution is not in the current index.',
   findOwn: 'Find my first contribution', remixFigure: 'Customize this figure',
@@ -55,6 +56,7 @@ const chinese = {
   username: 'GitHub 用户名', placeholder: 'octocat', find: '查找贡献', searching: '查找中…',
   lookupHelp: '收录本仓库公开的 Issue、PR 和默认分支提交。编号按每个人的首次贡献时间排序。',
   lookupSupport: '到 Discord 反馈', firstIssues: '找个入门任务', website: 'Dify 官网',
+  projectSource: '广场源代码',
   sharedBy: login => `@${login} 的小人`, sharedFigure: '广场里的小人',
   sharedMissing: '当前索引还没有这位贡献者的首次贡献记录。',
   findOwn: '查我的第一次贡献', remixFigure: '用这个造型继续捏',
@@ -95,7 +97,7 @@ const chinese = {
   styles: {
     hair: ['侧分', '卷发', '翘刘海', '波波头', '丸子头', '双丸子', '波浪长发'], eyes: ['豆豆眼', '圆眼', '眯眯眼', '笑眼', '挑眉', '星星眼'],
     nose: ['纽扣鼻', '圆鼻', '长鼻', '低鼻梁', '尖鼻'], mouth: ['微笑', '露齿笑', '惊讶', '歪嘴笑', '大笑'],
-    ears: ['经典', '圆耳', '高耳', '宽耳', '耳钉', '精灵耳'], body: ['T 恤', '连帽衫', '夹克', '条纹衫', '背带裤', '宇航服'],
+    ears: ['经典', '圆耳', '高耳', '宽耳', '耳钉', '精灵耳'], body: ['T 恤', '连帽衫', '夹克', '条纹衫', '背带裤', '宇航服', '探险马甲'],
     arms: ['自然垂下', '向外张开', '向前伸', '微抬', '向后摆'], shoes: ['运动鞋', '靴子', '滑板鞋', '一脚蹬', '木屐鞋', '登月靴'],
     extras: ['无', '眼镜', '发带', '蝴蝶结', '耳机', '斜挎包', '飞碟发夹']
   },
@@ -115,6 +117,7 @@ const japanese = {
   username: 'GitHub ユーザー名', placeholder: 'octocat', find: '貢献を探す', searching: '検索中…',
   lookupHelp: 'このリポジトリの公開 Issue、プルリクエスト、デフォルトブランチのコミットが対象です。番号は最初の貢献が早い順です。',
   lookupSupport: 'Discord で相談する', firstIssues: '初心者向けの Issue を探す', website: 'Dify 公式サイト',
+  projectSource: '広場のソースコード',
   sharedBy: login => `@${login} のフィギュア`, sharedFigure: '広場のフィギュア',
   sharedMissing: '現在の一覧では、最初の貢献を確認できませんでした。',
   findOwn: '自分の最初の貢献を探す', remixFigure: 'このフィギュアをアレンジする',
@@ -155,7 +158,7 @@ const japanese = {
   styles: {
     hair: ['横分け', 'カール', '立ち上げ前髪', 'ボブ', 'お団子', 'ツインお団子', 'ロングウェーブ'], eyes: ['豆粒の目', 'まん丸', '細目', '笑い目', '上がり眉', '星の目'],
     nose: ['ボタン鼻', '丸い鼻', '長い鼻', '低い鼻筋', 'とがり鼻'], mouth: ['にっこり', '歯を見せて', 'びっくり', '片口笑い', '大笑い'],
-    ears: ['ベーシック', '丸耳', '縦長', '横広', 'ピアス', 'エルフ耳'], body: ['T シャツ', 'パーカー', 'ジャケット', 'ボーダー', 'オーバーオール', '宇宙服'],
+    ears: ['ベーシック', '丸耳', '縦長', '横広', 'ピアス', 'エルフ耳'], body: ['T シャツ', 'パーカー', 'ジャケット', 'ボーダー', 'オーバーオール', '宇宙服', 'アウトドアベスト'],
     arms: ['自然に下ろす', '広げる', '前に出す', '少し上げる', '後ろに引く'], shoes: ['スニーカー', 'ブーツ', 'スケートシューズ', 'スリッポン', 'クロッグ', '宇宙ブーツ'],
     extras: ['なし', '眼鏡', 'ヘアバンド', 'リボン', 'ヘッドホン', 'ショルダーバッグ', 'UFOヘアピン']
   },
@@ -175,7 +178,13 @@ export const messages = {
     publishIneligible: 'Your GitHub account has no contribution in the current Dify index. Recent contributions may appear after the next update.',
     publishingUnavailable: 'Publishing is temporarily unavailable.', signInRequired: 'Sign in with GitHub to publish.', signInError: 'GitHub sign-in didn’t finish. Try publishing again.',
     publishError: 'Couldn’t publish your figure. Try again.', publishImageError: 'Couldn’t save the share image. Try again.', publishChanged: 'Your figure changed. Check it and publish again.',
-    shareImage: 'Share image', shareImageSaved: 'Share image downloaded. You can attach it to your post.'
+    shareClose: 'Close sharing', shareImage: 'Figure image', sharePreparing: 'Preparing the image…',
+    shareOpen: 'Open X composer', shareDownload: 'Download image', shareNative: 'Share via device',
+    shareAttach: 'Download the image, then attach it in X. Your post text and link are ready to go.',
+    shareImageSaved: 'Image downloaded. Attach it in X when you’re ready.',
+    shareImageError: 'Couldn’t prepare the image. Close this window and try again.',
+    shareNativeError: 'Couldn’t open device sharing. Download the image to attach it in X.',
+    shareFigureText: login => login ? `Check out ${login}’s figure in the Dify Contributor Plaza.` : 'Check out this figure from the Dify Contributor Plaza.'
   },
   'zh-CN': { ...chinese,
     publish: '发布到广场', publishing: '正在准备你的小人…', viewPublished: '打开公开主页',
@@ -184,7 +193,13 @@ export const messages = {
     publishIneligible: '目前查不到这个 GitHub 账号在 Dify 的贡献。如果是最近提交的，可以等下次索引更新。',
     publishingUnavailable: '暂时无法发布。', signInRequired: '请先用 GitHub 登录。', signInError: 'GitHub 登录没完成，请再试一次。',
     publishError: '小人没能发布，请重试。', publishImageError: '分享图片没能保存，请重试。', publishChanged: '小人的造型有改动，请确认后再发布。',
-    shareImage: '分享图片', shareImageSaved: '图片已下载，发帖时可以把它附上。'
+    shareClose: '关闭分享窗口', shareImage: '小人图片', sharePreparing: '正在生成图片…',
+    shareOpen: '前往 X 发帖', shareDownload: '下载图片', shareNative: '通过系统分享',
+    shareAttach: '先下载图片，再到 X 上传。文案和链接会自动填好。',
+    shareImageSaved: '图片已下载，可以在 X 发帖时上传。',
+    shareImageError: '图片生成失败，请关闭窗口后重试。',
+    shareNativeError: '没能打开系统分享。你可以下载图片，在 X 发帖时上传。',
+    shareFigureText: login => login ? `来看看 ${login} 在 Dify 贡献者广场的小人。` : '来看看 Dify 贡献者广场里的这个小人。'
   },
   ja: { ...japanese,
     publish: '広場に公開する', publishing: 'フィギュアを準備しています…', viewPublished: '公開プロフィールを開く',
@@ -193,6 +208,12 @@ export const messages = {
     publishIneligible: 'この GitHub アカウントの貢献は、現在の Dify の一覧にありません。最近の貢献は、次の更新後にご確認ください。',
     publishingUnavailable: '現在、フィギュアを公開できません。', signInRequired: '公開するには GitHub でログインしてください。', signInError: 'GitHub でのログインが完了しませんでした。もう一度お試しください。',
     publishError: 'フィギュアを公開できませんでした。もう一度お試しください。', publishImageError: 'シェア用の画像を保存できませんでした。もう一度お試しください。', publishChanged: 'フィギュアが変更されました。確認してからもう一度公開してください。',
-    shareImage: '画像をシェア', shareImageSaved: '画像をダウンロードしました。投稿に添付できます。'
+    shareClose: 'シェア画面を閉じる', shareImage: 'フィギュア画像', sharePreparing: '画像を準備しています…',
+    shareOpen: 'X の投稿画面を開く', shareDownload: '画像をダウンロード', shareNative: '端末の共有メニューを開く',
+    shareAttach: '画像をダウンロードして、X の投稿に添付してください。本文とリンクは入力済みです。',
+    shareImageSaved: '画像をダウンロードしました。X の投稿に添付できます。',
+    shareImageError: '画像を用意できませんでした。この画面を閉じて、もう一度お試しください。',
+    shareNativeError: '共有メニューを開けませんでした。画像をダウンロードして、X の投稿に添付できます。',
+    shareFigureText: login => login ? `Dify のコントリビューター広場で ${login} さんのフィギュアを見つけました。` : 'Dify のコントリビューター広場で見つけたフィギュアです。'
   }
 }

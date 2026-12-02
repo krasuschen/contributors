@@ -56,7 +56,25 @@ function eyeCatchlight(geometry) {
 }
 
 export function setPartAsset(part, index, geometry, mirrored) {
-  assets.set(`${part}:${index}`, { geometry, mirrored })
+  const bands = part === 'body' && index === 3 ? shirtBands(geometry) : []
+  assets.set(`${part}:${index}`, { geometry, mirrored, bands })
+}
+
+function shirtBands(geometry) {
+  const torso = new T.Mesh(geometry)
+  const probe = new T.Raycaster()
+  const forward = new T.Vector3(0, 0, -1)
+  return [-0.31, -0.04, 0.23].flatMap(y => {
+    const points = [-0.48, -0.32, -0.16, 0, 0.16, 0.32, 0.48].map(x => {
+      probe.set(new T.Vector3(x, y, 2), forward)
+      return probe.intersectObject(torso)[0]?.point
+    })
+    if (points.some(point => !point)) return []
+    for (const point of points.slice(1, -1)) point.z += 0.05
+    points[0].z -= 0.14
+    points.at(-1).z -= 0.14
+    return new T.TubeGeometry(new T.CatmullRomCurve3(points), 24, 0.106, 8)
+  })
 }
 
 export function makeVinylMaterial(color) {
@@ -122,9 +140,18 @@ export function makeFigure(fig, { primitiveOnly = false, painted = true } = {}) 
     for (const cheek of cheeks) mesh(cheek, blush, [0, 0, 0], [1, 1, 1])
   }
   blob(skin, 0, 1.93, 0, 0.27, 0.35, 0.26)
-  const bodySizes = [[0.56, 0.58, 0.43], [0.55, 0.68, 0.41], [0.61, 0.59, 0.45], [0.47, 0.65, 0.41], [0.65, 0.58, 0.43], [0.60, 0.64, 0.44]]
-  if (!external('body', outfit, [0, 1.36, 0], bodySizes[fig.body])) {
-    blob(outfit, 0, 1.36, 0, ...bodySizes[fig.body])
+  const bodySizes = [[0.56, 0.58, 0.43], [0.55, 0.68, 0.41], [0.61, 0.59, 0.45], [0.47, 0.65, 0.41], [0.65, 0.58, 0.43], [0.60, 0.64, 0.44], [0.60, 0.61, 0.43]]
+  const bodySize = bodySizes[fig.body]
+  const bodyCenter = [0, 1.36, 0]
+  if (external('body', outfit, bodyCenter, bodySize)) {
+    const [width, , depth] = bodySize
+    blob(outfit, 0, 1.36, 0, width * 0.72, 0.52, depth * 0.60)
+    if (fig.body === 3) {
+      const stripeColor = new T.Color(outfit).lerp(new T.Color(rubber), 0.26).getStyle()
+      for (const band of assets.get('body:3').bands) mesh(band, stripeColor, bodyCenter, bodySize)
+    }
+  } else {
+    blob(outfit, 0, 1.36, 0, ...bodySize)
     switch (fig.body) {
       case 1:
         blob(dark, 0, 1.81, -0.09, 0.41, 0.22, 0.35)
@@ -147,6 +174,14 @@ export function makeFigure(fig, { primitiveOnly = false, painted = true } = {}) 
         blob(dark, 0, 1.44, 0.42, 0.235, 0.158, 0.05)
         for (const x of [-0.102, 0, 0.102]) blob(rubber, x, 1.45, 0.466, 0.032, 0.032, 0.023)
         break
+      case 6:
+        blob(dark, 0, 1.805, -0.015, 0.335, 0.105, 0.28)
+        blob(rubber, 0, 1.44, 0.381, 0.037, 0.32, 0.067)
+        for (const side of sides) {
+          blob(dark, side * 0.227, 1.26, 0.362, 0.159, 0.116, 0.093)
+          blob(outfit, side * 0.227, 1.309, 0.424, 0.129, 0.045, 0.041)
+        }
+        break
       default:
         blob(rubber, 0.24, 1.63, 0.35, 0.11, 0.085, 0.048, 0.15)
     }
@@ -159,6 +194,7 @@ export function makeFigure(fig, { primitiveOnly = false, painted = true } = {}) 
     const handX = ax + Math.sin(angle) * 0.28
     blob(dark, s * 0.246, legBottom + legHeight, 0, 0.243, legHeight, 0.255, s * 0.06)
     blob(dark, s * 0.271, 0.45, -0.028, 0.115, 0.27, 0.13)
+    blob(arms, s * (ax + 0.26) / 2, ay + 0.12, az * 0.60, (ax - 0.26) / 2 + 0.12, 0.153, 0.158, s * angle * 0.18)
     const fittedArm = external('arms', arms, [s * ax, ay + 0.067, az], [0.21, 0.35, 0.23], [0, 0, s * angle], s)
     blob(arms, s * ax, ay + 0.10, az, ...(fittedArm ? [0.166, 0.305, 0.175] : [0.22, 0.39, 0.24]), s * angle)
     blob(skin, s * handX, ay - (fig.arms === 4 && fittedArm ? 0.30 : 0.25), az + 0.012, 0.145, 0.17, 0.147, s * angle)

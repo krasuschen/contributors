@@ -4,6 +4,8 @@ export const pilotPrompt = 'One isolated stylized vinyl toy hairpiece, removable
 
 export const cost = 5
 
+const vestPrompt = 'Puffy expedition vest on top of a shirt, solid shoulder ends. Two roomy chunky rectangular front patch pockets with rounded flap tops, two broad quilted horizontal contours below, slightly padded V collar and a short thick center seam. Keep layers all fused to the same smooth closed body. Single closed torso for a round vinyl chibi figure. Model only the filled garment core from clavicle to waist, with wide blunt solid shoulder ends, a gently tapered continuous sidewall, blunt waist hem and solid back. Upright Y; front +Z. No head, arms, hands, legs, hollow shell, display base, mannequin, separate-floating parts, labels, or lettering. Keep every major detail attached and shaped in broad solid relief.'
+
 const descriptions = {
   hair: [
     'A removable side-part hairpiece with two broad swept locks and a rounded bob cap.',
@@ -50,7 +52,8 @@ const descriptions = {
     'One soft round closed torso wearing a bomber jacket, with a broad zipper seam and a distinct waistband.',
     'One soft round closed torso wearing a striped T-shirt. Show three subtle raised horizontal stripe bands in geometry.',
     'One soft rounded closed torso wearing bib overalls, with a broad chest bib and two raised shoulder straps.',
-    'One round vinyl astronaut suit torso ending at the waist, with a raised circular docking collar, two stout vertical harness ribs, and a raised rectangular control panel at the front. Solid rounded core and softly sloped shoulders with no arms, helmet, gloves, legs, or loose hoses.'
+    'One round vinyl astronaut suit torso ending at the waist, with a raised circular docking collar, two stout vertical harness ribs, and a raised rectangular control panel at the front. Solid rounded core and softly sloped shoulders with no arms, helmet, gloves, legs, or loose hoses.',
+    vestPrompt
   ],
   arms: [
     'One right-side straight relaxed upper sleeve and forearm, a rounded vertical capsule with a cuff and no hand.',
@@ -81,7 +84,7 @@ export const jobs = Object.entries(descriptions).flatMap(([part, options]) => op
   const index = part === 'extras' ? i + 1 : i
   const slot = `${part}-${index}`
   const pairing = ['eyes', 'ears', 'arms', 'shoes'].includes(part) ? ' Make only one side. The outward side points toward positive X.' : ''
-  const prompt = `${description}${pairing} Make only this isolated modular part of a round vinyl chibi collectible. Simple smooth large forms with smooth closed geometry. Upright Y, front faces positive Z. No surrounding person, mannequin, stand, pedestal, background or additional objects.`
+  const prompt = slot === 'body-6' ? description : `${description}${pairing} Make only this isolated modular part of a round vinyl chibi collectible. Simple smooth large forms with smooth closed geometry. Upright Y, front faces positive Z. No surrounding person, mannequin, stand, pedestal, background or additional objects.`
   return { slot, part, index, label: styles[part][index], prompt }
 }))
 
@@ -95,7 +98,7 @@ export function previewRequest(job) {
     mode: 'preview',
     ai_model: 'meshy-t2',
     model_type: 'smart-topology',
-    target_polycount: 1000,
+    target_polycount: job.slot === 'body-6' ? 2600 : 1000,
     target_formats: ['glb'],
     prompt: job.prompt
   }

@@ -5,7 +5,8 @@ import { icon } from './icons.js'
 import { contributionIndex, contributionUrl, contributorNumber, lookup, normalizeLogin } from './github.js'
 import { messages } from './locale.js'
 import { colorFamilies, partColorFields, pickerGroups } from './options.js'
-import { languages, makeShareUrl, readShareUrl, saveFile, xIntent } from './share.js'
+import { languages, makeShareUrl, readShareUrl, saveFile } from './share.js'
+import { createShareDialog } from './share-dialog.js'
 import { launchAttribution, launchCampaign, launchTracker } from './launch.js'
 import './style.css'
 
@@ -13,7 +14,8 @@ const base = import.meta.env.BASE_URL
 const absoluteBase = new URL(base, location.href).href
 const repository = __SOURCE_REPOSITORY__
 const app = document.querySelector('#app')
-const publishReturn = new URL(location.href).searchParams.get('publish')
+const pageUrl = new URL(location.href)
+const publishReturn = pageUrl.searchParams.get('publish')
 const restored = readShareUrl(location.hash)
 let shared = publishReturn ? null : restored
 const heroTitle = shared ? 'h2' : 'h1'
@@ -105,6 +107,7 @@ app.innerHTML = `
           <div class="shared-actions">
             <a class="primary" id="find-own" href="#lookup">${text('findOwn')}${icon('right', 17)}</a>
             <a class="text-link" id="remix-figure" href="#studio" data-text="remixFigure"></a>
+            ${button('share-x', 'share', 'brandX')}
           </div>
         </div>
         <div class="workbench">
@@ -137,8 +140,7 @@ app.innerHTML = `
           <div>
             <h4 data-text="shareTitle"></h4>
             <div class="exports">
-              <a class="soft" id="share-x" target="_blank" rel="noopener noreferrer">${icon('brandX', 16)}${text('share')}</a>
-              ${button('share-image', 'shareImage', 'download')}
+              ${button('share-x', 'share', 'brandX')}
               ${button('copy', 'copy', 'link')}
               <a class="soft" id="published-link" data-text="viewPublished" hidden></a>
             </div>
@@ -163,10 +165,26 @@ app.innerHTML = `
   <footer>
     <a class="brand" href="./">${wordmark}</a>
     <div class="footer-links">
+      <a href="https://github.com/langgenius/contributors" data-text="projectSource"></a>
       <a href="${difyWebsite}" data-text="website"></a>
       <a href="https://github.com/${repository}">${repository}</a>
     </div>
-  </footer>`
+  </footer>
+  <dialog id="share-dialog" class="share-dialog" aria-labelledby="share-heading">
+    <div class="share-dialog-heading">
+      <h2 id="share-heading" data-text="share"></h2>
+      <form method="dialog"><button class="soft share-close" data-label="shareClose" autofocus>${icon('close')}</button></form>
+    </div>
+    <img id="share-figure-image" width="1200" height="630" data-label="shareImage" alt="" hidden>
+    <p id="share-caption" class="share-caption"></p>
+    <p id="share-attach-help" class="share-help" data-text="shareAttach" hidden></p>
+    <div class="share-actions">
+      <a class="primary" id="share-composer" target="_blank" rel="noopener noreferrer" hidden>${icon('brandX', 16)}${text('shareOpen')}</a>
+      <button type="button" class="soft" id="share-download" hidden>${icon('download', 17)}${text('shareDownload')}</button>
+      <button type="button" class="soft" id="share-native" data-text="shareNative" hidden></button>
+    </div>
+    <p id="share-form-status" class="share-help" role="status"></p>
+  </dialog>`
 
 const form = document.querySelector('#lookup')
 const handle = document.querySelector('#handle')
@@ -192,7 +210,8 @@ const joinNote = document.querySelector('#join-note')
 const locateButton = document.querySelector('[data-action="locate"]')
 const rosterNode = document.querySelector('#roster-entries')
 const languageField = document.querySelector('#language')
-const shareLink = document.querySelector('#share-x')
+const shareDialog = document.querySelector('#share-dialog')
+const openShare = createShareDialog(shareDialog, language => trackLaunch('xIntent', language))
 const publishedLink = document.querySelector('#published-link')
 const featureLabel = document.querySelector('#featured-label')
 const featuredPublic = document.querySelector('#featured-public')
@@ -307,7 +326,7 @@ function status(key) {
 }
 
 function draftLink() {
-  return makeShareUrl(location.href, figure, contribution?.login, language)
+  return makeShareUrl(location.href, figure, viewingShare ? shared.login : contribution?.login, language)
 }
 
 function figureKey(url = draftLink()) {
@@ -329,11 +348,26 @@ function figureLink() {
 
 function syncShare() {
   const url = publishedUrl()
-  shareLink.hidden = publishedLink.hidden = !url
-  if (url) {
-    shareLink.href = xIntent(strings.shareText(publication.login), url)
-    publishedLink.href = url.href
-  }
+  publishedLink.hidden = !url
+  if (url) publishedLink.href = url.href
+}
+
+function shareToX() {
+  const published = !viewingShare && publishedUrl()
+  const record = viewingShare ? sharedContribution : contribution
+  const login = published ? publication.login : viewingShare ? shared.login : record?.login
+  const caption = viewingShare ? strings.shareFigureText(login) : strings.shareText(login)
+  const details = pngDetails(record)
+  const savedImage = published ? publication.image : null
+  return openShare({
+    url: published || draftLink(), published, caption, language, strings,
+    name: `dify-${login || 'figure'}.jpg`,
+    async image() {
+      if (savedImage) return savedImage
+      await assetsReady
+      return preview.png({ ...details, social: true })
+    }
+  })
 }
 
 async function publishFigure() {
@@ -360,8 +394,7 @@ async function publishFigure() {
   const result = await fetch(target, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: image, signal: AbortSignal.timeout(20000) })
   const payload = await result.json()
   if (!result.ok) return status(Object.hasOwn(strings, payload.error) ? payload.error : 'publishError')
-  const imageUrl = new URL(`figures/${payload.slug}/${payload.revision}.jpg`, absoluteBase)
-  publication = { url: payload.url, image: imageUrl.href, login: member.login, figure: selected }
+  publication = { url: payload.url, image, login: member.login, figure: selected }
   syncShare()
   status('publishDone')
   void loadRoster()
@@ -383,7 +416,7 @@ async function loadSharedStory(selection) {
   const index = await loadSnapshot()
   const record = index?.complete ? await lookup(selection.login, repository, { index }) : null
   if (shared !== selection || !viewingShare) return
-  sharedContribution = record
+  sharedContribution = record && { ...record, number: contributorNumber(index, record.login) }
   sharedStatus = index?.complete ? 'sharedMissing' : 'indexUnavailable'
   renderSharedStory()
 }
@@ -645,6 +678,7 @@ function scrollToSection(behavior = 'auto') {
 }
 
 window.addEventListener('hashchange', () => {
+  if (shareDialog.open) shareDialog.close()
   const selection = readShareUrl(location.hash)
   if (selection) {
     showSharedFigure(selection)
@@ -685,8 +719,6 @@ document.querySelector('#find-own').addEventListener('click', event => {
   form.scrollIntoView({ block: 'center' })
   handle.focus({ preventScroll: true })
 })
-shareLink.addEventListener('click', () => trackLaunch('xIntent', language))
-
 app.addEventListener('click', event => {
   const editorLink = event.target.closest('a[href="#studio"]')
   if (!viewingShare || !editorLink || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -738,35 +770,14 @@ studio.addEventListener('click', async event => {
     renderJoin()
   }
   if (action === 'locate') focusFigure(temporary?.login, () => locateButton)
-  if (action === 'publish' || action === 'share-image') {
+  if (action === 'share-x') await shareToX()
+  if (action === 'publish') {
     clicked.disabled = true
     try {
-      if (action === 'publish') {
-        status('publishing')
-        await publishFigure()
-      } else {
-        const publicUrl = publishedUrl()
-        const record = contribution || sharedContribution
-        const exportName = `dify-${(publicUrl ? publication.login : record?.login) || 'figure'}.jpg`
-        let image
-        if (publicUrl) {
-          const response = await fetch(publication.image, { signal: AbortSignal.timeout(10000) })
-          if (!response.ok) throw new Error('Share image unavailable')
-          image = await response.blob()
-        } else {
-          await assetsReady
-          image = await preview.png({ ...pngDetails(record), social: true })
-        }
-        const file = new File([image], exportName, { type: 'image/jpeg' })
-        const data = { files: [file], title: strings.brand, url: figureLink().href }
-        if (navigator.canShare?.(data)) await navigator.share(data)
-        else {
-          saveFile(file, exportName)
-          status('shareImageSaved')
-        }
-      }
-    } catch (error) {
-      if (error.name !== 'AbortError') status(action === 'publish' ? 'publishError' : 'exportError')
+      status('publishing')
+      await publishFigure()
+    } catch {
+      status('publishError')
     } finally {
       clicked.disabled = false
     }
@@ -847,3 +858,9 @@ const assetsReady = import('./meshy.js').then(module => module.loadParts(base)).
     updatePlaza?.(rosterEntries(), featuredLogin)
   }
 }).catch(() => {})
+
+if (viewingShare && pageUrl.searchParams.get('share') === 'x') {
+  pageUrl.searchParams.delete('share')
+  history.replaceState(history.state, '', pageUrl)
+  void shareToX()
+}

@@ -453,6 +453,26 @@ h1, .hero-title, .section-heading h2 { font-weight: 760; letter-spacing: -0.062e
 #studio-status { grid-column: 1 / -1; }
 #studio-status:empty { display: none; }
 
+.share-dialog {
+  width: min(540px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: clamp(16px, 4vw, 26px);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 20px 64px #1e2d5f30;
+}
+.share-dialog::backdrop { background: #10173980; }
+.share-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.share-close { width: 40px; padding: 0; justify-content: center; }
+.share-dialog img { display: block; width: 100%; height: auto; border-radius: 12px; }
+.share-caption { margin-block: 14px 8px; line-height: 1.4; overflow-wrap: anywhere; }
+.share-help { color: var(--muted); font-size: 0.875rem; line-height: 1.45; }
+.share-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+#share-form-status:not(:empty) { margin-top: 10px; }
+
 .roster {
   border-top: 1px solid var(--line);
   padding-top: 26px;

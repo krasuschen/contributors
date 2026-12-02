@@ -18,7 +18,7 @@ Frame Long waves from the crown through the ends. Check the front, side, and bac
 
 ## Acceptance
 
-- All 52 style choices can be selected, including the empty accessory slot.
+- All 54 style choices can be selected, including the empty accessory slot.
 - Each modeled part can be recolored independently. The active color is available by name to screen readers and remains selected when changing styles, tabs, or languages.
 - Switching tabs and languages preserves the figure and the last active part in each tab.
 - Tab, arrow keys, and Enter can operate the editor. The mobile layout works at 320 px.

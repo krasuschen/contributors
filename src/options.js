@@ -12,7 +12,7 @@ export const styles = {
   nose: ['Button', 'Rounded', 'Long', 'Low bridge', 'Pointed'],
   mouth: ['Grin', 'Big smile', 'Surprised', 'Smirk', 'Laugh'],
   ears: ['Classic', 'Round', 'Tall', 'Wide', 'Studs', 'Elf ears'],
-  body: ['T-shirt', 'Hoodie', 'Jacket', 'Striped tee', 'Overalls', 'Spacesuit'],
+  body: ['T-shirt', 'Hoodie', 'Jacket', 'Striped tee', 'Overalls', 'Spacesuit', 'Expedition vest'],
   arms: ['Relaxed', 'Wide stance', 'Hands forward', 'Half raised', 'Swept back'],
   shoes: ['Sneakers', 'Boots', 'Skate shoes', 'Slip-ons', 'Clogs', 'Moon boots'],
   extras: ['None', 'Glasses', 'Headband', 'Bow', 'Headphones', 'Satchel', 'UFO clip']

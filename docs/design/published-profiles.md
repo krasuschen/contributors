@@ -10,7 +10,7 @@ Store the authenticated numeric GitHub ID as the owner in D1. Preserve the usern
 
 The permanent path is `/figures/<github-login>`. After Cloudflare is ready, `https://<github-login>.<plaza-host>/` is canonical and the path redirects to it. An opened profile shows the published figure, first contribution and contributor number without requiring sign-in or JavaScript. A link opens the published selection in the 3D studio. Draft links continue to restore the selection encoded in the original URL.
 
-Generate a 1200 by 630 JPEG from the studio’s 3D view with the Dify mark and contribution details. Store the selection, contribution and bounded JPEG together. A public image URL uses the figure revision so social crawlers can refresh the card when the owner publishes an update. Share the permanent URL on X so its card contains that figure’s image. The studio can share a JPEG through the device share menu or download it for platforms that accept an attachment.
+Generate a 1200 by 630 JPEG from the studio’s 3D view with the Dify mark and contribution details. Store the selection, contribution and bounded JPEG together. A public image URL uses the figure revision so social crawlers can refresh the card when the owner publishes an update. The X composer link on a public profile carries a localized caption and the permanent URL. X can fetch that URL to show the figure’s image. The public profile also provides the JPEG so visitors can attach it directly in X. For earlier profiles without a saved JPEG, the X action opens the studio’s share dialog to generate the figure image in the browser.
 
 ## Search and discovery
 
@@ -18,7 +18,9 @@ Serve readable profile HTML, concrete titles and descriptions, canonical links, 
 
 ## Deployment
 
-The GitHub maintainer registers a GitHub OAuth app owned by the organization. Its callback is `https://contributor.langgenius.app/api/github/callback`. Set `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET` as Cloudflare Worker secrets. Authorization uses no repository scopes. The Worker discards the GitHub access token after identifying the account.
+The GitHub organization owner registers a GitHub OAuth app named **Dify Contributor Plaza**. Set its homepage to `https://contributor.langgenius.app/` and its authorization callback to `https://contributor.langgenius.app/api/github/callback`. A Cloudflare maintainer adds `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET` under **Settings → Variables and Secrets** on the production `dify-contributor-plaza` Worker and deploys the change. Authorization uses no repository scopes. The Worker discards the GitHub access token after identifying the account.
+
+Check `https://contributor.langgenius.app/api/github/session` in a signed-out browser. Publishing is configured when it returns `{"available":true,"member":null}`. An authorized contributor can then sign in, review the restored draft, and publish once. Confirm that their profile and figure appear in the plaza. This check publishes the contributor's chosen figure publicly.
 
 Cloudflare SRE sets up a proxied wildcard DNS record, the `*.contributor.langgenius.app/*` Worker route, and an edge TLS certificate covering `*.contributor.langgenius.app`. Set the GitHub `production` environment variable `PROFILE_SUBDOMAINS` to `true` after checking HTTPS on a profile hostname. Redeploy to make the new URLs canonical. Stable path links work before the wildcard rollout and redirect afterward. D1 migrations run through the existing deploy workflow.
 

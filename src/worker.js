@@ -2,12 +2,46 @@ import { launchCampaign, launchSources, milestones } from './launch.js'
 import { syncGraduationPhotos } from './graduation-sync.js'
 import { githubAuth } from './oauth.js'
 import { profilePage } from './profile-pages.js'
-import { profileUrl, publishProfile } from './profiles.js'
+import { profileHost, profileUrl, publishProfile } from './profiles.js'
 
 const maxEventBytes = 512
 const knownMilestones = Object.values(milestones).reduce((mask, value) => mask | value, 0)
 const visitPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const noStore = { 'Cache-Control': 'no-store' }
+function contentSecurityPolicy(url, env) {
+  const host = profileHost(env)
+  const hub = host && url.hostname.endsWith(`.${host}`) ? ` https://${host}` : ''
+  return [
+    "default-src 'self'",
+    `script-src 'self'${hub}`,
+    `style-src 'self'${hub}`,
+    "style-src-attr 'unsafe-inline'",
+    `img-src 'self' data: blob:${hub}`,
+    "worker-src 'self'",
+    `connect-src 'self'${hub}`,
+    "object-src 'none'",
+    "base-uri 'none'",
+    "frame-src 'none'",
+    "frame-ancestors 'none'",
+    "form-action 'self'"
+  ].join('; ')
+}
+
+function mediaType(message) {
+  return message.headers.get('Content-Type')?.split(';', 1)[0].trim().toLowerCase()
+}
+
+function secureResponse(response, url, env) {
+  const secured = new Response(response.body, response)
+  secured.headers.set('X-Content-Type-Options', 'nosniff')
+  if (mediaType(secured) === 'text/html') {
+    secured.headers.set('Content-Security-Policy', contentSecurityPolicy(url, env))
+    secured.headers.set('X-Frame-Options', 'DENY')
+    secured.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+    if (!secured.headers.has('Referrer-Policy')) secured.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin')
+  }
+  return secured
+}
 
 async function eventPayload(request) {
   if (!request.body || Number(request.headers.get('content-length')) > maxEventBytes) return null
@@ -36,6 +70,7 @@ async function launchEvent(request, env, url) {
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { ...noStore, Allow: 'POST' } })
   if (request.headers.get('Origin') !== url.origin) return new Response(null, { status: 403, headers: noStore })
   if (request.headers.get('Sec-GPC') === '1') return new Response(null, { status: 204, headers: noStore })
+  if (mediaType(request) !== 'application/json') return new Response(null, { status: 415, headers: noStore })
   const payload = await eventPayload(request)
   const { visit, source, campaign, language, progress } = payload || {}
   if (!payload || Object.keys(payload).length !== 5 || typeof visit !== 'string' || !visitPattern.test(visit) || !launchSources.includes(source) || !['en', 'zh-CN', 'ja'].includes(language) ||
@@ -44,6 +79,9 @@ async function launchEvent(request, env, url) {
     return new Response(null, { status: 400, headers: noStore })
   }
   try {
+    const key = request.headers.get('CF-Connecting-IP') || 'unidentified'
+    const { success } = await env.LAUNCH_EVENT_LIMIT.limit({ key })
+    if (!success) return new Response(null, { status: 429, headers: { ...noStore, 'Retry-After': '60' } })
     await env.DB.prepare(`INSERT INTO launch_visits (visit, source, campaign, language, progress) VALUES (?, ?, ?, ?, ?)
       ON CONFLICT(visit) DO UPDATE SET progress = launch_visits.progress | excluded.progress
       WHERE (launch_visits.progress | excluded.progress) <> launch_visits.progress`)
@@ -76,7 +114,7 @@ async function claims(request, env) {
 
 async function asset(request, env, url) {
   const response = await env.ASSETS.fetch(request)
-  if (url.pathname !== '/' || request.method !== 'GET' || !response.ok || !response.headers.get('Content-Type')?.startsWith('text/html')) return response
+  if (url.pathname !== '/' || request.method !== 'GET' || !response.ok || mediaType(response) !== 'text/html') return response
   const image = new URL('/brand/share-preview.jpg', url).href
   return new HTMLRewriter()
     .on('meta[property="og:url"]', { element: element => element.setAttribute('content', new URL('/', url).href) })
@@ -113,6 +151,20 @@ async function releasePhotoAsset(request, env, pathname) {
   return env.ASSETS.fetch(request)
 }
 
+async function route(request, env, url) {
+  const profile = await profilePage(request, env, url)
+  if (profile) return profile
+  if (url.pathname === '/api/claims') return claims(request, env)
+  if (url.pathname === '/api/launch-events') return launchEvent(request, env, url)
+  if (url.pathname === '/api/profiles') return publishProfile(request, env, url)
+  if (url.pathname.startsWith('/api/github/')) return githubAuth(request, env, url)
+  if (url.pathname.startsWith('/api/')) return new Response(null, { status: 404 })
+  if (url.pathname === '/data/release-photos.json' || /^\/data\/release-photo-[^/]+\.json$/.test(url.pathname)) {
+    return releasePhotoAsset(request, env, url.pathname)
+  }
+  return asset(request, env, url)
+}
+
 export default {
   async scheduled(controller, env) {
     if (!env.DB) return
@@ -123,20 +175,11 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url)
     try {
-      const profile = await profilePage(request, env, url)
-      if (profile) return profile
-      if (url.pathname === '/api/claims') return claims(request, env)
-      if (url.pathname === '/api/launch-events') return launchEvent(request, env, url)
-      if (url.pathname === '/api/profiles') return await publishProfile(request, env, url)
-      if (url.pathname.startsWith('/api/github/')) return await githubAuth(request, env, url)
-      if (url.pathname.startsWith('/api/')) return new Response(null, { status: 404 })
-      if (url.pathname === '/data/release-photos.json' || /^\/data\/release-photo-[^/]+\.json$/.test(url.pathname)) {
-        return await releasePhotoAsset(request, env, url.pathname)
-      }
-      return asset(request, env, url)
+      return secureResponse(await route(request, env, url), url, env)
     } catch (error) {
       console.error({ event: 'plaza_request_failed', message: error.message })
-      return Response.json({ error: 'publishingUnavailable' }, { status: 503, headers: noStore })
+      const response = Response.json({ error: 'publishingUnavailable' }, { status: 503, headers: noStore })
+      return secureResponse(response, url, env)
     }
   }
 }
