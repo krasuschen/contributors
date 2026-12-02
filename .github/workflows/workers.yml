@@ -61,6 +61,7 @@ jobs:
       CLOUDFLARE_D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      PROFILE_SUBDOMAINS: ${{ vars.PROFILE_SUBDOMAINS }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -79,6 +80,8 @@ jobs:
             }
             const config = JSON.parse(readFileSync("wrangler.jsonc", "utf8"));
             config.d1_databases.find(binding => binding.binding === "DB").database_id = id;
+            config.vars.SOURCE_REPOSITORY = process.env.SOURCE_REPOSITORY;
+            if (process.env.PROFILE_SUBDOMAINS === "true") config.vars.PROFILE_SUBDOMAINS = "true";
             writeFileSync("wrangler.jsonc", JSON.stringify(config));
           '
       - run: npm ci

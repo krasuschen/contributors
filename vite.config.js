@@ -1,4 +1,5 @@
 import { defineConfig, loadEnv } from 'vite'
+import { resolve } from 'node:path'
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '')
@@ -6,7 +7,9 @@ export default defineConfig(({ mode }) => {
     base: './',
     build: {
       rolldownOptions: {
+        input: { index: resolve('index.html'), 'profile-viewer': resolve('src/profile-viewer.js') },
         output: {
+          entryFileNames: chunk => chunk.name === 'profile-viewer' ? 'assets/profile-viewer.js' : 'assets/[name]-[hash].js',
           codeSplitting: {
             groups: [
               { name: 'three-core', test: /three[.]core[.]js$/ },

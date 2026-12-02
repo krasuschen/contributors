@@ -13,7 +13,9 @@ const base = import.meta.env.BASE_URL
 const absoluteBase = new URL(base, location.href).href
 const repository = __SOURCE_REPOSITORY__
 const app = document.querySelector('#app')
-let shared = readShareUrl(location.hash)
+const publishReturn = new URL(location.href).searchParams.get('publish')
+const restored = readShareUrl(location.hash)
+let shared = publishReturn ? null : restored
 const heroTitle = shared ? 'h2' : 'h1'
 const studioTitle = shared ? 'h1' : 'h2'
 const attribution = launchAttribution(new URL(location.href), shared)
@@ -77,6 +79,7 @@ app.innerHTML = `
         <div class="scene-caption" id="claim-caption" hidden><strong id="claim-count"></strong></div>
         <div class="featured-label" id="featured-label" hidden>
           <div><span data-text="plazaFocus"></span><strong id="featured-handle"></strong></div>
+          <a id="featured-public" target="_blank" rel="noopener noreferrer" data-label="viewPublished" hidden>${icon('link', 19)}</a>
           <a id="featured-profile" target="_blank" rel="noopener noreferrer" data-label="profile" data-title="profile">${icon('github', 19)}</a>
           <button id="clear-feature" type="button" data-label="clearFocus" data-title="clearFocus">${icon('close', 18)}</button>
         </div>
@@ -121,6 +124,7 @@ app.innerHTML = `
         <div class="studio-actions">
           <div class="studio-buttons">
             <button class="primary" data-action="join" aria-describedby="join-note">${icon('plus', 17)}<span></span></button>
+            ${button('publish', 'publish', 'github')}
             ${button('reset', 'reset', 'undo')}
           </div>
           <div class="join-feedback">
@@ -133,7 +137,9 @@ app.innerHTML = `
             <h4 data-text="shareTitle"></h4>
             <div class="exports">
               <a class="soft" id="share-x" target="_blank" rel="noopener noreferrer">${icon('brandX', 16)}${text('share')}</a>
+              ${button('share-image', 'shareImage', 'download')}
               ${button('copy', 'copy', 'link')}
+              <a class="soft" id="published-link" data-text="viewPublished" hidden></a>
             </div>
           </div>
           <div>
@@ -183,20 +189,22 @@ const locateButton = document.querySelector('[data-action="locate"]')
 const rosterNode = document.querySelector('#roster-entries')
 const languageField = document.querySelector('#language')
 const shareLink = document.querySelector('#share-x')
+const publishedLink = document.querySelector('#published-link')
 const featureLabel = document.querySelector('#featured-label')
+const featuredPublic = document.querySelector('#featured-public')
 const clearFeature = document.querySelector('#clear-feature')
 const sceneDescription = document.querySelector('#scene-description')
 const sceneStatus = document.querySelector('#scene-status')
 const sceneFailure = document.querySelector('.scene-failure')
 const claimCaption = document.querySelector('#claim-caption')
 const claimCount = document.querySelector('#claim-count')
-let language = shared?.language || 'en'
+let language = restored?.language || 'en'
 let strings = messages[language]
 let contribution
 let viewingShare = Boolean(shared)
 let sharedContribution
 let sharedStatus = shared?.login ? 'looking' : undefined
-let figure = shared?.figure || { ...initial }
+let figure = restored?.figure || { ...initial }
 let activeGroup = 'head'
 const activeParts = Object.fromEntries(groups.map(group => [group, pickerGroups[group].parts[0]]))
 let temporary
@@ -210,6 +218,7 @@ let generation
 let snapshot
 let preview
 let updatePlaza
+let publication
 
 function contributionMetadata(record) {
   const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(record.date))
@@ -293,12 +302,65 @@ function status(key) {
   studioStatus.textContent = key ? strings[key] : ''
 }
 
-function figureLink() {
+function draftLink() {
   return makeShareUrl(location.href, figure, contribution?.login, language)
 }
 
+function figureKey(url = draftLink()) {
+  return new URLSearchParams(url.hash.slice(1)).get('figure')
+}
+
+function publishedUrl() {
+  if (publication?.figure === figureKey()) {
+    const url = new URL(publication.url)
+    if (language === 'en') url.searchParams.delete('lang')
+    else url.searchParams.set('lang', language)
+    return url
+  }
+}
+
+function figureLink() {
+  return publishedUrl() || draftLink()
+}
+
 function syncShare() {
-  shareLink.href = xIntent(strings.shareText(contribution?.login), figureLink())
+  const url = publishedUrl()
+  shareLink.hidden = publishedLink.hidden = !url
+  if (url) {
+    shareLink.href = xIntent(strings.shareText(publication.login), url)
+    publishedLink.href = url.href
+  }
+}
+
+async function publishFigure() {
+  const selection = draftLink()
+  const selected = figureKey(selection)
+  const session = new URL('api/github/session', absoluteBase)
+  const { available, member } = await (await fetch(session, { signal: AbortSignal.timeout(10000) })).json()
+  if (!available) return status('publishingUnavailable')
+  if (!member) {
+    const signIn = new URL('api/github/start', absoluteBase)
+    signIn.searchParams.set('draft', selection.hash)
+    location.assign(signIn)
+    return
+  }
+  const index = await loadSnapshot()
+  if (!index?.complete) return status('indexUnavailable')
+  const record = await lookup(member.login, repository, { index })
+  if (!record) return status('publishIneligible')
+  await assetsReady
+  if (selected !== figureKey()) return status('publishChanged')
+  const image = await preview.png({ ...pngDetails({ ...record, number: contributorNumber(index, record.login) }), social: true })
+  const target = new URL('api/profiles', absoluteBase)
+  target.searchParams.set('draft', selection.hash)
+  const result = await fetch(target, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: image, signal: AbortSignal.timeout(20000) })
+  const payload = await result.json()
+  if (!result.ok) return status(Object.hasOwn(strings, payload.error) ? payload.error : 'publishError')
+  const imageUrl = new URL(`figures/${payload.slug}/${payload.revision}.jpg`, absoluteBase)
+  publication = { url: payload.url, image: imageUrl.href, login: member.login, figure: selected }
+  syncShare()
+  status('publishDone')
+  void loadRoster()
 }
 
 function loadSnapshot() {
@@ -485,6 +547,8 @@ function focusFigure(login, returnFocus) {
   if (focused) {
     document.querySelector('#featured-handle').textContent = `@${focused.login}`
     document.querySelector('#featured-profile').href = `https://github.com/${focused.login}`
+    featuredPublic.hidden = !focused.url
+    if (focused.url) featuredPublic.href = focused.url
   }
   refreshRoster(entries)
   updatePlaza?.(entries, featuredLogin)
@@ -665,6 +729,39 @@ studio.addEventListener('click', async event => {
     renderJoin()
   }
   if (action === 'locate') focusFigure(temporary?.login, () => locateButton)
+  if (action === 'publish' || action === 'share-image') {
+    clicked.disabled = true
+    try {
+      if (action === 'publish') {
+        status('publishing')
+        await publishFigure()
+      } else {
+        const publicUrl = publishedUrl()
+        const record = contribution || sharedContribution
+        const exportName = `dify-${(publicUrl ? publication.login : record?.login) || 'figure'}.jpg`
+        let image
+        if (publicUrl) {
+          const response = await fetch(publication.image, { signal: AbortSignal.timeout(10000) })
+          if (!response.ok) throw new Error('Share image unavailable')
+          image = await response.blob()
+        } else {
+          await assetsReady
+          image = await preview.png({ ...pngDetails(record), social: true })
+        }
+        const file = new File([image], exportName, { type: 'image/jpeg' })
+        const data = { files: [file], title: strings.brand, url: figureLink().href }
+        if (navigator.canShare?.(data)) await navigator.share(data)
+        else {
+          saveFile(file, exportName)
+          status('shareImageSaved')
+        }
+      }
+    } catch (error) {
+      if (error.name !== 'AbortError') status(action === 'publish' ? 'publishError' : 'exportError')
+    } finally {
+      clicked.disabled = false
+    }
+  }
   if (action === 'copy') {
     const url = figureLink().toString()
     const hasContribution = Boolean(contribution)
@@ -699,6 +796,11 @@ if (shared) showSharedFigure(shared)
 else {
   applyLanguage(language)
   setFigure(figure)
+  if (publishReturn) {
+    history.replaceState(null, '', '#studio')
+    status(publishReturn === 'ready' ? 'publishConfirm' : 'signInError')
+    document.querySelector('[data-action="publish"]').focus()
+  }
 }
 if (attribution.source !== 'direct' || attribution.campaign) trackLaunch('view', language)
 
@@ -708,7 +810,7 @@ async function loadRoster() {
       const response = await fetch(new URL('api/claims', absoluteBase), { signal: AbortSignal.timeout(15_000) })
       if (!response.ok) throw new Error('Public roster unavailable')
       const entries = await response.json()
-      publicEntries = entries.map(({ login, figure }) => ({ login, figure: normalizeFigure(figure) }))
+      publicEntries = entries.map(({ login, figure, url }) => ({ login, figure: normalizeFigure(figure), url }))
     }
     rosterStatus = ''
     focusFigure(featuredLogin)
@@ -720,7 +822,7 @@ async function loadRoster() {
 
 loadRoster()
 
-import('./meshy.js').then(module => module.loadParts(base)).then(count => {
+const assetsReady = import('./meshy.js').then(module => module.loadParts(base)).then(count => {
   if (count) {
     preview?.setFigure(figure)
     updatePlaza?.(rosterEntries(), featuredLogin)

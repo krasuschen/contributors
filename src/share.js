@@ -1,4 +1,4 @@
-import { counts, fields, legacyFields, normalizeFigure, overrideColorFields, palettes } from './figurine.js'
+import { counts, fields, legacyFields, normalizeFigure, overrideColorFields, palettes } from './selection.js'
 import { normalizeLogin } from './github.js'
 
 const versions = { 1: legacyFields, 2: fields }

@@ -1,0 +1,4 @@
+/assets/*
+  Access-Control-Allow-Origin: *
+/models/*
+  Access-Control-Allow-Origin: *

@@ -19,7 +19,7 @@ const english = {
   build: 'Customize', shuffle: 'Shuffle', reset: 'Reset', figureParts: 'Figure parts',
   pickerSections: 'Customization categories', pickerGroups: { head: 'Head', outfit: 'Outfit', accessories: 'Accessories' },
   stylesHeading: part => `${{ Eyes: 'Eye', Ears: 'Ear', Arms: 'Arm', Clothes: 'Clothing', Shoes: 'Shoe', Accessories: 'Accessory' }[part] || part} styles`,
-  join: 'Add to plaza', updateFigure: 'Update my figure', lookupButton: 'Find my contribution',
+  join: 'Preview in the plaza', updateFigure: 'Update preview', lookupButton: 'Find my contribution',
   joinHint: 'Find your first contribution to add a figure to the plaza.',
   lookupToJoin: 'Enter your GitHub username to find your first contribution.',
   visitNote: 'Your figure stays in this tab until you reload or close it.',
@@ -65,7 +65,7 @@ const chinese = {
   build: '编辑角色', shuffle: '随机搭配', reset: '重置', figureParts: '小人部件',
   pickerSections: '角色编辑分类', pickerGroups: { head: '头部', outfit: '穿搭', accessories: '配饰' },
   stylesHeading: part => `选择${part}`,
-  join: '放到广场', updateFigure: '更新我的小人', lookupButton: '查我的贡献',
+  join: '在广场预览', updateFigure: '更新预览', lookupButton: '查我的贡献',
   joinHint: '先找到你的首次贡献，就能把小人放进广场。',
   lookupToJoin: '输入 GitHub 用户名，找到你的首次贡献。',
   visitNote: '小人只在当前标签页显示，刷新或关闭后就会消失。',
@@ -124,7 +124,7 @@ const japanese = {
   build: 'カスタマイズ', shuffle: 'おまかせ', reset: 'リセット', figureParts: 'フィギュアのパーツ',
   pickerSections: 'カスタマイズのカテゴリ', pickerGroups: { head: '顔・髪', outfit: '服装', accessories: '小物' },
   stylesHeading: part => `${part}を選ぶ`,
-  join: '広場に並べる', updateFigure: 'フィギュアを更新', lookupButton: '最初の貢献を探す',
+  join: '広場でプレビュー', updateFigure: 'プレビューを更新', lookupButton: '最初の貢献を探す',
   joinHint: '最初の貢献を見つけると、フィギュアを広場に並べられます。',
   lookupToJoin: 'GitHub ユーザー名を入力して、最初の貢献を探してください。',
   visitNote: 'このタブを閉じるか再読み込みするまで、広場に表示されます。',
@@ -164,4 +164,32 @@ const japanese = {
   colors: { skin: ['アイボリー', 'ピーチ', '小麦色', 'コッパー', 'アンバー', 'ローズ'], dye: ['インク', '栗色', '赤茶', 'ライラック', 'ミッドナイト', 'ジンジャー'], outfit: ['Dify ブルー', 'ラズベリー', 'アイリス', 'パイングリーン', '琥珀', 'チョーク', 'グラファイト', 'コーラル'] }
 }
 
-export const messages = { en: english, 'zh-CN': chinese, ja: japanese }
+export const messages = {
+  en: { ...english,
+    publish: 'Publish to the plaza', publishing: 'Getting your figure ready…', viewPublished: 'Open public profile',
+    publishConfirm: 'You’re signed in. Review your figure, then publish it to the plaza.',
+    publishDone: 'Your figure is live. Copy its permanent link or share it on X.',
+    publishIneligible: 'Your GitHub account has no contribution in the current Dify index. Recent contributions may appear after the next update.',
+    publishingUnavailable: 'Publishing is temporarily unavailable.', signInRequired: 'Sign in with GitHub to publish.', signInError: 'GitHub sign-in didn’t finish. Try publishing again.',
+    publishError: 'Couldn’t publish your figure. Try again.', publishImageError: 'Couldn’t save the share image. Try again.', publishChanged: 'Your figure changed. Check it and publish again.',
+    shareImage: 'Share image', shareImageSaved: 'Share image downloaded. You can attach it to your post.'
+  },
+  'zh-CN': { ...chinese,
+    publish: '发布到广场', publishing: '正在准备你的小人…', viewPublished: '打开公开主页',
+    publishConfirm: '已登录。确认小人的造型后，就可以发布到广场。',
+    publishDone: '小人已发布。你可以复制永久链接，或分享到 X。',
+    publishIneligible: '目前查不到这个 GitHub 账号在 Dify 的贡献。如果是最近提交的，可以等下次索引更新。',
+    publishingUnavailable: '暂时无法发布。', signInRequired: '请先用 GitHub 登录。', signInError: 'GitHub 登录没完成，请再试一次。',
+    publishError: '小人没能发布，请重试。', publishImageError: '分享图片没能保存，请重试。', publishChanged: '小人的造型有改动，请确认后再发布。',
+    shareImage: '分享图片', shareImageSaved: '图片已下载，发帖时可以把它附上。'
+  },
+  ja: { ...japanese,
+    publish: '広場に公開する', publishing: 'フィギュアを準備しています…', viewPublished: '公開プロフィールを開く',
+    publishConfirm: 'ログインしました。フィギュアを確認してから広場に公開できます。',
+    publishDone: 'フィギュアを公開しました。リンクをコピーするか、X でシェアできます。',
+    publishIneligible: 'この GitHub アカウントの貢献は、現在の Dify の一覧にありません。最近の貢献は、次の更新後にご確認ください。',
+    publishingUnavailable: '現在、フィギュアを公開できません。', signInRequired: '公開するには GitHub でログインしてください。', signInError: 'GitHub でのログインが完了しませんでした。もう一度お試しください。',
+    publishError: 'フィギュアを公開できませんでした。もう一度お試しください。', publishImageError: 'シェア用の画像を保存できませんでした。もう一度お試しください。', publishChanged: 'フィギュアが変更されました。確認してからもう一度公開してください。',
+    shareImage: '画像をシェア', shareImageSaved: '画像をダウンロードしました。投稿に添付できます。'
+  }
+}

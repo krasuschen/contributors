@@ -50,7 +50,7 @@ npx wrangler d1 migrations apply dify-contributor-plaza --local
 npm run dev:worker
 ```
 
-The plaza shows figures published with permission from D1. Joining from the app adds a private preview for the current tab. A shared link restores the figure from the URL.
+The plaza shows figures published with permission from D1. Verified Dify contributors can publish a permanent profile with a share image and their first contribution. The studio also supports private previews and draft links. See [published contributor profiles](docs/design/published-profiles.md) for the publishing, search and domain setup.
 
 ## Design and assets
 

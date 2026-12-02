@@ -1,4 +1,7 @@
 import { launchCampaign, launchSources, milestones } from './launch.js'
+import { githubAuth } from './oauth.js'
+import { profilePage } from './profile-pages.js'
+import { profileUrl, publishProfile } from './profiles.js'
 
 const maxEventBytes = 512
 const knownMilestones = Object.values(milestones).reduce((mask, value) => mask | value, 0)
@@ -58,8 +61,12 @@ async function claims(request, env) {
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=60' }
   try {
     if (request.method === 'HEAD') return new Response(null, { headers })
-    const { results } = await env.DB.prepare('SELECT login, figure FROM public_claims ORDER BY published_at DESC, login').all()
-    return Response.json(results.map(({ login, figure }) => ({ login, figure: JSON.parse(figure) })), { headers })
+    const { results } = await env.DB.prepare(`SELECT login, figure, slug, updated_at AS published_at FROM contributor_profiles
+      UNION ALL SELECT login, figure, NULL AS slug, published_at FROM public_claims
+      WHERE NOT EXISTS (SELECT 1 FROM contributor_profiles WHERE login = public_claims.login OR slug = public_claims.login)
+      ORDER BY published_at DESC, login`).all()
+    const origin = new URL(request.url).origin
+    return Response.json(results.map(({ login, figure, slug }) => ({ login, figure: JSON.parse(figure), ...(slug ? { url: profileUrl(env, origin, slug).href } : {}) })), { headers })
   } catch (error) {
     console.error({ event: 'claims_unavailable', message: error.message })
     return Response.json({ error: 'claims_unavailable' }, { status: 503, headers: noStore })
@@ -72,16 +79,26 @@ async function asset(request, env, url) {
   const image = new URL('/brand/share-preview.jpg', url).href
   return new HTMLRewriter()
     .on('meta[property="og:url"]', { element: element => element.setAttribute('content', new URL('/', url).href) })
+    .on('link[rel="canonical"]', { element: element => element.setAttribute('href', new URL('/', url).href) })
     .on('meta[property="og:image"], meta[name="twitter:image"]', { element: element => element.setAttribute('content', image) })
     .transform(response)
 }
 
 export default {
-  fetch(request, env) {
+  async fetch(request, env) {
     const url = new URL(request.url)
-    if (url.pathname === '/api/claims') return claims(request, env)
-    if (url.pathname === '/api/launch-events') return launchEvent(request, env, url)
-    if (url.pathname.startsWith('/api/')) return new Response(null, { status: 404 })
-    return asset(request, env, url)
+    try {
+      const profile = await profilePage(request, env, url)
+      if (profile) return profile
+      if (url.pathname === '/api/claims') return claims(request, env)
+      if (url.pathname === '/api/launch-events') return launchEvent(request, env, url)
+      if (url.pathname === '/api/profiles') return await publishProfile(request, env, url)
+      if (url.pathname.startsWith('/api/github/')) return await githubAuth(request, env, url)
+      if (url.pathname.startsWith('/api/')) return new Response(null, { status: 404 })
+      return asset(request, env, url)
+    } catch (error) {
+      console.error({ event: 'plaza_request_failed', message: error.message })
+      return Response.json({ error: 'publishingUnavailable' }, { status: 503, headers: noStore })
+    }
   }
 }

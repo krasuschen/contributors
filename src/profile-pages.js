@@ -1,0 +1,116 @@
+import { contributionUrl } from './github.js'
+import { imageHeight, imageWidth, profileHost, profileUrl, publicImage, publicProfile, readIndex, validSlug } from './profiles.js'
+import { languages, makeShareUrl, xIntent } from './share.js'
+
+const copy = {
+  en: {
+    title: login => `@${login}’s Dify figure`, description: login => `See @${login}’s 3D figure and first public contribution to Dify.`,
+    plaza: 'Contributor Plaza', first: 'First contribution', contributor: 'Contributor', issue: 'Issue', pull: 'Pull request', commit: 'Commit',
+    studio: 'Open in the 3D studio', github: 'GitHub profile', share: 'Share on X', image: 'Download share image', view: 'View in 3D', language: 'Language'
+  },
+  'zh-CN': {
+    title: login => `@${login} 的 Dify 小人`, description: login => `看看 @${login} 的 3D 小人和第一次为 Dify 做出的公开贡献。`,
+    plaza: '贡献者广场', first: '首次贡献', contributor: '贡献者', issue: '议题', pull: '拉取请求', commit: '提交',
+    studio: '在 3D 工作室打开', github: 'GitHub 主页', share: '分享到 X', image: '下载分享图片', view: '查看 3D 小人', language: '语言'
+  },
+  ja: {
+    title: login => `@${login} の Dify フィギュア`, description: login => `@${login} の 3D フィギュアと、Dify への最初の公開コントリビューションを紹介します。`,
+    plaza: 'コントリビューター広場', first: '最初の貢献', contributor: 'コントリビューター', issue: 'Issue', pull: 'プルリクエスト', commit: 'コミット',
+    studio: '3D スタジオで開く', github: 'GitHub プロフィール', share: 'X でシェア', image: 'シェア画像をダウンロード', view: '3D で見る', language: '言語'
+  }
+}
+const labels = { en: 'English', 'zh-CN': '简体中文', ja: '日本語' }
+const locale = { en: 'en_US', 'zh-CN': 'zh_CN', ja: 'ja_JP' }
+const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+const html = value => String(value).replace(/[&<>"']/g, character => entities[character])
+const headers = { 'Cache-Control': 'public, max-age=60', 'X-Content-Type-Options': 'nosniff' }
+const missing = () => new Response('Not found', { status: 404, headers: { 'X-Robots-Tag': 'noindex' } })
+
+function response(request, data, type) {
+  return new Response(request.method === 'HEAD' ? null : data, { headers: { ...headers, 'Content-Type': `${type}; charset=utf-8` } })
+}
+
+function page(request, env, origin, language, profile) {
+  const { login, slug, figure, contribution, revision, updated_at: updatedAt } = profile
+  const strings = copy[language]
+  const title = strings.title(login)
+  const description = strings.description(login)
+  const href = lang => profileUrl(env, origin, slug, lang).href
+  const canonical = href(language)
+  const source = contributionUrl(contribution.repository, contribution)
+  const imagePath = revision ? `/figures/${slug}/${revision}.jpg` : '/brand/share-preview.jpg'
+  const image = new URL(imagePath, revision ? canonical : origin).href
+  const studio = makeShareUrl(origin, figure, login, language).href
+  const hub = new URL(request.url).origin === origin ? '' : origin
+  const draft = new URL(studio).hash
+  const github = `https://github.com/${login}`
+  const date = new Intl.DateTimeFormat(language, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(contribution.date))
+  const ref = contribution.kind === 'commit' ? contribution.ref.slice(0, 7) : `#${contribution.ref}`
+  const structured = JSON.stringify({
+    '@context': 'https://schema.org', '@type': 'ProfilePage', name: title, url: canonical, inLanguage: language,
+    description, dateModified: new Date(`${updatedAt.replace(' ', 'T')}Z`).toISOString(),
+    mainEntity: { '@type': 'Person', name: login, alternateName: `@${login}`, sameAs: github, ...(revision ? { image } : {}) },
+    subjectOf: { '@type': 'CreativeWork', name: contribution.title, url: source, dateCreated: contribution.date }
+  }).replaceAll('<', '\\u003c')
+  return response(request, `<!doctype html>
+<html lang="${language}">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${html(title)}</title><meta name="description" content="${html(description)}">
+<link rel="canonical" href="${html(canonical)}">
+${[...languages, 'x-default'].map(lang => `<link rel="alternate" hreflang="${lang}" href="${html(href(lang === 'x-default' ? 'en' : lang))}">`).join('\n')}
+<meta property="og:type" content="profile"><meta property="og:site_name" content="Dify Contributor Plaza">
+<meta property="og:locale" content="${locale[language]}"><meta property="og:title" content="${html(title)}">
+<meta property="og:description" content="${html(description)}"><meta property="og:url" content="${html(canonical)}">
+<meta property="og:image" content="${html(image)}"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="${imageWidth}"><meta property="og:image:height" content="${imageHeight}"><meta property="og:image:alt" content="${html(title)}">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${html(title)}"><meta name="twitter:description" content="${html(description)}"><meta name="twitter:image" content="${html(image)}"><meta name="twitter:image:alt" content="${html(title)}">
+<link rel="icon" href="${hub}/brand/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="${hub}/brand/profile.css">
+<script type="module" src="${hub}/assets/profile-viewer.js" crossorigin></script>
+<script type="application/ld+json">${structured}</script>
+</head>
+<body>
+<header><a href="${hub}/"><img src="${hub}/brand/dify.svg" alt="Dify" width="51"> ${strings.plaza}</a><nav aria-label="${strings.language}">${languages.map(lang => `<a lang="${lang}" href="${html(href(lang))}"${lang === language ? ' aria-current="page"' : ''}>${labels[lang]}</a>`).join(' ')}</nav></header>
+<main>
+<div class="profile-info"><h1>${html(title)}</h1>
+${contribution.number ? `<p class="number">${strings.contributor} #${new Intl.NumberFormat(language).format(contribution.number)}</p>` : ''}
+<section aria-labelledby="first"><h2 id="first">${strings.first}</h2>
+<p>${html(contribution.repository)} · ${strings[contribution.kind]} ${html(ref)} · <time datetime="${html(contribution.date)}">${html(date)}</time></p>
+<a href="${html(source)}">${html(contribution.title)}</a></section>
+<div class="actions"><a class="primary" href="${html(`${hub}/${draft}`)}">${strings.studio}</a><a href="${html(github)}">${strings.github}</a></div></div>
+<figure><div class="figure-viewport" data-figure="${html(draft)}">${revision ? `<img src="${html(imagePath)}" alt="${html(title)}" width="${imageWidth}" height="${imageHeight}"><button type="button" hidden>${strings.view}</button>` : ''}</div>
+${revision ? `<figcaption><a href="${html(xIntent(title, canonical))}">${strings.share}</a> <a href="${html(imagePath)}" download>${strings.image}</a></figcaption>` : ''}</figure>
+</main>
+</body></html>`, 'text/html')
+}
+
+async function sitemap(request, env, url, origin) {
+  const [{ results: profiles }, { results: legacy }] = await Promise.all([
+    env.DB.prepare('SELECT slug, updated_at FROM contributor_profiles ORDER BY slug').all(),
+    env.DB.prepare('SELECT login, published_at AS updated_at FROM public_claims WHERE NOT EXISTS (SELECT 1 FROM contributor_profiles WHERE login = public_claims.login OR slug = public_claims.login)').all()
+  ])
+  const index = legacy.length ? await readIndex(env, url) : null
+  const entries = legacy.filter(({ login }) => index && Object.hasOwn(index.contributors, login.toLowerCase()))
+    .map(row => ({ ...row, slug: row.login.toLowerCase() }))
+  const locations = [...profiles, ...entries].map(row => `<url><loc>${html(profileUrl(env, origin, row.slug).href)}</loc><lastmod>${html(row.updated_at.slice(0, 10))}</lastmod></url>`)
+  return response(request, `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${origin}/</loc></url>${locations.join('')}</urlset>`, 'application/xml')
+}
+
+export async function profilePage(request, env, url) {
+  const host = profileHost(env)
+  const subdomain = host && url.hostname.endsWith(`.${host}`) ? url.hostname.slice(0, -host.length - 1) : ''
+  const origin = subdomain ? `https://${host}` : url.origin
+  const language = languages.includes(url.searchParams.get('lang')) ? url.searchParams.get('lang') : 'en'
+  if (!subdomain && !/^\/(?:figures(?:\/|$)|robots\.txt$|sitemap\.xml$)/.test(url.pathname)) return null
+  if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } })
+  if (url.pathname === '/robots.txt') return response(request, `User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ${origin}/sitemap.xml\n`, 'text/plain')
+  if (url.pathname === '/sitemap.xml' && !subdomain) return sitemap(request, env, url, origin)
+  const image = url.pathname.match(/^\/figures\/([a-z0-9-]+)\/([a-f0-9-]{36})\.jpg$/)
+  if (image && (!subdomain || subdomain === image[1]) && validSlug(image[1])) return publicImage(request, env, image[1], image[2])
+  const slug = (subdomain && url.pathname === '/' ? subdomain : !subdomain && url.pathname.match(/^\/figures\/([a-z0-9-]+)\/?$/i)?.[1]) || ''
+  if (!validSlug(slug.toLowerCase())) return missing()
+  const profile = await publicProfile(env, url, slug.toLowerCase())
+  if (!profile) return missing()
+  const canonical = profileUrl(env, origin, profile.slug, language)
+  if (url.origin !== canonical.origin || url.pathname !== canonical.pathname) return Response.redirect(canonical, 308)
+  return page(request, env, origin, language, profile)
+}

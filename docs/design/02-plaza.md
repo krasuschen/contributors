@@ -12,6 +12,8 @@ Give the scene a saturated Dify blue background and a cool, receding horizon. Us
 
 Use figures published with the contributor’s permission from the D1 roster. Selecting a published contributor spotlights their figure and links to their GitHub profile. A plaza without published figures shows an empty state.
 
+Contributors can publish and update their own figure through the [published profile flow](published-profiles.md).
+
 The visitor can preview one figure for the current tab. Label published and session figures in the roster. Use each GitHub handle once. A session figure is discarded when the page reloads unless the visitor opens its share link.
 
 ## Acceptance

@@ -56,26 +56,28 @@ export function createStudio(node, logoSource) {
       turntable.add(makeFigure(figure))
       render()
     },
-    async png({ badge, caption } = {}) {
+    async png({ badge, caption, social = false } = {}) {
       const savedSize = renderer.getSize(new T.Vector2())
       const savedRatio = renderer.getPixelRatio()
       const savedAspect = camera.aspect
       const savedZ = camera.position.z
       const savedAngle = camera.quaternion.clone()
-      const size = 1080
-      const sceneHeight = size - (caption ? 56 : 0)
+      const width = social ? 1200 : 1080
+      const height = social ? 630 : 1080
+      const sceneHeight = height - (caption ? 56 : 0)
       const image = document.createElement('canvas')
-      image.width = image.height = size
+      image.width = width
+      image.height = height
       const context = image.getContext('2d')
-      const sky = context.createRadialGradient(size * 0.5, size * 0.38, 0, size * 0.5, size * 0.50, size * 0.78)
+      const sky = context.createRadialGradient(width * 0.5, height * 0.38, 0, width * 0.5, height * 0.50, width * 0.78)
       sky.addColorStop(0, '#f8f5ff')
       sky.addColorStop(1, '#c5d0ff')
       context.fillStyle = sky
-      context.fillRect(0, 0, size, size)
+      context.fillRect(0, 0, width, height)
       try {
         renderer.setPixelRatio(1)
-        renderer.setSize(size, sceneHeight, false)
-        camera.aspect = size / sceneHeight
+        renderer.setSize(width, sceneHeight, false)
+        camera.aspect = width / sceneHeight
         camera.position.z = 7.9
         camera.lookAt(0, 1.7, 0)
         camera.updateProjectionMatrix()
@@ -99,10 +101,10 @@ export function createStudio(node, logoSource) {
         context.textBaseline = 'top'
         context.fillStyle = '#4b557d'
         context.font = '600 24px system-ui, sans-serif'
-        context.fillText(badge.label, size - margin, margin)
+        context.fillText(badge.label, width - margin, margin)
         context.fillStyle = '#0033ff'
         context.font = '750 56px system-ui, sans-serif'
-        context.fillText(`#${badge.number}`, size - margin, margin + 29)
+        context.fillText(`#${badge.number}`, width - margin, margin + 29)
       }
       if (caption) {
         const footerY = sceneHeight + 19
@@ -111,13 +113,13 @@ export function createStudio(node, logoSource) {
         context.fillStyle = '#4b557d'
         context.font = '500 24px system-ui, sans-serif'
         const detailWidth = Math.min(context.measureText(caption.detail).width, 430)
-        context.fillText(caption.detail, size - margin, footerY, detailWidth)
+        context.fillText(caption.detail, width - margin, footerY, detailWidth)
         context.textAlign = 'left'
         context.fillStyle = '#101739'
         context.font = '650 26px system-ui, sans-serif'
-        context.fillText(caption.handle, margin, footerY, size - 2 * margin - detailWidth - 28)
+        context.fillText(caption.handle, margin, footerY, width - 2 * margin - detailWidth - 28)
       }
-      return new Promise((resolve, reject) => image.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG could not be created')), 'image/png'))
+      return new Promise((resolve, reject) => image.toBlob(blob => blob ? resolve(blob) : reject(new Error('Image could not be created')), social ? 'image/jpeg' : 'image/png', 0.88))
     },
     rotate,
     reset() {
