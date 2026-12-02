@@ -18,7 +18,9 @@ Serve readable profile HTML, concrete titles and descriptions, canonical links, 
 
 ## Deployment
 
-The GitHub maintainer registers a GitHub OAuth app owned by the organization. Its callback is `https://contributor.langgenius.app/api/github/callback`. Set `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET` as Cloudflare Worker secrets. Authorization uses no repository scopes. The Worker discards the GitHub access token after identifying the account.
+The GitHub organization owner registers a GitHub OAuth app named **Dify Contributor Plaza**. Set its homepage to `https://contributor.langgenius.app/` and its authorization callback to `https://contributor.langgenius.app/api/github/callback`. A Cloudflare maintainer adds `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET` under **Settings → Variables and Secrets** on the production `dify-contributor-plaza` Worker and deploys the change. Authorization uses no repository scopes. The Worker discards the GitHub access token after identifying the account.
+
+Check `https://contributor.langgenius.app/api/github/session` in a signed-out browser. Publishing is configured when it returns `{"available":true,"member":null}`. An authorized contributor can then sign in, review the restored draft, and publish once. Confirm that their profile and figure appear in the plaza. This check publishes the contributor's chosen figure publicly.
 
 Cloudflare SRE sets up a proxied wildcard DNS record, the `*.contributor.langgenius.app/*` Worker route, and an edge TLS certificate covering `*.contributor.langgenius.app`. Set the GitHub `production` environment variable `PROFILE_SUBDOMAINS` to `true` after checking HTTPS on a profile hostname. Redeploy to make the new URLs canonical. Stable path links work before the wildcard rollout and redirect afterward. D1 migrations run through the existing deploy workflow.
 

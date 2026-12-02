@@ -20,6 +20,8 @@ test('figure links round-trip the complete selection, locale, and public handle'
   assert.deepEqual(readShareUrl(spaceUrl.hash), { figure: space, login: 'crazywoola', language: 'zh-CN' })
   const longHair = { ...space, hair: 6, dye: 3 }
   assert.deepEqual(readShareUrl(makeShareUrl(url, longHair, 'crazywoola', 'en').hash), { figure: longHair, login: 'crazywoola', language: 'en' })
+  const outfitted = { ...initial, body: counts.body - 1, arms: counts.arms - 1, outfit: 4, armColor: 6 }
+  assert.deepEqual(readShareUrl(makeShareUrl(url, outfitted, 'crazywoola', 'ja').hash), { figure: outfitted, login: 'crazywoola', language: 'ja' })
   assert.deepEqual(readShareUrl('#figure=1000000000100').figure, initial)
   const painted = { ...space, eyeColor: 7, noseColor: 3, mouthColor: 2, earColor: 4, armColor: 1, shoeColor: 8, accessoryColor: 5 }
   const paintedUrl = makeShareUrl(url, painted, 'crazywoola', 'en')
@@ -53,17 +55,21 @@ test('the print export fuses installed parts into an outward, closed, connected 
   const directory = new URL('../public/models/', import.meta.url)
   t.mock.method(globalThis, 'fetch', async url => new Response(await readFile(new URL(new URL(url).pathname.split('/').at(-1), directory))))
   const footwear = Array.from({ length: counts.shoes }, (_, shoes) => ({ ...initial, shoes }))
+  const outfits = Array.from({ length: Math.max(counts.body, counts.arms) }, (_, index) => ({
+    ...initial, body: index % counts.body, arms: index % counts.arms, shoes: (index + 1) % counts.shoes
+  }))
   const featured = [
     { ...initial, hair: 4, arms: 1, ears: 4, extras: 4, shoes: 4 },
     { ...initial, hair: 5, eyes: 5, ears: 5, body: 5, shoes: 5, extras: 6 },
     { ...initial, hair: 6, body: 4, ears: 4, extras: 1 }
   ]
-  for (const figure of [...footwear, ...featured]) {
-    assert.equal(await loadParts('https://example.test/', figure), figure.extras ? 9 : 8)
+  for (const figure of [...footwear, ...outfits, ...featured]) {
+    const fit = `body ${figure.body}, arms ${figure.arms}, shoes ${figure.shoes}, hair ${figure.hair}, extras ${figure.extras}`
+    assert.equal(await loadParts('https://example.test/', figure), figure.extras ? 9 : 8, fit)
     const bytes = printableSTL(figure)
     const view = new DataView(bytes)
     const count = view.getUint32(80, true)
-    assert.equal(bytes.byteLength, 84 + count * 50)
+    assert.equal(bytes.byteLength, 84 + count * 50, fit)
     const edges = new Map()
     const roots = new Map()
     function root(key) {
@@ -96,10 +102,10 @@ test('the print export fuses installed parts into an outward, closed, connected 
         if (u !== v) roots.set(v, u)
       }
     }
-    assert.ok(volume > 0)
-    assert.equal(min, 0)
-    assert.equal(max, 80)
-    assert.equal([...edges.values()].filter(n => n !== 2).length, 0)
-    assert.equal(new Set([...roots.keys()].map(root)).size, 1)
+    assert.ok(volume > 0, fit)
+    assert.equal(min, 0, fit)
+    assert.equal(max, 80, fit)
+    assert.equal([...edges.values()].filter(n => n !== 2).length, 0, fit)
+    assert.equal(new Set([...roots.keys()].map(root)).size, 1, fit)
   }
 })

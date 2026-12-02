@@ -66,7 +66,9 @@ The design history includes the [interface and copy refinement](docs/design/ui-r
 | 4 | [Sharing, printing, and languages](docs/design/04-share-print.md) |
 | 5 | [Crowd spotlight, responsive finish, and release](docs/design/05-release.md) |
 
-The studio has 51 Meshy T2 models and one empty accessory option. The space-themed additions include space buns, star eyes, elf ears, a spacesuit, moon boots, and a UFO clip. Mix them with the original styles. The [asset plan](docs/design/mesh-parts.md) records the prompts, fitting rules, and import process.
+The studio has 53 Meshy T2 models and one empty accessory option. The [outfit art pass](docs/design/outfit-art-pass.md) adds an Expedition vest, revises the six original garments, and preserves independent clothing and sleeve colors. The [asset plan](docs/design/mesh-parts.md) records the prompts, fitting rules, and import process.
+
+![Four fitted figures wearing a hoodie, bomber jacket, striped tee, and Expedition vest](docs/design/images/outfit-lineup.webp)
 
 ![Four assembled figures wearing spacesuits and moon boots, with star eyes and UFO hair clips](docs/design/images/space-outfits.webp)
 

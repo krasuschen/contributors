@@ -14,8 +14,8 @@ import { identifyPrompt, jobs, pilotPrompt, previewRequest } from '../scripts/me
 const taskId = '018a210d-8ba4-705c-b111-1f1776f7f578'
 const savedPilot = { type: 'text-to-3d-preview', id: taskId, prompt: pilotPrompt, status: 'IN_PROGRESS' }
 
-test('the approved plan covers every modeled style in exactly 52 T2 previews', () => {
-  assert.equal(jobs.length, 52)
+test('the approved plan covers every modeled style in 53 T2 slots', () => {
+  assert.equal(jobs.length, 53)
   assert.equal(new Set(jobs.map(job => job.slot)).size, jobs.length)
   for (const [part, options] of Object.entries(counts)) {
     const first = part === 'extras' ? 1 : 0
@@ -25,6 +25,9 @@ test('the approved plan covers every modeled style in exactly 52 T2 previews', (
     }
   }
   assert.equal(identifyPrompt(pilotPrompt), jobs[0])
+  const vest = jobs.find(job => job.slot === 'body-6')
+  assert.equal(identifyPrompt(vest.prompt), vest)
+  assert.equal(previewRequest(vest).target_polycount, 2600)
   assert.equal(identifyPrompt('unrelated prompt'), undefined)
   assert.deepEqual(previewRequest(jobs[0]), {
     mode: 'preview',
@@ -50,6 +53,9 @@ test('selecting any installed style replaces only its fitted Meshy part', async 
   const base = 'https://example.test/'
   t.mock.method(globalThis, 'fetch', async url => new Response(await readFile(new URL(url.slice(`${base}models/`.length), directory))))
   assert.equal(await loadParts(base), jobs.length)
+
+  const stripedTee = makeFigure({ ...initial, body: 3 })
+  assert.equal(stripedTee.children.filter(mesh => mesh.geometry.type === 'TubeGeometry').length, 3)
 
   const fitted = figure => makeFigure(figure).children.filter(mesh => mesh.geometry.type === 'BufferGeometry')
   for (const [part, count] of Object.entries(counts)) {

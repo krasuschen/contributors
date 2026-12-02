@@ -1,6 +1,6 @@
 # Meshy asset plan
 
-Use the approved Meshy T2 Smart Topology model with 1,000 target faces, GLB output, and no texturing. The app supplies all colors. The first 45 models used 225 credits. The space-themed batch adds six models for 30 credits, and Long waves adds one model for five credits, within the approved 300-credit budget. The accessory slot at index 0 is intentionally empty and has no generation task.
+Use the approved Meshy T2 Smart Topology model with GLB output and no texturing. The app supplies all colors. The original 1,000-face plan covered 45 models for 225 credits, six space-themed models for 30 credits, and Long waves for five credits. The garment revision uses 2,600 target faces per torso and 1,600 per sleeve. The accessory slot at index 0 is intentionally empty and has no generation task.
 
 | Part | Ordered styles |
 | --- | --- |
@@ -9,7 +9,7 @@ Use the approved Meshy T2 Smart Topology model with 1,000 target faces, GLB outp
 | Nose | Button, rounded, long, low bridge, pointed |
 | Mouth | Grin, big smile, surprised, smirk, laugh |
 | Ears | Classic, round, tall, wide, studs, elf ears |
-| Body | T-shirt, hoodie, jacket, striped tee, overalls, spacesuit |
+| Body | T-shirt, hoodie, jacket, striped tee, overalls, spacesuit, expedition vest |
 | Arms | Relaxed, wide stance, hands forward, half raised, swept back |
 | Feet | Sneakers, boots, skate shoes, slip-ons, clogs, moon boots |
 | Accessories | Glasses, headband, bow, headphones, satchel, UFO clip |
@@ -22,7 +22,7 @@ Place reviewed files in `public/models/` and record them in `meshy-parts.json`. 
 
 Check front and side views, overlap with the attachment point, recognizable silhouettes, and a printable export for combined parts. Small backing shapes close visible seams at the scalp, sleeves, and shoes. The source mesh supplies the selected style. Only approved geometry belongs in the manifest. Credit the source under the terms of the account that generated it.
 
-Review every part in the fitted figure from the front and side, and inspect the new styles together and with existing neighbors. Check that every real mesh replaces its fallback at the expected attachment point, that paired pieces mirror correctly, and that the gallery, share links, PNG, and STL use the selected styles. The set of 52 GLBs and one empty slot yields 53 choices. Verify that the full space outfit, Long waves, and mixed outfits produce a single closed, outward-facing 80 mm STL.
+Review every part in the fitted figure from the front and side, and inspect the new styles together and with existing neighbors. Check that every real mesh replaces its fallback at the expected attachment point, that paired pieces mirror correctly, and that the gallery, share links, PNG, and STL use the selected styles. The set of 53 GLBs and one empty slot yields 54 choices. The [outfit art pass](outfit-art-pass.md) covers the revised clothes and sleeve assets. Verify that the full space outfit, Long waves, and mixed outfits produce a single closed, outward-facing 80 mm STL.
 
 ## Recovery and asset review
 
