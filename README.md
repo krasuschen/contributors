@@ -1,6 +1,8 @@
 # Dify Contributor Plaza
 
-Look up your first public contribution, then make a 3D figure to mark it. [Dify on GitHub](https://github.com/langgenius/dify).
+Look up your first public contribution, then make a 3D figure to mark it. [Open the Contributor Plaza](https://contributor.langgenius.app/) · [Dify on GitHub](https://github.com/langgenius/dify)
+
+Use the [security policy](SECURITY.md) to report a vulnerability privately.
 
 ![The Dify Contributor Plaza with the GitHub lookup and its first published 3D figure](docs/design/images/plaza.webp)
 

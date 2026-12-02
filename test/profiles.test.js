@@ -52,6 +52,9 @@ test('a verified contributor can publish and update a crawlable profile at one p
     const callback = `/api/github/callback?${new URLSearchParams({ code: 'github-code', state: authorize.searchParams.get('state') })}`
     const flowCookie = flow.headers.getSetCookie()[0].split(';')[0]
     const result = await run(callback, { headers: { Cookie: flowCookie } })
+    assert.equal(result.headers.get('Referrer-Policy'), 'no-referrer')
+    assert.equal(result.headers.get('Cache-Control'), 'no-store')
+    assert.equal(result.headers.getSetCookie().length, 2)
     const location = new URL(result.headers.get('Location'))
     assert.equal(location.searchParams.get('publish'), 'ready')
     assert.equal(new URLSearchParams(location.hash.slice(1)).has('by'), false)
@@ -80,6 +83,8 @@ test('a verified contributor can publish and update a crawlable profile at one p
   const publicPage = await run(first.url)
   const markup = await publicPage.text()
   assert.equal(publicPage.status, 200)
+  assert.equal(publicPage.headers.get('X-Content-Type-Options'), 'nosniff')
+  assert.match(publicPage.headers.get('Content-Security-Policy'), /(?:^|; )script-src 'self';/)
   assert.match(markup, /<html lang="ja">/)
   assert.match(markup, /<h1>@crafter の Dify フィギュア<\/h1>/)
   assert.match(markup, /rel="canonical" href="https:\/\/contributor.langgenius.app\/figures\/crafter\?lang=ja"/)
@@ -111,7 +116,14 @@ test('a verified contributor can publish and update a crawlable profile at one p
   const moved = await run(first.url, {}, settings)
   assert.equal(moved.status, 308)
   assert.equal(moved.headers.get('Location'), 'https://crafter.contributor.langgenius.app/?lang=ja')
-  assert.equal((await run(moved.headers.get('Location'), {}, settings)).status, 200)
+  const wildcardPage = await run(moved.headers.get('Location'), {}, settings)
+  assert.equal(wildcardPage.status, 200)
+  const policy = wildcardPage.headers.get('Content-Security-Policy').split('; ')
+  for (const directive of ['script-src', 'style-src', 'connect-src']) {
+    assert.ok(policy.includes(`${directive} 'self' ${origin}`), directive)
+  }
+  assert.ok(policy.includes(`img-src 'self' data: blob: ${origin}`))
+  assert.ok(policy.includes("frame-ancestors 'none'"))
   const wildcardImage = await run(`https://crafter.contributor.langgenius.app/figures/crafter/${updated.revision}.jpg`, {}, settings)
   assert.deepEqual(Buffer.from(await wildcardImage.arrayBuffer()), jpeg)
 })

@@ -162,6 +162,7 @@ app.innerHTML = `
   <footer>
     <a class="brand" href="./">${wordmark}</a>
     <div class="footer-links">
+      <a href="https://github.com/langgenius/contributors" data-text="projectSource"></a>
       <a href="${difyWebsite}" data-text="website"></a>
       <a href="https://github.com/${repository}">${repository}</a>
     </div>

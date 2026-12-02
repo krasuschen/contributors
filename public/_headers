@@ -1,3 +1,5 @@
+/*
+  X-Content-Type-Options: nosniff
 /assets/*
   Access-Control-Allow-Origin: *
 /models/*

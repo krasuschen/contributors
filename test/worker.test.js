@@ -23,6 +23,8 @@ test('the public roster returns D1 claims and rejects writes', async () => {
   }
   const roster = await worker.fetch(request('/api/claims'), env)
   assert.deepEqual(await roster.json(), [{ login: 'contributor', figure: { hair: 2 } }])
+  assert.equal(roster.headers.get('X-Content-Type-Options'), 'nosniff')
+  assert.equal(roster.headers.get('Cache-Control'), 'public, max-age=60')
   const write = await worker.fetch(request('/api/claims', 'POST'), env)
   assert.equal(write.status, 405)
   assert.equal(write.headers.get('Allow'), 'GET, HEAD')
@@ -69,6 +71,26 @@ test('static assets and missing API paths are handled separately', async () => {
   assert.equal((await worker.fetch(request('/api/unknown'), env)).status, 404)
 })
 
+test('HTML gets browser security headers without losing the asset response metadata', async () => {
+  const env = { ASSETS: { fetch: request => new URL(request.url).pathname === '/index.html'
+    ? Response.redirect('https://plaza.example/')
+    : new Response(null, { headers: { 'Content-Type': 'text/html; charset=utf-8', ETag: '"plaza"' } })
+  } }
+  const home = await worker.fetch(request('/', 'HEAD'), env)
+  const policy = home.headers.get('Content-Security-Policy')
+  assert.match(policy, /(?:^|; )script-src 'self'(?:;|$)/)
+  assert.match(policy, /worker-src 'self'/)
+  assert.match(policy, /style-src-attr 'unsafe-inline'/)
+  assert.match(policy, /frame-ancestors 'none'/)
+  assert.equal(home.headers.get('X-Content-Type-Options'), 'nosniff')
+  assert.equal(home.headers.get('X-Frame-Options'), 'DENY')
+  assert.equal(home.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin')
+  assert.equal(home.headers.get('ETag'), '"plaza"')
+  const redirect = await worker.fetch(request('/index.html'), env)
+  assert.equal(redirect.status, 302)
+  assert.equal(redirect.headers.get('Location'), 'https://plaza.example/')
+})
+
 test('launch attribution keeps only recognized channels and the declared campaign', () => {
   const tagged = new URL(`https://plaza.example/?utm_source=x&utm_campaign=${launchCampaign}&utm_content=launch_post`)
   assert.deepEqual(launchAttribution(tagged, false), { source: 'x', campaign: launchCampaign })
@@ -81,20 +103,35 @@ test('launch telemetry deduplicates visits and accepts anonymous same-origin mil
   try {
     const migration = new URL('../migrations/0002_launch_visits.sql', import.meta.url)
     database.exec(await readFile(migration, 'utf8'))
-    const env = { DB: { prepare: sql => ({ bind: (...values) => ({ run: () => database.prepare(sql).run(...values) }) }) } }
+    let allowed = false
+    const limited = []
+    const env = {
+      DB: { prepare: sql => ({ bind: (...values) => ({ run: () => database.prepare(sql).run(...values) }) }) },
+      LAUNCH_EVENT_LIMIT: { limit: ({ key }) => {
+        limited.push(key)
+        return { success: allowed }
+      } }
+    }
     const payload = { visit: '14b60167-3daf-4886-a4a1-c34c02717c12', language: 'ja', source: 'figure', campaign: '', progress: 1 }
     const post = (body, headers = {}) => worker.fetch(new Request('https://plaza.example/api/launch-events', {
-      method: 'POST', headers: { Origin: 'https://plaza.example', ...headers }, body: JSON.stringify(body)
+      method: 'POST', headers: { Origin: 'https://plaza.example', 'Content-Type': 'application/json; charset=UTF-8', ...headers }, body: JSON.stringify(body)
     }), env)
     assert.equal((await worker.fetch(request('/api/launch-events'), env)).status, 405)
     assert.equal((await post(payload, { Origin: 'https://other.example' })).status, 403)
     assert.equal((await post(payload, { 'Sec-GPC': '1' })).status, 204)
+    assert.equal((await post(payload, { 'Content-Type': 'text/plain' })).status, 415)
     assert.equal((await post({ ...payload, visit: 'not-a-visit' })).status, 400)
     assert.equal((await post({ ...payload, campaign: 'unrecognized' })).status, 400)
     assert.equal((await post({ ...payload, login: 'untracked' })).status, 400)
     assert.equal((await post({ ...payload, visit: 'a'.repeat(1000) })).status, 400)
+    assert.deepEqual(limited, [])
+    const throttled = await post(payload, { 'CF-Connecting-IP': '192.0.2.8' })
+    assert.equal(throttled.status, 429)
+    assert.equal(throttled.headers.get('Retry-After'), '60')
+    assert.deepEqual(limited, ['192.0.2.8'])
     assert.equal(database.prepare('SELECT COUNT(*) AS count FROM launch_visits').get().count, 0)
 
+    allowed = true
     for (const progress of [1, 15, 3, 15, 17]) {
       assert.equal((await post({ ...payload, progress })).status, 204)
     }
