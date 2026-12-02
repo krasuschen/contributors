@@ -230,7 +230,8 @@ h1, .hero-title, .section-heading h2 { font-weight: 760; letter-spacing: -0.062e
 .featured-label > :is(a, button):hover { background: #dce1ff48; }
 .featured-label > :is(a, button):focus-visible { outline-color: #e9eaff; }
 
-.studio, .roster { scroll-margin-top: 18px; margin-top: clamp(51px, 7vw, 96px); }
+.hero-scene, .studio, .roster { scroll-margin-top: 18px; }
+.studio, .roster { margin-top: clamp(51px, 7vw, 96px); }
 .section-heading :is(h1, h2) { font-size: clamp(2rem, 4.5vw, 4.2rem); line-height: 1.04; }
 .section-heading > p { margin-top: 9px; color: var(--muted); line-height: 1.5; }
 .studio-grid { grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr); gap: clamp(16px, 2vw, 28px); align-items: stretch; margin-top: 22px; }

@@ -37,7 +37,7 @@ app.innerHTML = `
       <a class="brand" href="./">${wordmark}</a>
       <nav data-label="nav">
         <a href="#studio">${text('studioNav')}</a>
-        <a href="#roster">${text('plazaNav')}</a>
+        <a href="#plaza">${text('plazaNav')}</a>
       </nav>
       <label class="languages">${icon('globe', 17)}<select id="language" data-label="language">
         <option value="en" lang="en">English</option>
@@ -72,7 +72,7 @@ app.innerHTML = `
           <a class="text-link" href="https://github.com/${repository}/contribute" data-text="firstIssues"></a>
         </div>
       </div>
-      <div class="hero-scene" id="hero-scene">
+      <section class="hero-scene" id="plaza" data-label="plaza" tabindex="-1">
         <span id="scene-description" role="img" class="sr-only" data-label="crowdImage" hidden></span>
         <div class="scene-marker">${text('plaza')}</div>
         <p id="scene-status" class="scene-status" hidden></p>
@@ -84,9 +84,9 @@ app.innerHTML = `
           <button id="clear-feature" type="button" data-label="clearFocus" data-title="clearFocus">${icon('close', 18)}</button>
         </div>
         <p class="scene-failure" data-text="webgl" hidden></p>
-      </div>
+      </section>
     </section>
-    <section class="studio${shared ? ' shared-view' : ''}" id="studio">
+    <section class="studio${shared ? ' shared-view' : ''}" id="studio" data-label="studioTitle" tabindex="-1">
       <div class="section-heading"><${studioTitle} data-text="studioTitle"></${studioTitle}><p data-text="studioIntro"></p></div>
       <div class="studio-grid">
         <div id="preview" class="preview">
@@ -173,6 +173,9 @@ const lookupSubmit = document.querySelector('#lookup-submit')
 const result = document.querySelector('#lookup-result')
 const lookupSupport = document.querySelector('.lookup-support')
 const studio = document.querySelector('#studio')
+const plaza = document.querySelector('#plaza')
+const roster = document.querySelector('#roster')
+const sectionAnchors = new Map([['#studio', studio], ['#plaza', plaza], ['#hero-scene', plaza], ['#roster', roster]])
 const sharedStory = document.querySelector('#shared-story')
 const sharedTitle = document.querySelector('#shared-title')
 const sharedRecord = document.querySelector('#shared-record')
@@ -428,7 +431,7 @@ handle.addEventListener('input', () => {
 })
 
 try {
-  updatePlaza = createPlaza(document.querySelector('#hero-scene'))
+  updatePlaza = createPlaza(plaza)
 } catch {
   updatePlaza = undefined
 }
@@ -554,7 +557,7 @@ function focusFigure(login, returnFocus) {
   updatePlaza?.(entries, featuredLogin)
   if (returnFocus && focused) {
     spotlightReturn = returnFocus
-    document.querySelector('#hero-scene').scrollIntoView({ block: 'center' })
+    plaza.scrollIntoView({ block: 'center' })
     clearFeature.focus({ preventScroll: true })
   }
 }
@@ -631,9 +634,13 @@ function showEditor(keepFigure) {
   viewingShare = false
   sharedStory.hidden = true
   studio.classList.remove('shared-view')
-  document.querySelector('#roster').before(studio)
+  roster.before(studio)
   preview?.reset()
   if (!keepFigure) setFigure({ ...initial })
+}
+
+function scrollToSection(behavior = 'auto') {
+  sectionAnchors.get(location.hash)?.scrollIntoView({ block: 'start', behavior })
 }
 
 window.addEventListener('hashchange', () => {
@@ -641,10 +648,10 @@ window.addEventListener('hashchange', () => {
   if (selection) {
     showSharedFigure(selection)
     studio.scrollIntoView({ behavior: 'instant' })
-  } else if (location.hash === '#studio' && viewingShare) {
-    showEditor(history.state?.remix === true)
-    studio.scrollIntoView({ behavior: 'instant' })
+    return
   }
+  if (location.hash === '#studio') showEditor(history.state?.remix === true)
+  scrollToSection()
 })
 
 function downloadSTL(model) {
@@ -686,7 +693,8 @@ app.addEventListener('click', event => {
   const remix = editorLink.id === 'remix-figure'
   history.pushState({ remix }, '', '#studio')
   showEditor(remix)
-  studio.scrollIntoView()
+  studio.focus({ preventScroll: true })
+  scrollToSection()
 })
 
 studio.addEventListener('click', async event => {
@@ -799,7 +807,17 @@ else {
   if (publishReturn) {
     history.replaceState(null, '', '#studio')
     status(publishReturn === 'ready' ? 'publishConfirm' : 'signInError')
-    document.querySelector('[data-action="publish"]').focus()
+    const publishButton = document.querySelector('[data-action="publish"]')
+    publishButton.focus()
+    window.addEventListener('load', () => {
+      requestAnimationFrame(() => {
+        if (location.hash === '#studio' && [studio, document.body].includes(document.activeElement)) {
+          publishButton.focus()
+        }
+      })
+    }, { once: true })
+  } else if (sectionAnchors.has(location.hash)) {
+    requestAnimationFrame(() => scrollToSection('instant'))
   }
 }
 if (attribution.source !== 'direct' || attribution.campaign) trackLaunch('view', language)
