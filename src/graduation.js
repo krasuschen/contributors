@@ -1,0 +1,305 @@
+import './graduation-view.js'
+import './style.css'
+import './graduation.css'
+import { graduationLanguage } from './graduation-language.js'
+import { graduationReleaseMessages } from './graduation-release-messages.js'
+import { createGraduationScenes } from './graduation-scenes.js'
+import { createGraduationHouse } from './graduation-house.js'
+import { createClaimedAtlas, createGraduationAtlas, drawPortrait } from './graduation-atlas.js'
+import { loadPublicClaims } from './public-claims.js'
+import { loadGraduationManifest, loadGraduationSnapshot, observeGraduationManifest, resolveGraduationRelease, versionLabel } from './graduation-data.js'
+
+const messages = graduationReleaseMessages(graduationLanguage)
+const get = id => document.getElementById(id)
+const portrait = document.querySelector('.portrait')
+const selection = document.querySelector('.graduation-selection')
+const list = get('list')
+const search = get('search')
+const release = get('release')
+const status = get('status')
+const house = createGraduationHouse(get('open-house'), graduationLanguage)
+const scenes = createGraduationScenes(index => selectMember(index, true), () => house.open(), message => {
+  status.textContent = message
+}, graduationLanguage)
+
+const assetBase = new URL('./', document.baseURI).href
+const brandLogo = document.querySelector('.brand img')
+const defaultAtlas = Promise.all([
+  createGraduationAtlas(assetBase).catch(() => null), brandLogo.decode().catch(() => null)
+]).then(([result]) => result)
+const claimsUrl = new URL('/api/claims', document.baseURI)
+let directory
+let pending
+let atlas
+let claims = new Map()
+let renderedLooks
+let snapshot
+let selected = 0
+let ranks = []
+let ties = new Map()
+
+function renderRows() {
+  const query = search.value.trim().replace(/^@/, '').toLowerCase()
+  const rows = []
+  for (const [index, { login, count }] of snapshot.contributors.entries()) {
+    if (!login.toLowerCase().includes(query)) continue
+    const row = document.createElement('button')
+    row.type = 'button'
+    row.className = 'roster-figure member'
+    row.dataset.index = String(index)
+    row.setAttribute('aria-label', messages.memberLabel(login, count, ranks[index], ties.get(count) > 1))
+    row.setAttribute('aria-pressed', String(index === selected))
+    for (const [tag, text] of [['span', messages.number(ranks[index])], ['strong', login], ['b', messages.number(count)]]) {
+      const cell = document.createElement(tag)
+      cell.textContent = text
+      row.append(cell)
+    }
+    rows.push(row)
+  }
+  if (!rows.length) {
+    const empty = document.createElement('p')
+    empty.className = 'empty'
+    empty.textContent = query ? messages.noMatchingLogin : messages.noAttributedCommits
+    rows.push(empty)
+  }
+  list.replaceChildren(...rows)
+}
+
+function selectMember(index, locate = false) {
+  const member = snapshot?.contributors[index]
+  if (!member) return
+  selected = index
+  get('name').textContent = `@${member.login}`
+  get('position').textContent = messages.position(member.count, ranks[index], ties.get(member.count) > 1)
+  get('commit').href = member.url
+  if (atlas) drawPortrait(portrait, atlas.spriteFor(member.login, index))
+
+  if (locate && search.value) {
+    search.value = ''
+    renderRows()
+  }
+  for (const row of list.querySelectorAll('.member')) {
+    const active = Number(row.dataset.index) === index
+    row.setAttribute('aria-pressed', String(active))
+    if (active && locate) {
+      list.scrollTop += row.getBoundingClientRect().top - list.getBoundingClientRect().top
+        - (list.clientHeight - row.clientHeight) / 2
+    }
+  }
+  scenes.select(index)
+}
+
+function releaseHeading(entry) {
+  const date = messages.date(new Date(entry.publishedAt))
+  return `Dify ${versionLabel(entry.tag)} · ${messages.published(date)}`
+}
+
+function showReleaseNotes(entry) {
+  const { repository, tag, contributors, countedCommits } = snapshot
+  get('release-link').href = `https://github.com/${repository}/releases/tag/${encodeURIComponent(tag)}`
+  get('summary').textContent = `${releaseHeading(entry)} · ${messages.contributions(contributors.length, countedCommits)}`
+  const prs = entry.prs || []
+  const links = prs.map(({ number, url }) => {
+    const link = document.createElement('a')
+    link.href = url
+    link.textContent = `#${number}`
+    return link
+  })
+  get('release-pr-links').replaceChildren(...links.flatMap(link => [link, ' ']))
+  get('release-pr-count').textContent = messages.releasePrs(prs.length)
+  get('release-prs').hidden = !prs.length
+}
+
+function showRoster(data, entry) {
+  const login = snapshot?.contributors[selected]?.login.toLowerCase()
+  const sameRelease = snapshot?.tag === data.tag && snapshot?.repository === data.repository
+  const scroll = sameRelease ? list.scrollTop : 0
+  if (!sameRelease) {
+    search.value = ''
+    get('release-prs').open = false
+  }
+  scenes.clear()
+  atlas = undefined
+  portrait.getContext('2d')?.clearRect(0, 0, portrait.width, portrait.height)
+  snapshot = data
+  house.setRelease(data)
+  const { base, contributors } = data
+  showReleaseNotes(entry)
+  get('compare').href = data.compareUrl
+  get('total').textContent = messages.members(contributors.length)
+  get('compare').textContent = base === null ? messages.viewCommits : messages.compare
+  get('method').textContent = messages.method(data)
+
+  ranks = []
+  ties = new Map()
+  contributors.forEach(({ count }, index) => {
+    const tied = index > 0 && contributors[index - 1].count === count
+    ranks.push(tied ? ranks[index - 1] : index + 1)
+    ties.set(count, (ties.get(count) || 0) + 1)
+  })
+  selected = Math.max(0, contributors.findIndex(member => member.login.toLowerCase() === login))
+  renderRows()
+  list.scrollTop = scroll
+  search.disabled = contributors.length === 0
+  selection.hidden = contributors.length === 0
+  if (contributors.length) selectMember(selected)
+  get('photo-panel').hidden = false
+  get('release-notes').hidden = false
+}
+
+function retryStatus(message, action) {
+  const retry = document.createElement('button')
+  retry.type = 'button'
+  retry.className = 'text-button'
+  retry.textContent = messages.retry
+  retry.addEventListener('click', action, { once: true })
+  status.replaceChildren(message + ' ', retry)
+}
+
+function photoStatus() {
+  if (atlas === undefined) return messages.drawing
+  if (!atlas) return messages.cannotDraw
+  return atlas.simplified ? messages.simplified : ''
+}
+
+async function paintPhoto(job, published) {
+  const [fallback, entries] = await Promise.all([defaultAtlas, published])
+  if (pending !== job) return
+  if (entries) claims = new Map(entries.map(({ login, figure }) => [login.toLowerCase(), figure]))
+  // Only rebuild the scene when a member of this release changes their published look.
+  const looks = JSON.stringify(snapshot.contributors.map(({ login }) => claims.get(login.toLowerCase())))
+  if (atlas && renderedLooks === looks) return
+  const next = fallback && await createClaimedAtlas(assetBase, fallback, snapshot.contributors, claims, job.controller.signal)
+    .catch(() => null)
+  if (pending !== job) return
+  atlas = next ?? fallback
+  renderedLooks = next ? looks : undefined
+  if (!atlas) return
+  scenes.show(snapshot, atlas, selected, brandLogo)
+  const member = snapshot.contributors[selected]
+  if (member) drawPortrait(portrait, atlas.spriteFor(member.login, selected))
+}
+
+function syncOptions(releases) {
+  const years = new Map()
+  const options = []
+  if (releases.length) options.push(new Option(messages.followLatest(versionLabel(releases[0].tag)), ''))
+  for (const { tag, publishedAt } of releases) {
+    const year = new Date(publishedAt).getUTCFullYear()
+    if (!years.has(year)) {
+      const group = document.createElement('optgroup')
+      group.label = messages.year(year)
+      options.push(group)
+      years.set(year, group)
+    }
+    years.get(year).append(new Option(versionLabel(tag), tag))
+  }
+  release.replaceChildren(...options)
+  release.disabled = releases.length === 0
+}
+
+function clearPhoto() {
+  snapshot = null
+  scenes.clear()
+  house.setRelease(null)
+  get('photo-panel').hidden = true
+  get('release-notes').hidden = true
+}
+
+async function selectFromUrl() {
+  if (!directory) return
+  const url = new URL(location.href)
+  const requested = url.searchParams.get('release')
+  const entry = resolveGraduationRelease(directory.releases, requested)
+  const repository = directory.repository
+  if (!entry) {
+    pending?.controller.abort()
+    pending = null
+    release.selectedIndex = -1
+    clearPhoto()
+    get('summary').textContent = ''
+    status.textContent = requested ? messages.unknownRelease(requested) : messages.noReleases
+    return
+  }
+  if (requested && requested !== entry.tag) {
+    url.searchParams.set('release', entry.tag)
+    history.replaceState(null, '', url)
+  }
+  release.value = requested ? entry.tag : ''
+  const key = JSON.stringify([repository, entry.tag, entry.base, entry.updatedAt])
+  if (pending?.key === key) return
+  pending?.controller.abort()
+  const job = { key, controller: new AbortController() }
+  pending = job
+  const claimsSignal = AbortSignal.any([job.controller.signal, AbortSignal.timeout(5000)])
+  // Keep already-loaded outfits if the optional public roster is temporarily unavailable.
+  const published = loadPublicClaims(claimsUrl, claimsSignal).catch(() => null)
+  if (snapshot?.tag !== entry.tag || snapshot.repository !== repository) {
+    clearPhoto()
+    get('summary').textContent = releaseHeading(entry)
+    status.textContent = messages.loadingRoster
+  }
+  try {
+    const result = await loadGraduationSnapshot(entry, repository, job.controller.signal, retryAfter => {
+      if (pending !== job) return
+      status.textContent = retryAfter ? messages.rateLimited(Math.ceil(retryAfter / 60))
+        : messages.counting(versionLabel(entry.tag))
+    })
+    if (pending !== job) return
+    if (snapshot && JSON.stringify(snapshot) === JSON.stringify(result.snapshot)) {
+      showReleaseNotes(result.entry)
+    } else {
+      showRoster(result.snapshot, result.entry)
+      status.textContent = photoStatus()
+    }
+    await paintPhoto(job, published)
+    if (pending !== job) return
+    status.textContent = photoStatus()
+  } catch {
+    if (pending !== job) return
+    const tag = versionLabel(entry.tag)
+    const message = snapshot ? messages.updateFailed(tag) : messages.loadFailed(tag)
+    retryStatus(message, selectFromUrl)
+  } finally {
+    if (pending === job) pending = null
+  }
+}
+
+release.addEventListener('change', () => {
+  const url = new URL(location.href)
+  if (release.value) url.searchParams.set('release', release.value)
+  else url.searchParams.delete('release')
+  history.pushState(null, '', url)
+  selectFromUrl()
+})
+window.addEventListener('popstate', selectFromUrl)
+search.addEventListener('input', () => { if (snapshot) renderRows() })
+list.addEventListener('click', event => {
+  const row = event.target.closest('.member')
+  if (row) selectMember(Number(row.dataset.index))
+})
+
+async function loadDirectory() {
+  if (!directory) status.textContent = messages.loadingReleases
+  let next
+  try {
+    next = await loadGraduationManifest()
+  } catch (error) {
+    if (!directory) {
+      let message = error.retryAfter ? messages.catalogRetry : messages.catalogFailed
+      if (error.missingApi) {
+        message = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)
+          ? messages.missingLocalApi : messages.missingApi
+      }
+      retryStatus(message, refreshDirectory)
+    }
+    return error.retryAfter
+  }
+  if (!directory || JSON.stringify(directory.releases) !== JSON.stringify(next.releases)) syncOptions(next.releases)
+  directory = next
+  // Resolve against the current URL; the user may have switched during fetch.
+  selectFromUrl()
+}
+
+const refreshDirectory = observeGraduationManifest(loadDirectory, document, window)
+refreshDirectory()

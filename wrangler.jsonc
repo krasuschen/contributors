@@ -5,6 +5,9 @@
   "compatibility_date": "2026-12-02",
   "workers_dev": true,
   "preview_urls": false,
+  "triggers": {
+    "crons": ["35 2 * * *"]
+  },
   "vars": {
     "PROFILE_HOST": "contributor.langgenius.app"
   },
@@ -15,7 +18,10 @@
       "/",
       "/index",
       "/index.html",
+      "/graduation",
+      "/graduation.html",
       "/api/*",
+      "/data/release-photo*",
       "/figures/*",
       "/robots.txt",
       "/sitemap.xml"

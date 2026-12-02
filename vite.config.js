@@ -1,13 +1,41 @@
 import { defineConfig, loadEnv } from 'vite'
 import { resolve } from 'node:path'
+import { graduationApiPath } from './src/graduation-api.js'
+import worker from './src/worker.js'
+
+// Run the release archive and public figure roster against Wrangler's persistent local D1.
+function graduationDevelopmentApi() {
+  return {
+    name: 'graduation-development-api',
+    configureServer(server) {
+      let platform
+      server.httpServer?.once('close', () => platform?.then(instance => instance.dispose()).catch(() => {}))
+      server.middlewares.use(async (req, res, next) => {
+        const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost'))
+        if (url.pathname !== '/api/claims' && url.pathname !== graduationApiPath && !url.pathname.startsWith(graduationApiPath + '/')) return next()
+        try {
+          platform ??= import('wrangler').then(({ getPlatformProxy }) => getPlatformProxy({ remoteBindings: false }))
+          const { env } = await platform
+          const response = await worker.fetch(new Request(url, { method: req.method }), env)
+          res.writeHead(response.status, Object.fromEntries(response.headers))
+          res.end(await response.text())
+        } catch (error) {
+          platform = undefined
+          next(error)
+        }
+      })
+    }
+  }
+}
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '')
   return {
     base: './',
+    plugins: [graduationDevelopmentApi()],
     build: {
       rolldownOptions: {
-        input: { index: resolve('index.html'), 'profile-viewer': resolve('src/profile-viewer.js') },
+        input: { index: resolve('index.html'), graduation: resolve('graduation.html'), 'profile-viewer': resolve('src/profile-viewer.js') },
         output: {
           entryFileNames: chunk => chunk.name === 'profile-viewer' ? 'assets/profile-viewer.js' : 'assets/[name]-[hash].js',
           codeSplitting: {

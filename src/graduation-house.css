@@ -1,0 +1,20 @@
+.share-dialog.graduation-house {
+  width: min(42rem, calc(100% - 32px));
+  max-height: min(46rem, calc(100dvh - 32px));
+}
+
+.graduation-house[open] { display: flex; flex-direction: column; }
+.graduation-house .handle-field { flex: none; }
+.graduation-house .text-button { align-self: flex-start; }
+.house-records {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.house-records:empty { display: none; }
+.house-records li { padding: 12px 4px; border-top: 1px solid var(--line); }
+.house-records .result-link { display: inline-block; line-height: 1.45; overflow-wrap: anywhere; }
+.house-records .share-help { margin-top: 4px; overflow-wrap: anywhere; }
+.house-source { padding-top: 8px; border-top: 1px solid var(--line); }

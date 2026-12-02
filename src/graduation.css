@@ -1,0 +1,66 @@
+.graduation-toolbar { flex-wrap: wrap; }
+.graduation-toolbar .studio-buttons { align-items: center; }
+.graduation #status:empty { margin: 0; }
+
+.graduation-photo {
+  margin: 0;
+  min-width: 0;
+}
+
+.graduation-scene-tools { flex-wrap: wrap; margin-bottom: 10px; }
+.graduation-scene-tools .picker-tabs { grid-template-columns: repeat(2, auto); }
+.graduation-scene-tools .picker-tab { min-height: 34px; padding-inline: 14px; }
+.graduation-caption { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+.graduation-caption button { min-height: 38px; font-size: .875rem; }
+
+.graduation-photo canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--accent);
+  cursor: pointer;
+}
+
+.graduation-roster {
+  grid-template-rows: auto auto auto auto minmax(0, 1fr);
+  min-height: 0;
+}
+
+.graduation-roster #list {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  overflow-y: auto;
+}
+
+.graduation-roster .member {
+  display: grid;
+  grid-template-columns: 3ch minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-variant-numeric: tabular-nums;
+}
+
+.graduation-selection {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.graduation-selection .portrait { width: 56px; height: auto; }
+.graduation .hero-links { margin-top: 18px; }
+.graduation details { max-width: 72ch; }
+.graduation summary { cursor: pointer; }
+
+@media (min-width: 861px) {
+  .graduation-grid { grid-template-columns: minmax(0, 1fr) minmax(290px, 0.34fr); }
+  .graduation-roster { contain: size; }
+}
+
+@media (max-width: 860px) {
+  .graduation-roster #list { max-height: 16rem; }
+}

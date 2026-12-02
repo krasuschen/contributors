@@ -1,0 +1,436 @@
+import { drawDifyLogo, drawGraduationFigure } from './graduation-stage.js'
+import { sceneMessages } from './graduation-scene-messages.js'
+
+const width = 1200
+const height = 700
+const blue = '#0033ff'
+const ink = '#192957'
+const tileRatio = 144 / 168
+const point = (u, v, z = 0) => [465 + 724 * u - 434 * v, 150 + 208 * u + 279 * v - z]
+const masks = new WeakMap()
+
+// Read alpha once per sheet/prop. Transparent corners must not swallow a click
+// on a smaller figure standing behind the one in front.
+function opaque(image, x, y) {
+  const w = image.width, h = image.height
+  if (x < 0 || y < 0 || x >= w || y >= h) return false
+  let alpha = masks.get(image)
+  if (!alpha) {
+    const buffer = document.createElement('canvas')
+    buffer.width = w
+    buffer.height = h
+    const source = buffer.getContext('2d', { willReadFrequently: true })
+    source.drawImage(image, 0, 0)
+    const pixels = source.getImageData(0, 0, w, h).data
+    alpha = new Uint8Array(w * h)
+    for (let i = 0; i < alpha.length; i++) alpha[i] = pixels[i * 4 + 3]
+    masks.set(image, alpha)
+  }
+  return alpha[Math.floor(y) * w + Math.floor(x)] > 46
+}
+
+function shape(ctx, points, color) {
+  ctx.fillStyle = color
+  ctx.beginPath()
+  points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))
+  ctx.closePath()
+  ctx.fill()
+}
+
+function line(ctx, from, to, color, weight = 1) {
+  ctx.strokeStyle = color
+  ctx.lineWidth = weight
+  ctx.beginPath()
+  ctx.moveTo(...from)
+  ctx.lineTo(...to)
+  ctx.stroke()
+}
+
+function oval(ctx, x, y, rx, ry, color) {
+  ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2)
+  ctx.fill()
+}
+
+function block(ctx, u, v, w, d, bottom, top, colors) {
+  const a = point(u, v, top), b = point(u + w, v, top)
+  const c = point(u + w, v + d, top), e = point(u, v + d, top)
+  const foot = point(u + w, v + d, bottom)
+  shape(ctx, [e, c, foot, point(u, v + d, bottom)], colors[1])
+  shape(ctx, [b, c, foot, point(u + w, v, bottom)], colors[2])
+  shape(ctx, [a, b, c, e], colors[0])
+}
+
+function floor(ctx) {
+  const sky = ctx.createLinearGradient(0, 0, 0, height)
+  sky.addColorStop(0, '#dce8ff')
+  sky.addColorStop(0.46, '#f6f6ff')
+  sky.addColorStop(1, '#e1e6f6')
+  ctx.fillStyle = sky
+  ctx.fillRect(0, 0, width, height)
+  const sun = ctx.createRadialGradient(280, 92, 6, 280, 92, 245)
+  sun.addColorStop(0, '#fffbefd0')
+  sun.addColorStop(1, '#fffbef00')
+  ctx.fillStyle = sun
+  ctx.fillRect(0, 0, width, height)
+  for (const [x, y, rx] of [[125, 111, 49], [184, 108, 35], [618, 76, 37], [665, 74, 21], [1108, 128, 47]]) {
+    oval(ctx, x, y, rx, 5, '#ffffffa6')
+  }
+  // A single elevated, tiled terrace keeps the crowd and the cottage on the same plane.
+  oval(ctx, 631, 488, 544, 126, '#8090be15')
+  block(ctx, 0, 0, 1, 1, -19, 0, ['#f4f5fc', '#c7d3ee', '#aebde1'])
+  block(ctx, 0, 0, 1, 1, -4, 0, ['#eef1fa', '#f9faff', '#d3def2'])
+  for (let i = 1; i < 24; i++) {
+    const t = i / 24
+    line(ctx, point(t, 0), point(t, 1), '#dce2f2', 1)
+    line(ctx, point(0, t), point(1, t), '#dce2f2', 1)
+  }
+  for (const [u, v, w, d] of [[0, 0.405, 1, 0.13], [0.275, 0, 0.105, 1], [0.655, 0.29, 0.115, 0.115]]) {
+    shape(ctx, [point(u, v), point(u + w, v), point(u + w, v + d), point(u, v + d)], '#fbfbffcd')
+  }
+  // Posts and handrails follow the two rear edges of the terrace.
+  for (const axis of [0, 1]) {
+    const at = (n, z) => point(axis ? 0.008 : n, axis ? n : 0.008, z)
+    for (let i = 0; i <= 12; i++) line(ctx, at(i / 12, 0), at(i / 12, 17), '#a5b5d6', 3)
+    line(ctx, at(0, 16), at(1, 16), '#fbfcff', 4)
+  }
+}
+
+const cottageArea = [0.505, 0.05, 0.865, 0.348]
+const planted = [
+  [0.083, 0.11], [0.157, 0.065], [0.055, 0.775], [0.91, 0.9]
+]
+const benches = [[0.18, 0.18], [0.73, 0.91]]
+const obstacles = [
+  cottageArea,
+  ...planted.map(([u, v]) => [u - 0.025, v - 0.036, u + 0.025, v + 0.036]),
+  ...benches.map(([u, v]) => [u - 0.032, v - 0.018, u + 0.075, v + 0.026])
+]
+
+function cottage(ctx, label) {
+  const u = 0.523, v = 0.068, w = 0.306, d = 0.217, eave = 76
+  const front = v + d
+  const frontPoint = (t, z) => point(u + w * t, front, z)
+  const rightPoint = (t, z) => point(u + w, v + d * t, z)
+  const frontRect = (x, y, w, h, color) => shape(ctx, [
+    frontPoint(x, y), frontPoint(x + w, y), frontPoint(x + w, y + h), frontPoint(x, y + h)
+  ], color)
+  block(ctx, u - 0.019, v - 0.017, w + 0.038, d + 0.05, 0, 7, ['#dae2f7', '#bac8e5', '#9baed6'])
+  for (let i = 0; i < 3; i++) {
+    block(ctx, u + w * 0.63, front + 0.008, 0.079, 0.059 - 0.019 * i, i * 2.5, (i + 1) * 2.5,
+      ['#fffaf0', '#d5d7e8', '#b7bbd7'])
+  }
+  block(ctx, u, v, w, d, 7, eave, ['#f9fbff', '#fffaf3', '#e3e9f8'])
+  frontRect(0.063, 23, 0.432, 35, '#61759f')
+  frontRect(0.074, 25, 0.41, 31, '#c4e0ff')
+  frontRect(0.085, 26, 0.054, 29, '#e5f1ff')
+  frontRect(0.22, 25, 0.013, 31, '#879ac5')
+  frontRect(0.39, 25, 0.013, 31, '#879ac5')
+  frontRect(0.045, 19, 0.47, 4, '#a1add2')
+  frontRect(0.65, 8, 0.216, 52, '#586b9c')
+  frontRect(0.663, 9, 0.19, 49, '#adc9f2')
+  frontRect(0.679, 28, 0.155, 26, '#deecff')
+  frontRect(0.809, 22, 0.011, 7, ink)
+  for (const at of [0.19, 0.61]) {
+    shape(ctx, [rightPoint(at, 26), rightPoint(at + 0.21, 26), rightPoint(at + 0.21, 51), rightPoint(at, 51)], '#889bc4')
+    shape(ctx, [rightPoint(at + 0.021, 28), rightPoint(at + 0.189, 28), rightPoint(at + 0.189, 49), rightPoint(at + 0.021, 49)], '#cadfff')
+  }
+
+  // A standing-seam cobalt roof casts a deep fascia above the pale shopfront.
+  const x0 = u - 0.021, x1 = u + w + 0.021, y0 = v - 0.028, y1 = front + 0.028, mid = (y0 + y1) / 2
+  const ridge = eave + 57, low = eave + 2
+  shape(ctx, [point(x1, y0, low), point(x1, mid, ridge), point(x1, y1, low)], '#7488c4')
+  shape(ctx, [point(x0, y0, low), point(x1, y0, low), point(x1, mid, ridge), point(x0, mid, ridge)], '#9bb7ff')
+  const enamel = ctx.createLinearGradient(0, point(x0, mid, ridge)[1], 0, point(x1, y1, low)[1])
+  enamel.addColorStop(0, '#6487f4')
+  enamel.addColorStop(1, '#3456cf')
+  shape(ctx, [point(x0, mid, ridge), point(x1, mid, ridge), point(x1, y1, low), point(x0, y1, low)], enamel)
+  shape(ctx, [point(x0, y1, low), point(x1, y1, low), point(x1, y1, low - 6), point(x0, y1, low - 6)], '#263f99')
+  for (let i = 1; i < 10; i++) {
+    const x = x0 + (x1 - x0) * i / 10
+    line(ctx, point(x, mid, ridge), point(x, y1, low), '#7898f3', 2)
+  }
+  line(ctx, point(x0, mid, ridge), point(x1, mid, ridge), '#cbdcff', 4)
+  // A small attic window sits in the gable, following the plane of its wall.
+  const attic = (radius, color) => {
+    const ring = Array.from({ length: 24 }, (_, i) => {
+      const angle = i * Math.PI / 12
+      return point(x1, mid + Math.cos(angle) * radius / 470, low + 17 + Math.sin(angle) * radius)
+    })
+    shape(ctx, ring, color)
+  }
+  attic(10, '#dce7ff')
+  attic(7, '#536da7')
+  const awning = (t, far) => point(u + w * t, front + (far ? 0.037 : 0), far ? 53 : 66)
+  for (let i = 0; i < 7; i++) {
+    const a = 0.044 + i * 0.068, b = a + 0.068
+    shape(ctx, [awning(a, 0), awning(b, 0), awning(b, 1), awning(a, 1)], i % 2 ? '#f7f8ff' : '#8098e6')
+    const [ax, ay] = awning(a, 1), [bx, by] = awning(b, 1)
+    shape(ctx, [[ax, ay], [bx, by], [bx, by + 5], [ax, ay + 5]], i % 2 ? '#dfe4f6' : '#667dca')
+  }
+  // This sign belongs to the same clickable object as the roof and doorway.
+  const [cx, anchorY] = point(u + w * 0.62, mid, ridge)
+  const y = anchorY - 60
+  ctx.font = '600 21px "Helvetica Neue", system-ui, sans-serif'
+  const signWidth = Math.max(154, Math.min(310, Math.ceil(ctx.measureText(label).width) + 64))
+  const arrowX = cx + signWidth / 2 - 28
+  line(ctx, [cx, y + 35], [cx, anchorY - 3], '#6f83af', 2)
+  ctx.fillStyle = '#fff'
+  ctx.strokeStyle = '#c3cee7'
+  ctx.lineWidth = 1.4
+  ctx.beginPath()
+  ctx.roundRect(cx - signWidth / 2, y, signWidth, 38, 19)
+  ctx.fill()
+  ctx.stroke()
+  ctx.textBaseline = 'middle'
+  ctx.textAlign = 'center'
+  ctx.fillStyle = ink
+  ctx.fillText(label, cx - 9, y + 20, signWidth - 64)
+  line(ctx, [arrowX, y + 22], [arrowX + 7, y + 15], blue, 2.2)
+  line(ctx, [arrowX, y + 15], [arrowX + 7, y + 15], blue, 2.2)
+  line(ctx, [arrowX + 7, y + 15], [arrowX + 7, y + 22], blue, 2.2)
+}
+
+function tree(ctx, u, v, variant) {
+  const [x, y] = point(u, v)
+  block(ctx, u - 0.023, v - 0.03, 0.046, 0.06, 0, 9, ['#d8dff1','#bfcae2','#aab8d5'])
+  line(ctx, [x, y - 7], [x, y - 45],'#9495b6', 5)
+  oval(ctx, x, y - 51, 20, 33, variant ? '#9eabe0' : '#aca8de')
+  oval(ctx, x - 5, y - 55, 15, 28, variant ? '#c3cef2' : '#cecaef')
+}
+
+function bench(ctx, u, v) {
+  for (const x of [u, u + 0.058]) block(ctx, x, v, 0.007, 0.022, 0, 12, ['#92a2c2','#8a99ba','#6c7c9e'])
+  for (let i = 0; i < 3; i++) block(ctx, u - 0.01, v + 0.01 * i, 0.088, 0.009, 10, 13, ['#b9c6e8','#98a8cf','#8294bc'])
+  block(ctx, u - 0.01, v - 0.005, 0.088, 0.008, 15, 25, ['#d5def1','#b6c3e3','#8c9cc4'])
+}
+
+// Cache architecture and vegetation separately, so people can pass behind them.
+function layer(x, y, w, h, depth, paint) {
+  const image = document.createElement('canvas')
+  image.width = w
+  image.height = h
+  const ctx = image.getContext('2d')
+  ctx.translate(-x, -y)
+  paint(ctx)
+  return { image, x, y, depth }
+}
+
+function walkable(u, v) {
+  return u >= 0.035 && u <= 0.965 && v >= 0.035 && v <= 0.965 &&
+    !obstacles.some(([a, b, c, d]) => u > a && u < c && v > b && v < d)
+}
+
+function chooseDestination(person) {
+  for (let i = 0; i < 12; i++) {
+    const du = (Math.random() - 0.5) * 0.58, dv = (Math.random() - 0.5) * 0.58
+    const u = person.u + du, v = person.v + dv
+    if (!walkable(u, v)) continue
+    const steps = Math.ceil(Math.max(Math.abs(du), Math.abs(dv)) / 0.012)
+    if (steps < 3) continue
+    let clear = true
+    for (let j = 1; j < steps && clear; j++) clear = walkable(person.u + du * j / steps, person.v + dv * j / steps)
+    if (!clear) continue
+    const [x, y] = point(u, v), [px, py] = point(person.u, person.v)
+    const seconds = Math.hypot(x - px, (y - py) * 1.3) / person.speed
+    person.vu = du / seconds
+    person.vv = dv / seconds
+    person.remaining = seconds
+    person.flip = x < px
+    return
+  }
+  person.wait = 0.25
+}
+
+function walkers(contributors, atlas) {
+  // Stratified starting positions keep even a large release readable before the first step.
+  const span = Math.ceil(Math.sqrt(contributors.length * 1.65)) + 2
+  const sites = []
+  for (let i = 0; i < span; i++) for (let j = 0; j < span; j++) {
+    const u = 0.045 + 0.91 * (i + 0.25 + 0.5 * Math.random()) / span
+    const v = 0.045 + 0.91 * (j + 0.25 + 0.5 * Math.random()) / span
+    if (walkable(u, v)) sites.push({ u, v })
+  }
+  for (let i = sites.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    const site = sites[i]
+    sites[i] = sites[j]
+    sites[j] = site
+  }
+  if (sites.length) sites[0] = { u: 0.48, v: 0.58 }
+  return contributors.map(({ login }, i) => ({
+    ...sites[i], login, index: i, sprite: atlas.spriteFor(login, i), speed: 18 + Math.random() * 23,
+    phase: Math.random() * Math.PI * 2, remaining: 0, wait: Math.random() * 0.65, flip: false
+  }))
+}
+
+function step(p, elapsed) {
+  if (p.wait > 0) {
+    p.wait -= elapsed
+    return
+  }
+  if (p.remaining <= 0) chooseDestination(p)
+  if (p.remaining <= 0) return
+  const dt = Math.min(p.remaining, elapsed)
+  p.u += p.vu * dt
+  p.v += p.vv * dt
+  p.remaining -= dt
+  p.phase += dt * (4.2 + p.speed * 0.08)
+  if (p.remaining <= 0) p.wait = 0.35 + Math.random() * 1.45
+}
+
+export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHouse, logo, language = 'en' }) {
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')
+  const backdrop = layer(0, 0, width, height, 0, ctx => {
+    floor(ctx)
+    drawDifyLogo(ctx, logo, 54, 42, 172)
+  })
+  const house = layer(673, 48, 399, 381, point(0.83, 0.29)[1], ctx => cottage(ctx, sceneMessages[language].house))
+  const props = [house]
+  for (const [i, [u, v]] of planted.entries()) {
+    const [x, y] = point(u, v)
+    props.push(layer(Math.floor(x) - 36, Math.floor(y) - 92, 72, 100, y, ctx => tree(ctx, u, v, i % 2)))
+  }
+  for (const [u, v] of benches) {
+    const [x, y] = point(u, v)
+    props.push(layer(Math.floor(x) - 28, Math.floor(y) - 38, 93, 72, y + 15, ctx => bench(ctx, u, v)))
+  }
+  const people = walkers(snapshot.contributors, atlas)
+  const items = [...props, ...people]
+  const size = Math.max(27, Math.min(99, Math.sqrt(200000 / Math.max(1, people.length))))
+  let selected = -1, hovered = -1, frame = 0, previous = 0, visible = true, disposed = false
+  let nameplate
+  let paused = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const paintProp = prop => ctx.drawImage(prop.image, prop.x, prop.y)
+
+  function paintPerson(p) {
+    const w = p.h * tileRatio
+    const focus = p.index === selected || p.index === hovered
+    oval(ctx, p.x + 1, p.depth, w * 0.28, p.h * 0.05, '#7686ad45')
+    if (focus) {
+      ctx.strokeStyle = blue
+      ctx.lineWidth = 2.5
+      ctx.beginPath()
+      ctx.ellipse(p.x, p.depth, w * 0.39, p.h * 0.085, 0, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+    ctx.save()
+    ctx.translate(p.x, p.feet)
+    if (p.flip) ctx.scale(-1, 1)
+    drawGraduationFigure(ctx, p.sprite.sheet, p.sprite.tile, -w / 2, -p.h, w, p.h)
+    ctx.restore()
+  }
+
+  function paint() {
+    paintProp(backdrop)
+    for (const p of people) {
+      const [x, y] = point(p.u, p.v)
+      p.x = x
+      p.depth = y
+      p.h = size * (0.85 + 0.23 * (p.u + p.v) / 2)
+      p.feet = y + p.h * 0.018 - (p.remaining > 0 ? Math.abs(Math.sin(p.phase)) * p.h * 0.04 : 0)
+    }
+    items.sort((a, b) => a.depth - b.depth)
+    for (const item of items) item.image ? paintProp(item) : paintPerson(item)
+    const active = people[hovered] || people[selected]
+    nameplate = null
+    if (!active) return
+    const label = '@' + active.login
+    ctx.font = '600 19px "Helvetica Neue", sans-serif'
+    const w = Math.min(310, ctx.measureText(label).width + 20)
+    const x = Math.max(w / 2 + 3, Math.min(width - w / 2 - 3, active.x)), y = active.feet - active.h - 14
+    nameplate = { x, y, w, active }
+    ctx.fillStyle = blue
+    ctx.beginPath()
+    ctx.roundRect(x - w / 2, y - 13, w, 26, 13)
+    ctx.fill()
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = '#fff'
+    ctx.fillText(label, x, y + 1, w - 14)
+  }
+
+  function running() { return !disposed && !paused && !document.hidden && visible && people.length > 0 }
+
+  function animate(time) {
+    frame = 0
+    if (!running()) return
+    if (!previous || time - previous >= 30) {
+      const dt = previous ? Math.min((time - previous) / 1000, 0.08) : 0
+      previous = time
+      for (const p of people) step(p, dt)
+      paint()
+    }
+    frame = requestAnimationFrame(animate)
+  }
+
+  function schedule() {
+    if (running()) {
+      if (!frame) frame = requestAnimationFrame(animate)
+    } else {
+      cancelAnimationFrame(frame)
+      frame = previous = 0
+    }
+  }
+
+  function target(event) {
+    const bounds = canvas.getBoundingClientRect()
+    const x = (event.clientX - bounds.left) / bounds.width * width
+    const y = (event.clientY - bounds.top) / bounds.height * height
+    if (nameplate && Math.abs(x - nameplate.x) < nameplate.w / 2 && Math.abs(y - nameplate.y) < 13) {
+      return nameplate.active
+    }
+    for (let i = items.length - 1; i >= 0; i--) {
+      const p = items[i]
+      if (p.image) {
+        if (opaque(p.image, x - p.x, y - p.y)) return p
+      } else {
+        const u = 0.5 + (p.flip ? -1 : 1) * (x - p.x) / (p.h * tileRatio)
+        const v = 1 + (y - p.feet) / p.h
+        const { sheet, tile } = p.sprite
+        if (u >= 0 && u < 1 && v >= 0 && v < 1 &&
+            opaque(sheet, (tile % 8 + u) * 144, (Math.floor(tile / 8) + v) * 168)) return p
+      }
+    }
+    return null
+  }
+
+  function click(event) {
+    const hit = target(event)
+    if (hit === house) onHouse()
+    else if (hit?.index !== undefined) onMember(hit.index)
+  }
+  function hover(event) {
+    const hit = target(event)
+    canvas.style.cursor = hit === house || hit?.index !== undefined ? 'pointer' : 'default'
+    const next = hit?.index ?? -1
+    if (next !== hovered) { hovered = next; paint() }
+  }
+  function leave() { if (hovered !== -1) { hovered = -1; paint() } }
+
+  const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; schedule() })
+  observer.observe(canvas)
+  document.addEventListener('visibilitychange', schedule)
+  canvas.addEventListener('click', click)
+  canvas.addEventListener('pointermove', hover)
+  canvas.addEventListener('pointerleave', leave)
+  paint()
+  schedule()
+  return {
+    select(index) { selected = index; paint() },
+    setPaused(value) { paused = value; schedule() },
+    dispose() {
+      disposed = true
+      schedule()
+      observer.disconnect()
+      document.removeEventListener('visibilitychange', schedule)
+      canvas.removeEventListener('click', click)
+      canvas.removeEventListener('pointermove', hover)
+      canvas.removeEventListener('pointerleave', leave)
+      canvas.style.removeProperty('cursor')
+    }
+  }
+}

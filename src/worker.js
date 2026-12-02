@@ -1,4 +1,6 @@
 import { launchCampaign, launchSources, milestones } from './launch.js'
+import { graduationApi, graduationApiPath } from './graduation-api.js'
+import { getGraduationCatalog } from './graduation-catalog.js'
 import { githubAuth } from './oauth.js'
 import { profilePage } from './profile-pages.js'
 import { profileHost, profileUrl, publishProfile } from './profiles.js'
@@ -122,6 +124,34 @@ async function asset(request, env, url) {
     .transform(response)
 }
 
+async function releasePhotoAsset(request, env, pathname) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } })
+  }
+  const manifest = pathname === '/data/release-photos.json'
+  const pinned = /-[a-f0-9]{40}-[a-f0-9]{40}\.json$/.test(pathname)
+  if (env.DB && (manifest || pinned)) {
+    try {
+      const row = await env.DB.prepare(`SELECT body FROM graduation_photo_assets
+        WHERE repository = ? AND path = ? AND generation IS NOT NULL`)
+        .bind(env.SOURCE_REPOSITORY || 'langgenius/dify', pathname.slice(1)).first()
+      if (row) {
+        return new Response(request.method === 'HEAD' ? null : row.body, {
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': pinned ? 'public, max-age=31536000, immutable' : 'no-cache'
+          }
+        })
+      }
+    } catch (error) {
+      console.error({ event: 'graduation_read_unavailable', message: error.message })
+    }
+  }
+  // Use only the requested file. A manifest from before a retag may still be
+  // open in a browser, and its SHA-qualified URL refers to that exact snapshot.
+  return env.ASSETS.fetch(request)
+}
+
 async function route(request, env, url) {
   const profile = await profilePage(request, env, url)
   if (profile) return profile
@@ -129,11 +159,21 @@ async function route(request, env, url) {
   if (url.pathname === '/api/launch-events') return launchEvent(request, env, url)
   if (url.pathname === '/api/profiles') return publishProfile(request, env, url)
   if (url.pathname.startsWith('/api/github/')) return githubAuth(request, env, url)
+  if (url.pathname === graduationApiPath || url.pathname.startsWith(graduationApiPath + '/')) {
+    return graduationApi(request, env)
+  }
   if (url.pathname.startsWith('/api/')) return new Response(null, { status: 404 })
+  if (url.pathname === '/data/release-photos.json' || /^\/data\/release-photo-[^/]+\.json$/.test(url.pathname)) {
+    return releasePhotoAsset(request, env, url.pathname)
+  }
   return asset(request, env, url)
 }
 
 export default {
+  async scheduled(_controller, env) {
+    if (!env.DB) return
+    await getGraduationCatalog(env, { refresh: true })
+  },
   async fetch(request, env) {
     const url = new URL(request.url)
     try {
