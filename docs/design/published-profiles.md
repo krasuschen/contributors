@@ -10,7 +10,7 @@ Store the authenticated numeric GitHub ID as the owner in D1. Preserve the usern
 
 The permanent path is `/figures/<github-login>`. After Cloudflare is ready, `https://<github-login>.<plaza-host>/` is canonical and the path redirects to it. An opened profile shows the published figure, first contribution and contributor number without requiring sign-in or JavaScript. A link opens the published selection in the 3D studio. Draft links continue to restore the selection encoded in the original URL.
 
-Generate a 1200 by 630 JPEG from the studio’s 3D view with the Dify mark and contribution details. Store the selection, contribution and bounded JPEG together. A public image URL uses the figure revision so social crawlers can refresh the card when the owner publishes an update. Share the permanent URL on X so its card contains that figure’s image. The studio can share a JPEG through the device share menu or download it for platforms that accept an attachment.
+Generate a 1200 by 630 JPEG from the studio’s 3D view with the Dify mark and contribution details. Store the selection, contribution and bounded JPEG together. A public image URL uses the figure revision so social crawlers can refresh the card when the owner publishes an update. The X composer link on a public profile carries a localized caption and the permanent URL. X can fetch that URL to show the figure’s image. The public profile also provides the JPEG so visitors can attach it directly in X. For earlier profiles without a saved JPEG, the X action opens the studio’s share dialog to generate the figure image in the browser.
 
 ## Search and discovery
 

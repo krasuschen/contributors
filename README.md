@@ -14,7 +14,7 @@ Build a figure in the Head, Outfit, and Accessories tabs. Each part has its own 
 
 ![The 3D figure studio with the satin vinyl finish, beveled pedestal, and hair controls](docs/design/images/studio.webp)
 
-The X composer accepts the figure link. A shared link opens the figure alongside the original GitHub contribution when indexed and gives visitors a way to find their own first contribution. Download the PNG to share an image with the Dify logo. A contribution lookup adds a small footer with the GitHub handle, first contribution reference, and date. The chronological contributor number appears when the complete index has a match. The 80 mm STL includes a pedestal and opens in a 3D slicer as a single-color model.
+Choose **Share on X** to preview the post and figure image. Send both through your device’s share menu if it supports files, or download the JPEG and attach it in the prefilled X composer. Published profiles also provide a personalized link preview when they have a saved figure image. A shared link opens the figure alongside the original GitHub contribution when indexed and gives visitors a way to find their own first contribution. The PNG export includes the Dify logo. A contribution lookup adds the GitHub handle, first contribution reference, and date to the export. The chronological contributor number appears when the complete index has a match. The 80 mm STL includes a pedestal and opens in a 3D slicer as a single-color model.
 
 <details>
 <summary>See the Japanese mobile layout</summary>

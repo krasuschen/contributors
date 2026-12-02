@@ -5,18 +5,21 @@ import { languages, makeShareUrl, xIntent } from './share.js'
 const copy = {
   en: {
     title: login => `@${login}’s Dify figure`, description: login => `See @${login}’s 3D figure and first public contribution to Dify.`,
+    caption: login => `See ${login}’s Dify figure and first contribution to the project.`,
     plaza: 'Contributor Plaza', first: 'First contribution', contributor: 'Contributor', issue: 'Issue', pull: 'Pull request', commit: 'Commit',
-    studio: 'Open in the 3D studio', github: 'GitHub profile', share: 'Share on X', image: 'Download share image', view: 'View in 3D', language: 'Language'
+    studio: 'Open in the 3D studio', github: 'GitHub profile', share: 'Share on X', image: 'Download image to attach', view: 'View in 3D', language: 'Language'
   },
   'zh-CN': {
     title: login => `@${login} 的 Dify 小人`, description: login => `看看 @${login} 的 3D 小人和第一次为 Dify 做出的公开贡献。`,
+    caption: login => `来看看 ${login} 的 Dify 小人和首次贡献。`,
     plaza: '贡献者广场', first: '首次贡献', contributor: '贡献者', issue: '议题', pull: '拉取请求', commit: '提交',
-    studio: '在 3D 工作室打开', github: 'GitHub 主页', share: '分享到 X', image: '下载分享图片', view: '查看 3D 小人', language: '语言'
+    studio: '在 3D 工作室打开', github: 'GitHub 主页', share: '分享到 X', image: '下载图片作为附件', view: '查看 3D 小人', language: '语言'
   },
   ja: {
     title: login => `@${login} の Dify フィギュア`, description: login => `@${login} の 3D フィギュアと、Dify への最初の公開コントリビューションを紹介します。`,
+    caption: login => `Dify コントリビューター広場で、${login} さんのフィギュアと初めての貢献をチェック。`,
     plaza: 'コントリビューター広場', first: '最初の貢献', contributor: 'コントリビューター', issue: 'Issue', pull: 'プルリクエスト', commit: 'コミット',
-    studio: '3D スタジオで開く', github: 'GitHub プロフィール', share: 'X でシェア', image: 'シェア画像をダウンロード', view: '3D で見る', language: '言語'
+    studio: '3D スタジオで開く', github: 'GitHub プロフィール', share: 'X でシェア', image: '添付用の画像をダウンロード', view: '3D で見る', language: '言語'
   }
 }
 const labels = { en: 'English', 'zh-CN': '简体中文', ja: '日本語' }
@@ -43,6 +46,9 @@ function page(request, env, origin, language, profile) {
   const studio = makeShareUrl(origin, figure, login, language).href
   const hub = new URL(request.url).origin === origin ? '' : origin
   const draft = new URL(studio).hash
+  const share = revision
+    ? `<a href="${html(xIntent(strings.caption(login), canonical))}" target="_blank" rel="noopener noreferrer">${strings.share}</a> <a href="${html(imagePath)}" download="${html(`dify-${login}.jpg`)}">${strings.image}</a>`
+    : `<a href="${html(`${hub}/?share=x${draft}`)}">${strings.share}</a>`
   const github = `https://github.com/${login}`
   const date = new Intl.DateTimeFormat(language, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(contribution.date))
   const ref = contribution.kind === 'commit' ? contribution.ref.slice(0, 7) : `#${contribution.ref}`
@@ -78,7 +84,7 @@ ${contribution.number ? `<p class="number">${strings.contributor} #${new Intl.Nu
 <a href="${html(source)}">${html(contribution.title)}</a></section>
 <div class="actions"><a class="primary" href="${html(`${hub}/${draft}`)}">${strings.studio}</a><a href="${html(github)}">${strings.github}</a></div></div>
 <figure><div class="figure-viewport" data-figure="${html(draft)}">${revision ? `<img src="${html(imagePath)}" alt="${html(title)}" width="${imageWidth}" height="${imageHeight}"><button type="button" hidden>${strings.view}</button>` : ''}</div>
-${revision ? `<figcaption><a href="${html(xIntent(title, canonical))}">${strings.share}</a> <a href="${html(imagePath)}" download>${strings.image}</a></figcaption>` : ''}</figure>
+<figcaption>${share}</figcaption></figure>
 </main>
 </body></html>`, 'text/html')
 }

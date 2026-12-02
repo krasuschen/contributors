@@ -8,6 +8,24 @@ import worker from '../src/worker.js'
 
 const origin = 'https://contributor.langgenius.app'
 
+function assertShare(markup, profileUrl, caption) {
+  const link = markup.match(/<figcaption><a href="([^"]+)" target="_blank" rel="noopener noreferrer">/)
+  assert.ok(link)
+  const composer = new URL(link[1].replaceAll('&amp;', '&'))
+  assert.equal(composer.protocol, 'https:')
+  assert.equal(composer.pathname, '/intent/tweet')
+  assert.equal(composer.searchParams.get('url'), profileUrl)
+  assert.equal(composer.searchParams.get('text'), caption)
+}
+
+function assertImageCard(markup, imageUrl) {
+  assert.ok(markup.includes('<meta name="twitter:card" content="summary_large_image">'))
+  assert.ok(markup.includes(`<meta name="twitter:image" content="${imageUrl}">`))
+  assert.ok(markup.includes(`<meta property="og:image" content="${imageUrl}">`))
+  assert.ok(markup.includes('<meta property="og:image:width" content="1200">'))
+  assert.ok(markup.includes('<meta property="og:image:height" content="630">'))
+}
+
 test('a verified contributor can publish and update a crawlable profile at one permanent address', async t => {
   const database = new DatabaseSync(':memory:')
   t.after(() => database.close())
@@ -16,7 +34,8 @@ test('a verified contributor can publish and update a crawlable profile at one p
   }
   const data = { repository: 'langgenius/dify', complete: true, contributors: {
     crafter: { login: 'crafter', kind: 'pull', ref: '42', date: '2024-01-10T08:00:00Z', title: '<script>Fix & test the studio</script>' },
-    'craft-v2': { login: 'craft-v2', kind: 'commit', ref: 'cafebabedeadbeef', date: '2025-01-10T08:00:00Z', title: 'A renamed contributor' }
+    'craft-v2': { login: 'craft-v2', kind: 'commit', ref: 'cafebabedeadbeef', date: '2025-01-10T08:00:00Z', title: 'A renamed contributor' },
+    legacy: { login: 'legacy', kind: 'issue', ref: '11', date: '2025-02-01T08:00:00Z', title: 'An earlier plaza publication' }
   } }
   const env = {
     PROFILE_HOST: 'contributor.langgenius.app', GITHUB_OAUTH_CLIENT_ID: 'test-app', GITHUB_OAUTH_CLIENT_SECRET: 'credential-for-the-test-only',
@@ -93,10 +112,25 @@ test('a verified contributor can publish and update a crawlable profile at one p
   assert.match(markup, /https:\/\/github.com\/langgenius\/dify\/pull\/42/)
   assert.match(markup, /&lt;script&gt;Fix &amp; test the studio&lt;\/script&gt;/)
   assert.doesNotMatch(markup, /<script>Fix/)
-  assert.match(markup, new RegExp(`twitter:image" content="${origin}/figures/crafter/${first.revision}\\.jpg`))
-  const image = await run(`/figures/crafter/${first.revision}.jpg`)
+  const imagePath = `/figures/crafter/${first.revision}.jpg`
+  for (const [query, caption, attachmentLabel] of [
+    ['', 'See crafter’s Dify figure and first contribution to the project.', 'Download image to attach'],
+    ['?lang=zh-CN', '来看看 crafter 的 Dify 小人和首次贡献。', '下载图片作为附件'],
+    ['?lang=ja', 'Dify コントリビューター広場で、crafter さんのフィギュアと初めての貢献をチェック。', '添付用の画像をダウンロード']
+  ]) {
+    const shareUrl = `${origin}/figures/crafter${query}`
+    const card = await (await run(shareUrl, { headers: { 'User-Agent': 'Twitterbot' } })).text()
+    assertShare(card, shareUrl, caption)
+    assertImageCard(card, origin + imagePath)
+    assert.ok(card.includes(`<a href="${imagePath}" download="dify-crafter.jpg">${attachmentLabel}</a>`))
+  }
+  const image = await run(imagePath, { headers: { 'User-Agent': 'Twitterbot' } })
+  assert.equal(image.status, 200)
   assert.equal(image.headers.get('Content-Type'), 'image/jpeg')
   assert.deepEqual(Buffer.from(await image.arrayBuffer()), jpeg)
+  const imageHead = await run(imagePath, { method: 'HEAD' })
+  assert.equal(imageHead.headers.get('Content-Type'), 'image/jpeg')
+  assert.equal((await imageHead.arrayBuffer()).byteLength, 0)
   assert.match(await (await run('/sitemap.xml')).text(), /\/figures\/crafter<\/loc>/)
   assert.match(await (await run('/robots.txt')).text(), /Sitemap: .*\/sitemap.xml/)
   assert.equal((await run('/figures/unknown')).status, 404)
@@ -108,10 +142,29 @@ test('a verified contributor can publish and update a crawlable profile at one p
   const updated = await (await publish(await signIn(), updatedDraft)).json()
   assert.equal(updated.slug, first.slug)
   assert.notEqual(updated.revision, first.revision)
+
+  const wildcardShareUrl = 'https://crafter.contributor.langgenius.app/?lang=ja'
+  const wildcardCard = await run(wildcardShareUrl, { headers: { 'User-Agent': 'Twitterbot' } }, { PROFILE_SUBDOMAINS: 'true' })
+  const wildcardMarkup = await wildcardCard.text()
+  assertShare(wildcardMarkup, wildcardShareUrl, 'Dify コントリビューター広場で、craft-v2 さんのフィギュアと初めての貢献をチェック。')
+  assertImageCard(wildcardMarkup, new URL(`/figures/crafter/${updated.revision}.jpg`, wildcardShareUrl).href)
+
   const roster = await (await run('/api/claims')).json()
   assert.equal(roster.length, 1)
   assert.equal(roster[0].login, 'craft-v2')
   assert.equal(roster[0].figure.hair, 1)
+
+  database.prepare('INSERT INTO public_claims (login, figure) VALUES (?, ?)').run('legacy', JSON.stringify(initial))
+  const legacyUrl = `${origin}/figures/legacy`
+  const legacyPage = await run(legacyUrl)
+  assert.equal(legacyPage.status, 200)
+  const legacyMarkup = await legacyPage.text()
+  const legacyStudio = makeShareUrl(origin, initial, 'legacy', 'en')
+  legacyStudio.searchParams.set('share', 'x')
+  assert.ok(legacyMarkup.includes(`<figcaption><a href="${(legacyStudio.pathname + legacyStudio.search + legacyStudio.hash).replaceAll('&', '&amp;')}">Share on X</a>`))
+  assertImageCard(legacyMarkup, `${origin}/brand/share-preview.jpg`)
+  assert.doesNotMatch(legacyMarkup, / download=/)
+
   const settings = { PROFILE_SUBDOMAINS: 'true' }
   const moved = await run(first.url, {}, settings)
   assert.equal(moved.status, 308)

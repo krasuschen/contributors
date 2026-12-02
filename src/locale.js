@@ -175,7 +175,13 @@ export const messages = {
     publishIneligible: 'Your GitHub account has no contribution in the current Dify index. Recent contributions may appear after the next update.',
     publishingUnavailable: 'Publishing is temporarily unavailable.', signInRequired: 'Sign in with GitHub to publish.', signInError: 'GitHub sign-in didn’t finish. Try publishing again.',
     publishError: 'Couldn’t publish your figure. Try again.', publishImageError: 'Couldn’t save the share image. Try again.', publishChanged: 'Your figure changed. Check it and publish again.',
-    shareImage: 'Share image', shareImageSaved: 'Share image downloaded. You can attach it to your post.'
+    shareClose: 'Close sharing', shareImage: 'Figure image', sharePreparing: 'Preparing the image…',
+    shareOpen: 'Open X composer', shareDownload: 'Download image', shareNative: 'Share via device',
+    shareAttach: 'Download the image, then attach it in X. Your post text and link are ready to go.',
+    shareImageSaved: 'Image downloaded. Attach it in X when you’re ready.',
+    shareImageError: 'Couldn’t prepare the image. Close this window and try again.',
+    shareNativeError: 'Couldn’t open device sharing. Download the image to attach it in X.',
+    shareFigureText: login => login ? `Check out ${login}’s figure in the Dify Contributor Plaza.` : 'Check out this figure from the Dify Contributor Plaza.'
   },
   'zh-CN': { ...chinese,
     publish: '发布到广场', publishing: '正在准备你的小人…', viewPublished: '打开公开主页',
@@ -184,7 +190,13 @@ export const messages = {
     publishIneligible: '目前查不到这个 GitHub 账号在 Dify 的贡献。如果是最近提交的，可以等下次索引更新。',
     publishingUnavailable: '暂时无法发布。', signInRequired: '请先用 GitHub 登录。', signInError: 'GitHub 登录没完成，请再试一次。',
     publishError: '小人没能发布，请重试。', publishImageError: '分享图片没能保存，请重试。', publishChanged: '小人的造型有改动，请确认后再发布。',
-    shareImage: '分享图片', shareImageSaved: '图片已下载，发帖时可以把它附上。'
+    shareClose: '关闭分享窗口', shareImage: '小人图片', sharePreparing: '正在生成图片…',
+    shareOpen: '前往 X 发帖', shareDownload: '下载图片', shareNative: '通过系统分享',
+    shareAttach: '先下载图片，再到 X 上传。文案和链接会自动填好。',
+    shareImageSaved: '图片已下载，可以在 X 发帖时上传。',
+    shareImageError: '图片生成失败，请关闭窗口后重试。',
+    shareNativeError: '没能打开系统分享。你可以下载图片，在 X 发帖时上传。',
+    shareFigureText: login => login ? `来看看 ${login} 在 Dify 贡献者广场的小人。` : '来看看 Dify 贡献者广场里的这个小人。'
   },
   ja: { ...japanese,
     publish: '広場に公開する', publishing: 'フィギュアを準備しています…', viewPublished: '公開プロフィールを開く',
@@ -193,6 +205,12 @@ export const messages = {
     publishIneligible: 'この GitHub アカウントの貢献は、現在の Dify の一覧にありません。最近の貢献は、次の更新後にご確認ください。',
     publishingUnavailable: '現在、フィギュアを公開できません。', signInRequired: '公開するには GitHub でログインしてください。', signInError: 'GitHub でのログインが完了しませんでした。もう一度お試しください。',
     publishError: 'フィギュアを公開できませんでした。もう一度お試しください。', publishImageError: 'シェア用の画像を保存できませんでした。もう一度お試しください。', publishChanged: 'フィギュアが変更されました。確認してからもう一度公開してください。',
-    shareImage: '画像をシェア', shareImageSaved: '画像をダウンロードしました。投稿に添付できます。'
+    shareClose: 'シェア画面を閉じる', shareImage: 'フィギュア画像', sharePreparing: '画像を準備しています…',
+    shareOpen: 'X の投稿画面を開く', shareDownload: '画像をダウンロード', shareNative: '端末の共有メニューを開く',
+    shareAttach: '画像をダウンロードして、X の投稿に添付してください。本文とリンクは入力済みです。',
+    shareImageSaved: '画像をダウンロードしました。X の投稿に添付できます。',
+    shareImageError: '画像を用意できませんでした。この画面を閉じて、もう一度お試しください。',
+    shareNativeError: '共有メニューを開けませんでした。画像をダウンロードして、X の投稿に添付できます。',
+    shareFigureText: login => login ? `Dify のコントリビューター広場で ${login} さんのフィギュアを見つけました。` : 'Dify のコントリビューター広場で見つけたフィギュアです。'
   }
 }
