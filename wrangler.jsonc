@@ -8,7 +8,10 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/", "/api/*"]
+    "run_worker_first": [
+      "/",
+      "/api/*"
+    ]
   },
   "d1_databases": [
     {
@@ -20,5 +23,11 @@
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1
-  }
+  },
+  "routes": [
+    {
+      "pattern": "contributor.langgenius.app",
+      "custom_domain": true
+    }
+  ]
 }

@@ -10,7 +10,7 @@ GitHub Actions validates pull requests without deployment credentials. Main bran
 - The roster endpoint accepts only read requests. A roster database error returns HTTP 503 and the UI reports that the roster is unavailable.
 - `POST /api/launch-events` accepts same-origin anonymous milestones. The existing migration step creates the metrics table. See the [community launch plan](community-launch.md) for the report and release check.
 - Static requests use the Cloudflare assets binding. The Worker writes the absolute preview image URL into the homepage metadata on the request hostname.
-- A local D1 database uses the committed migration. The production database ID replaces the local placeholder in Wrangler configuration.
+- A local D1 database uses the committed migration. The deploy job fills the DB binding from the production environment variable.
 
 ## Acceptance
 
@@ -23,7 +23,7 @@ GitHub Actions validates pull requests without deployment credentials. Main bran
 
 | Owner | Required for the first release |
 | --- | --- |
-| Cloudflare SRE | Choose the organization account and provision the Worker and D1 database named `dify-contributor-plaza`. Supply the D1 UUID to replace the local placeholder in `wrangler.jsonc`. The UUID is configuration, while the deployment token is a secret. |
+| Cloudflare SRE | Choose the organization account and provision the Worker and D1 database named `dify-contributor-plaza`. Set the D1 UUID in the production environment variable `CLOUDFLARE_D1_DATABASE_ID`. The UUID is configuration, while the deployment token is a secret. |
 | Cloudflare SRE | Issue a CI token scoped to the target account with Workers script deployment and D1 write permissions. The workflow applies migrations directly, so it needs D1 write access. A token for updating an existing Worker can use Workers Editor. Creating the Worker for the first time requires a product-level Workers Admin. |
 | GitHub maintainer | Create the `production` environment. Set the `CLOUDFLARE_ACCOUNT_ID` variable and the `CLOUDFLARE_API_TOKEN` secret, then restrict production deployments to `main`. Use the team's usual reviewers if approvals are required. Environment approvals apply to scheduled refreshes as well. |
 | Cloudflare SRE | Confirm the account has a `workers.dev` subdomain for the first smoke test. After deployment, check the homepage and `GET /api/claims`, then confirm Workers Logs show no database errors. |

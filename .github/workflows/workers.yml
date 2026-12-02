@@ -51,6 +51,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     env:
+      CLOUDFLARE_D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     steps:
@@ -64,12 +65,14 @@ jobs:
           test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Set the production CLOUDFLARE_ACCOUNT_ID variable"; exit 1; }
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Set the production CLOUDFLARE_API_TOKEN secret"; exit 1; }
           node --input-type=module -e '
-            import { readFileSync } from "node:fs";
-            const id = JSON.parse(readFileSync("wrangler.jsonc", "utf8")).d1_databases[0].database_id;
-            if (id === "00000000-0000-0000-0000-000000000000") {
-              console.error("::error::Set the production D1 database ID in wrangler.jsonc");
-              process.exit(1);
+            import { readFileSync, writeFileSync } from "node:fs";
+            const id = process.env.CLOUDFLARE_D1_DATABASE_ID || "";
+            if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) || /^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(id)) {
+              throw new Error("Set the production CLOUDFLARE_D1_DATABASE_ID variable");
             }
+            const config = JSON.parse(readFileSync("wrangler.jsonc", "utf8"));
+            config.d1_databases.find(binding => binding.binding === "DB").database_id = id;
+            writeFileSync("wrangler.jsonc", JSON.stringify(config));
           '
       - run: npm ci
       - uses: actions/download-artifact@v4
