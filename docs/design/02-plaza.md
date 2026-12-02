@@ -10,11 +10,14 @@ Give the scene a saturated Dify blue background and a cool, receding horizon. Us
 
 ## Crowd rules
 
-Maintain three kinds of figure: the illustrative crowd, imported public claims, and one temporary figure from the current visit. Imported claims are explicitly published by the project through the D1 public roster. The illustration uses anonymous guests. A session figure is discarded when the page reloads unless the visitor opens its share link.
+Fill up to 126 places with real Dify contributors. The deployment selects contributors across the full history in the contribution index and stores the selection in D1. Each indexed account gets a consistent generated outfit. Selecting a contributor spotlights their figure and links to their GitHub profile and first contribution when available.
+
+Show the session figure and published figures first. A published figure is a specific design shown with the contributor’s permission. Label generated, published, and session figures in the roster. Use each GitHub handle once. A session figure is discarded when the page reloads unless the visitor opens its share link.
 
 ## Acceptance
 
 - The plaza and preview render actual 3D geometry.
-- More than 100 illustrative figures fill the plaza without creating a draw call per figure.
-- The interface identifies illustrative guests and public claims.
+- A full plaza shows 126 distinct accounts with public Dify contributions and renders them with instancing.
+- The interface identifies figures generated from the contribution index and those published with permission.
+- No figures appear while the roster is loading or when it is unavailable, except for the current session figure.
 - The layout stays legible when the scene stacks below the form.

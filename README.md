@@ -50,7 +50,7 @@ npx wrangler d1 migrations apply dify-contributor-plaza --local
 npm run dev:worker
 ```
 
-The plaza includes 126 sample figures. Published claims come from D1. Joining from the app is session-only, and a shared link restores the figure from the URL.
+The plaza shows up to 126 real Dify contributors. D1 stores the selection of GitHub accounts and any figures published with permission. The roster distinguishes illustrated accounts from published figures. Joining from the app is session-only, and a shared link restores the figure from the URL.
 
 ## Design and assets
 

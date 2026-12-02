@@ -1,4 +1,4 @@
-import { createPlaza, guestCount } from './plaza.js'
+import { contributorFigure, createPlaza } from './plaza.js'
 import { counts, initial, normalizeFigure, palettes, partColor, parts, randomFigure } from './figurine.js'
 import { createStudio } from './studio.js'
 import { icon } from './icons.js'
@@ -7,6 +7,7 @@ import { messages } from './locale.js'
 import { colorFamilies, partColorFields, pickerGroups } from './options.js'
 import { languages, makeShareUrl, readShareUrl, saveFile, xIntent } from './share.js'
 import { launchAttribution, launchCampaign, launchTracker } from './launch.js'
+import { plazaCapacity, selectRoster } from './roster.js'
 import './style.css'
 
 const base = import.meta.env.BASE_URL
@@ -73,9 +74,10 @@ app.innerHTML = `
       <div class="hero-scene" id="hero-scene">
         <span role="img" class="sr-only" data-label="crowdImage"></span>
         <div class="scene-marker">${text('plaza')}</div>
-        <div class="scene-caption"><strong id="demo-count"></strong><span id="claim-count"></span></div>
+        <div class="scene-caption"><strong id="contributor-count"></strong><span id="claim-count"></span></div>
         <div class="featured-label" id="featured-label" hidden>
           <div><span data-text="plazaFocus"></span><strong id="featured-handle"></strong></div>
+          <a id="featured-source" target="_blank" rel="noopener noreferrer" data-label="first" data-title="first" hidden>${icon('link', 19)}</a>
           <a id="featured-profile" target="_blank" rel="noopener noreferrer" data-label="profile" data-title="profile">${icon('github', 19)}</a>
           <button id="clear-feature" type="button" data-label="clearFocus" data-title="clearFocus">${icon('close', 18)}</button>
         </div>
@@ -183,6 +185,7 @@ const rosterNode = document.querySelector('#roster-entries')
 const languageField = document.querySelector('#language')
 const shareLink = document.querySelector('#share-x')
 const featureLabel = document.querySelector('#featured-label')
+const featuredSource = document.querySelector('#featured-source')
 const clearFeature = document.querySelector('#clear-feature')
 let language = shared?.language || 'en'
 let strings = messages[language]
@@ -197,6 +200,7 @@ let temporary
 let featuredLogin
 let spotlightReturn
 let publicEntries = []
+const indexedEntries = new Map()
 let rosterStatus = 'rosterLoading'
 let lookupState
 let studioState
@@ -466,7 +470,14 @@ function setFigure(next) {
 }
 
 function rosterEntries() {
-  return [...(temporary ? [temporary] : []), ...publicEntries.filter(entry => entry.login.toLowerCase() !== temporary?.login.toLowerCase())]
+  const entries = new Map()
+  for (const entry of [temporary, ...publicEntries, ...indexedEntries.values()]) {
+    if (!entry) continue
+    const key = entry.login.toLowerCase()
+    if (!entries.has(key)) entries.set(key, entry)
+    if (entries.size === plazaCapacity) break
+  }
+  return [...entries.values()]
 }
 
 function focusFigure(login, returnFocus) {
@@ -476,10 +487,14 @@ function focusFigure(login, returnFocus) {
   featuredLogin = focused?.login
   featureLabel.hidden = !focused
   if (focused) {
+    const record = focused.record || indexedEntries.get(focused.login.toLowerCase())?.record
     document.querySelector('#featured-handle').textContent = `@${focused.login}`
     document.querySelector('#featured-profile').href = `https://github.com/${focused.login}`
+    featuredSource.hidden = !record
+    if (record) featuredSource.href = contributionUrl(repository, record)
+    else featuredSource.removeAttribute('href')
   }
-  refreshRoster()
+  refreshRoster(entries)
   updatePlaza(entries, featuredLogin)
   if (returnFocus && focused) {
     spotlightReturn = returnFocus
@@ -495,18 +510,11 @@ clearFeature.addEventListener('click', () => {
   returnTarget?.focus()
 })
 
-function refreshRoster() {
-  const entries = rosterEntries()
+function refreshRoster(entries = rosterEntries()) {
   rosterNode.replaceChildren()
   document.querySelector('#roster-intro').hidden = !entries.length
-  const notice = rosterStatus || (!publicEntries.length ? 'emptyRoster' : '')
-  if (notice) {
-    const panel = Object.assign(document.createElement('div'), { className: 'roster-notice' })
-    panel.append(Object.assign(document.createElement('p'), { textContent: strings[notice] }))
-    if (notice === 'emptyRoster' && !temporary) {
-      panel.append(Object.assign(document.createElement('a'), { className: 'text-link', href: '#studio', textContent: strings.studioNav }))
-    }
-    rosterNode.append(panel)
+  if (rosterStatus) {
+    rosterNode.append(Object.assign(document.createElement('p'), { className: 'roster-notice', textContent: strings[rosterStatus] }))
   }
   for (const entry of entries) {
     const item = Object.assign(document.createElement('button'), { type: 'button', className: 'roster-figure' })
@@ -514,13 +522,13 @@ function refreshRoster() {
     item.setAttribute('aria-pressed', String(entry.login === featuredLogin))
     item.append(
       Object.assign(document.createElement('strong'), { textContent: `@${entry.login}` }),
-      Object.assign(document.createElement('span'), { textContent: strings[entry === temporary ? 'thisVisit' : 'published'] })
+      Object.assign(document.createElement('span'), { textContent: strings[entry === temporary ? 'thisVisit' : entry.generated ? 'illustrated' : 'published'] })
     )
     item.addEventListener('click', () => focusFigure(entry.login, () => rosterNode.querySelector(`[data-login="${CSS.escape(entry.login)}"]`)))
     rosterNode.append(item)
   }
-  document.querySelector('#demo-count').textContent = strings.demoCount(guestCount)
-  document.querySelector('#claim-count').textContent = rosterStatus ? '' : strings.claims(publicEntries.length)
+  document.querySelector('#contributor-count').textContent = entries.length ? strings.contributorCount(entries.length) : ''
+  document.querySelector('#claim-count').textContent = publicEntries.length ? strings.claims(publicEntries.length) : ''
 }
 
 function applyLanguage(next) {
@@ -655,7 +663,7 @@ studio.addEventListener('click', async event => {
       handle.focus()
       return
     }
-    temporary = { login: contribution.login, figure: { ...figure } }
+    temporary = { login: contribution.login, figure: { ...figure }, record: contribution }
     focusFigure(contribution.login)
     renderJoin()
   }
@@ -699,10 +707,22 @@ if (attribution.source !== 'direct' || attribution.campaign) trackLaunch('view',
 
 async function loadRoster() {
   try {
-    const response = await fetch(new URL('api/claims', absoluteBase))
-    if (!response.ok) throw new Error('Public roster unavailable')
-    const entries = await response.json()
-    publicEntries = entries.map(({ login, figure }) => ({ login, figure: normalizeFigure(figure) }))
+    let roster
+    if (import.meta.env.DEV) {
+      const index = await loadSnapshot()
+      if (!index?.complete) throw new Error('Contribution snapshot unavailable')
+      roster = { contributors: selectRoster(index), claims: [] }
+    } else {
+      const response = await fetch(new URL('api/plaza', absoluteBase), { signal: AbortSignal.timeout(15_000) })
+      if (!response.ok) throw new Error('Public roster unavailable')
+      roster = await response.json()
+    }
+    const { contributors, claims } = roster
+    publicEntries = claims.map(({ login, figure }) => ({ login, figure: normalizeFigure(figure) }))
+    for (const record of contributors) {
+      const { login } = record
+      indexedEntries.set(login.toLowerCase(), { login, record, generated: true, figure: contributorFigure(login) })
+    }
     rosterStatus = ''
     focusFigure(featuredLogin)
   } catch {

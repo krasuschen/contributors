@@ -1,21 +1,22 @@
 # Cloudflare Workers deployment
 
-The Three.js application and contribution snapshot ship as one Worker with static assets. The Worker serves the public roster, prepares social preview metadata on the homepage, and receives anonymous launch milestones. D1 stores curated public claims and visit-level launch metrics in separate tables. A session figure remains in the browser. Sharing continues to encode the figure in the link.
+The Three.js application and contribution snapshot ship as one Worker with static assets. The Worker serves the public roster, prepares social preview metadata on the homepage, and receives anonymous launch milestones. D1 stores the indexed crowd, consented figures, and visit-level launch metrics in separate tables. A session figure remains in the browser. Sharing continues to encode the figure in the link.
 
-GitHub Actions validates pull requests without deployment credentials. Main branch, scheduled, and manual production runs build the full GitHub snapshot, apply D1 migrations, and deploy the Worker. The deployment waits for GitHub's production environment protections when they are configured. See [contribution lookup availability](contribution-availability.md) for snapshot freshness and rollout checks.
+GitHub Actions validates pull requests without deployment credentials. Main branch, scheduled, and manual production runs build the full GitHub snapshot, apply D1 migrations, replace the indexed crowd in one statement, and deploy the Worker. An older snapshot cannot overwrite a newer one. The deployment waits for GitHub's production environment protections when they are configured. See [contribution lookup availability](contribution-availability.md) for snapshot freshness and rollout checks.
 
 ## Runtime contract
 
 - `GET /api/claims` returns a JSON array of `{ login, figure }` records.
-- The roster endpoint accepts only read requests. A roster database error returns HTTP 503 and the UI reports that the roster is unavailable.
+- `GET /api/plaza` returns `snapshotAt`, `contributors` with GitHub handles and first contribution references, and `claims` with published figures.
+- The plaza and claims endpoints accept only read requests. A roster database error returns HTTP 503 and the UI reports that the roster is unavailable.
 - `POST /api/launch-events` accepts same-origin anonymous milestones. The existing migration step creates the metrics table. See the [community launch plan](community-launch.md) for the report and release check.
 - Static requests use the Cloudflare assets binding. The Worker writes the absolute preview image URL into the homepage metadata on the request hostname.
-- A local D1 database uses the committed migration. The deploy job fills the DB binding from the production environment variable.
+- A local D1 database uses the committed migrations. With a complete local contribution snapshot, run `node scripts/prepare-roster.mjs public/data/contributions.json > /tmp/dify-plaza-roster.sql` and `npx wrangler d1 execute dify-contributor-plaza --local --file /tmp/dify-plaza-roster.sql` to populate the crowd. The deploy job fills the DB binding from the production environment variable.
 
 ## Acceptance
 
 - The Worker serves the built app and the roster endpoint in local Wrangler.
-- A curated D1 row appears in the plaza. A session join leaves the D1 roster unchanged.
+- The indexed crowd and curated D1 figures appear in the plaza. A session join leaves the D1 roster unchanged.
 - A production dry run bundles the Worker and static assets.
 - The release checklist names the GitHub environment, Cloudflare account, D1 database, token scopes, and later domain attachment.
 
@@ -34,6 +35,6 @@ When the final hostname is known, SRE confirms an active Cloudflare zone and att
 
 ## Curate the roster
 
-A maintainer can insert, update, or withdraw consented public entries through D1. For a withdrawal, select the matching login and remove its row after confirming the request. The `figure` column stores the part and palette selection object used by the share link. The login is unique without regard to case. The roster only exposes the login and figure and accepts reads from the public app.
+After confirming consent for the selected design, a maintainer can run the **Contributor Plaza** workflow on `main` with the `claim_login` and `claim_url` inputs. The workflow checks that the production share link and the refreshed contribution index both match the GitHub handle, then inserts or updates the figure in D1. For a withdrawal, remove the matching claim from D1 after confirming the request. The `figure` column stores the part and palette selection object from the share link. The login is unique without regard to case.
 
 Platform references cover release permissions, migrations, protected environments, and domain setup. [Workers permissions](https://developers.cloudflare.com/workers/authorization/workers/), [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/), [GitHub environments](https://docs.github.com/en/actions/concepts/workflows-and-actions/deployment-environments), [Cloudflare Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).

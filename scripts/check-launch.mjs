@@ -1,4 +1,5 @@
 import { contributionIndex, normalizeLogin } from '../src/github.js'
+import { selectRoster } from '../src/roster.js'
 
 const [site, ...known] = process.argv.slice(2)
 if (!site) throw new Error('Usage: npm run launch:check -- <site-url> [known-github-login ...]')
@@ -12,7 +13,7 @@ async function get(path) {
   return response
 }
 
-const [page, data] = await Promise.all([get('/'), get('/data/contributions.json')])
+const [page, data, plaza] = await Promise.all([get('/'), get('/data/contributions.json'), get('/api/plaza')])
 const markup = await page.text()
 const imageUrl = markup.match(/<meta property="og:image" content="([^"]+)"/)?.[1]
 if (!imageUrl || new URL(imageUrl).origin !== origin || !markup.includes(`<meta name="twitter:image" content="${imageUrl}">`)) {
@@ -30,4 +31,8 @@ for (const username of usernames) {
   const login = normalizeLogin(username).toLowerCase()
   if (!login || !Object.hasOwn(index.contributors, login)) throw new Error(`Known contributor missing from the snapshot: ${username}`)
 }
-console.log(`Share preview and ${usernames.length} known contributor lookup(s) verified. Snapshot updated ${index.generatedAt}.`)
+const { contributors, claims, snapshotAt } = await plaza.json()
+if (!Array.isArray(claims) || snapshotAt !== index.generatedAt || JSON.stringify(contributors) !== JSON.stringify(selectRoster(index))) {
+  throw new Error('The D1 plaza roster does not match the deployed contribution snapshot')
+}
+console.log(`Share preview, ${usernames.length} known contributor lookup(s), and ${contributors.length} D1 roster entries verified. Published figures: ${claims.length}. Snapshot updated ${index.generatedAt}.`)

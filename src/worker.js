@@ -51,18 +51,29 @@ async function launchEvent(request, env, url) {
   }
 }
 
-async function claims(request, env) {
+async function readClaims(db) {
+  const { results } = await db.prepare('SELECT login, figure FROM public_claims ORDER BY published_at DESC, login').all()
+  return results.map(({ login, figure }) => ({ login, figure: JSON.parse(figure) }))
+}
+
+async function roster(request, env, includeIndex) {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } })
   }
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=60' }
   try {
     if (request.method === 'HEAD') return new Response(null, { headers })
-    const { results } = await env.DB.prepare('SELECT login, figure FROM public_claims ORDER BY published_at DESC, login').all()
-    return Response.json(results.map(({ login, figure }) => ({ login, figure: JSON.parse(figure) })), { headers })
+    if (!includeIndex) return Response.json(await readClaims(env.DB), { headers })
+    const [claims, index] = await Promise.all([
+      readClaims(env.DB),
+      env.DB.prepare('SELECT snapshot_at, contributors FROM plaza_roster WHERE id = 1').first()
+    ])
+    if (!index) return Response.json({ error: 'plaza_unavailable' }, { status: 503, headers: noStore })
+    return Response.json({ claims, snapshotAt: index.snapshot_at, contributors: JSON.parse(index.contributors) }, { headers })
   } catch (error) {
-    console.error({ event: 'claims_unavailable', message: error.message })
-    return Response.json({ error: 'claims_unavailable' }, { status: 503, headers: noStore })
+    const event = includeIndex ? 'plaza_unavailable' : 'claims_unavailable'
+    console.error({ event, message: error.message })
+    return Response.json({ error: event }, { status: 503, headers: noStore })
   }
 }
 
@@ -79,7 +90,7 @@ async function asset(request, env, url) {
 export default {
   fetch(request, env) {
     const url = new URL(request.url)
-    if (url.pathname === '/api/claims') return claims(request, env)
+    if (url.pathname === '/api/plaza' || url.pathname === '/api/claims') return roster(request, env, url.pathname === '/api/plaza')
     if (url.pathname === '/api/launch-events') return launchEvent(request, env, url)
     if (url.pathname.startsWith('/api/')) return new Response(null, { status: 404 })
     return asset(request, env, url)
