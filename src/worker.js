@@ -1,4 +1,5 @@
 import { launchCampaign, launchSources, milestones } from './launch.js'
+import { syncGraduationPhotos } from './graduation-sync.js'
 import { githubAuth } from './oauth.js'
 import { profilePage } from './profile-pages.js'
 import { profileUrl, publishProfile } from './profiles.js'
@@ -84,7 +85,41 @@ async function asset(request, env, url) {
     .transform(response)
 }
 
+async function releasePhotoAsset(request, env, pathname) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } })
+  }
+  const manifest = pathname === '/data/release-photos.json'
+  const pinned = /-[a-f0-9]{40}-[a-f0-9]{40}\.json$/.test(pathname)
+  if (env.DB && (manifest || pinned)) {
+    try {
+      const row = await env.DB.prepare(`SELECT body FROM graduation_photo_assets
+        WHERE repository = ? AND path = ? AND generation IS NOT NULL`)
+        .bind(env.SOURCE_REPOSITORY || 'langgenius/dify', pathname.slice(1)).first()
+      if (row) {
+        return new Response(request.method === 'HEAD' ? null : row.body, {
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': pinned ? 'public, max-age=31536000, immutable' : 'no-cache'
+          }
+        })
+      }
+    } catch (error) {
+      console.error({ event: 'graduation_read_unavailable', message: error.message })
+    }
+  }
+  // Use only the requested file. A manifest from before a retag may still be
+  // open in a browser, and its SHA-qualified URL refers to that exact snapshot.
+  return env.ASSETS.fetch(request)
+}
+
 export default {
+  async scheduled(controller, env) {
+    if (!env.DB) return
+    const resumeOnly = new Date(controller.scheduledTime).getUTCHours() !== 2
+    const { status } = await syncGraduationPhotos(env, { resumeOnly })
+    console.info({ event: 'graduation_sync', status })
+  },
   async fetch(request, env) {
     const url = new URL(request.url)
     try {
@@ -95,6 +130,9 @@ export default {
       if (url.pathname === '/api/profiles') return await publishProfile(request, env, url)
       if (url.pathname.startsWith('/api/github/')) return await githubAuth(request, env, url)
       if (url.pathname.startsWith('/api/')) return new Response(null, { status: 404 })
+      if (url.pathname === '/data/release-photos.json' || /^\/data\/release-photo-[^/]+\.json$/.test(url.pathname)) {
+        return await releasePhotoAsset(request, env, url.pathname)
+      }
       return asset(request, env, url)
     } catch (error) {
       console.error({ event: 'plaza_request_failed', message: error.message })

@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { graduationDataPath, snapshotPath } from '../src/graduation-data.js'
+import { createTally, addComparisonPage, snapshotFromTally } from '../src/graduation-compare.js'
 import { featuredTags, photoReleases, releaseBase, releasePullRequests } from '../src/graduation-releases.js'
 
 const manifestPath = 'public/data/release-photos.json'
@@ -24,43 +25,19 @@ async function github(repository, path, media = 'application/vnd.github+json') {
 
 async function compare(repository, base, tag, baseSha, headSha) {
   const range = baseSha + '...' + headSha
-  const compareUrl = compareUrlFor(repository, base, tag)
-  const counts = new Map()
+  const tally = createTally()
   const seen = new Set()
-  let totalCommits
-  let countedCommits = 0
-  let unattributedCommits = 0
-  let botCommits = 0
   for (let page = 1; ; page++) {
     const comparison = await github(repository, 'compare/' + range + '?per_page=100&page=' + page)
-    totalCommits ??= comparison.total_commits
-    if (!Number.isSafeInteger(totalCommits) || totalCommits < 0 || totalCommits !== comparison.total_commits) {
-      throw new Error('Unexpected total in GitHub comparison')
-    }
-    for (const commit of comparison.commits) {
-      if (!commit.sha || seen.has(commit.sha)) throw new Error('Missing or repeated SHA in GitHub comparison')
-      seen.add(commit.sha)
-      const author = commit.author
-      if (author?.type === 'Bot' || /\[bot\]$/i.test(author?.login || '')) {
-        botCommits++
-      } else if (author?.type !== 'User' || !author.login) {
-        unattributedCommits++
-      } else {
-        countedCommits++
-        const key = author.login.toLowerCase()
-        const contributor = counts.get(key) ?? { login: author.login, count: 0, url: commit.html_url }
-        contributor.count++
-        counts.set(key, contributor)
-      }
-    }
-    if (seen.size === totalCommits) break
-    if (seen.size > totalCommits || !comparison.commits.length) throw new Error('Incomplete GitHub comparison')
+    const complete = addComparisonPage(tally, comparison, sha => {
+      if (seen.has(sha)) throw new Error('Repeated SHA in GitHub comparison')
+      seen.add(sha)
+    })
+    if (complete) break
   }
-  const contributors = [...counts.values()].sort((a, b) =>
-    b.count - a.count || a.login.toLowerCase().localeCompare(b.login.toLowerCase(), 'en')
-  )
-  console.log(tag + ': ' + contributors.length + ' contributors, ' + countedCommits + ' attributed commits, ' + totalCommits + ' total')
-  return { repository, base, tag, baseSha, headSha, compareUrl, totalCommits, countedCommits, unattributedCommits, botCommits, contributors }
+  const snapshot = snapshotFromTally(repository, { base, tag, baseSha, headSha }, tally)
+  console.log(tag + ': ' + snapshot.contributors.length + ' contributors, ' + tally.countedCommits + ' attributed commits, ' + tally.totalCommits + ' total')
+  return snapshot
 }
 
 async function writeJson(output, data) {

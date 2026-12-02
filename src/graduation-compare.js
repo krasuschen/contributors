@@ -1,0 +1,48 @@
+// Aggregation is shared by the Node snapshot generator and the resumable Worker.
+export function createTally(previous = {}) {
+  return {
+    totalCommits: previous.totalCommits ?? null,
+    countedCommits: previous.countedCommits ?? 0,
+    unattributedCommits: previous.unattributedCommits ?? 0,
+    botCommits: previous.botCommits ?? 0,
+    contributors: new Map((previous.contributors || []).map(item => [item.login.toLowerCase(), item]))
+  }
+}
+
+export function addComparisonPage(tally, comparison, recordSha) {
+  tally.totalCommits ??= comparison.total_commits
+  if (!Number.isSafeInteger(tally.totalCommits) || tally.totalCommits < 0 ||
+      tally.totalCommits !== comparison.total_commits || !Array.isArray(comparison.commits)) {
+    throw new Error('Unexpected total in GitHub comparison')
+  }
+  for (const commit of comparison.commits) {
+    if (!/^[a-f0-9]{40}$/i.test(commit.sha)) throw new Error('Missing commit SHA')
+    recordSha(commit.sha)
+    const author = commit.author
+    if (author?.type === 'Bot' || /\[bot\]$/i.test(author?.login || '')) {
+      tally.botCommits++
+    } else if (author?.type !== 'User' || !author.login) {
+      tally.unattributedCommits++
+    } else {
+      tally.countedCommits++
+      const key = author.login.toLowerCase()
+      const contributor = tally.contributors.get(key) ?? { login: author.login, count: 0, url: commit.html_url }
+      contributor.count++
+      tally.contributors.set(key, contributor)
+    }
+  }
+  const processed = tally.countedCommits + tally.botCommits + tally.unattributedCommits
+  if (processed === tally.totalCommits) return true
+  if (!comparison.commits.length || processed > tally.totalCommits) throw new Error('Incomplete GitHub comparison')
+  return false
+}
+
+export function snapshotFromTally(repository, entry, tally) {
+  const { base, tag, baseSha, headSha } = entry
+  const compareUrl = 'https://github.com/' + repository + '/compare/' + encodeURIComponent(base) + '...' + encodeURIComponent(tag)
+  const contributors = [...tally.contributors.values()].sort((a, b) =>
+    b.count - a.count || a.login.toLowerCase().localeCompare(b.login.toLowerCase(), 'en')
+  )
+  return { repository, base, tag, baseSha, headSha, compareUrl, totalCommits: tally.totalCommits,
+    countedCommits: tally.countedCommits, unattributedCommits: tally.unattributedCommits, botCommits: tally.botCommits, contributors }
+}
