@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { graduationDataPath, graduationReleases } from '../src/graduation-data.js'
 
 const headers = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }
 if (process.env.GITHUB_TOKEN) headers.Authorization = 'Bearer ' + process.env.GITHUB_TOKEN
@@ -61,6 +63,7 @@ async function generate(repository, base, tag, output) {
     totalCommits, countedCommits, unattributedCommits, botCommits, contributors
   }
   const temp = output + '.' + randomUUID() + '.tmp'
+  await mkdir(dirname(output), { recursive: true })
   try {
     await writeFile(temp, JSON.stringify(snapshot, null, 2) + '\n', { flag: 'wx' })
     await rename(temp, output)
@@ -79,8 +82,8 @@ if (args.length) {
   await generate(repository, base, tag, output)
 } else {
   const repository = 'langgenius/dify'
-  for (const [base, tag] of [['0.15.3', '1.0.0'], ['1.0.0', '1.0.1']]) {
-    const output = 'docs/design/release-photo-' + tag + '.json'
+  for (const { base, tag } of graduationReleases) {
+    const output = join('public', graduationDataPath(tag))
     try {
       const cached = JSON.parse(await readFile(output, 'utf8'))
       if (cached.repository === repository && cached.base === base && cached.tag === tag && cached.contributors?.length) continue

@@ -1,10 +1,9 @@
 node_modules/
 dist/
 public/data/contributions.json
+public/data/release-photo-*.json
 .DS_Store
 
 .meshy-workbench/
 .wrangler/
 .dev.vars*
-
-/docs/design/release-photo-*.json

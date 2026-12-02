@@ -1,0 +1,297 @@
+// Coordinates describe the entire photograph, independent of its display size.
+const width = 1800
+const height = 1040
+const tileWidth = 144
+const tileHeight = 168
+const atlasColumns = 8
+const atlasCount = 48
+
+export function spriteIndex(login, index = 0) {
+  let hash = 2166136261
+  for (const character of String(login || index).toLowerCase()) {
+    hash = Math.imul(hash ^ character.charCodeAt(0), 16777619)
+  }
+  return (hash >>> 0) % atlasCount
+}
+
+// Front rows fill first. Inside a row, the nearest available seat to its
+// center fills first, with equal-distance seats taken from left to right.
+function arrange(contributors) {
+  if (!contributors.length) return []
+  const rowCount = Math.max(1, Math.round(Math.sqrt(contributors.length / 3.35)))
+  const sizes = Array.from({ length: rowCount }, () => Math.floor(contributors.length / rowCount))
+  for (let i = 0; i < contributors.length % rowCount; i++) sizes[rowCount - 1 - i]++
+  // An odd front row puts the first author on the photograph's centerline.
+  if (rowCount > 1 && sizes[0] % 2 === 0) {
+    sizes[0]--
+    sizes[rowCount - 1]++
+  }
+  const frontY = 905
+  const backY = rowCount === 1 ? frontY : Math.max(346, frontY - (rowCount - 1) * 145)
+  let index = 0
+  return sizes.map((size, row) => {
+    const depth = row / Math.max(1, rowCount - 1)
+    const baseline = frontY - (frontY - backY) * depth
+    const pitch = Math.min(205, 1575 / (Math.max(...sizes) - 0.45)) * (1 - 0.1 * depth)
+    const h = Math.min(266, pitch * 1.75, rowCount > 1 ? ((frontY - backY) / (rowCount - 1)) * 1.35 : 280)
+    const seats = Array.from({ length: size }, (_, col) => {
+      const offset = col - (size - 1) / 2
+      return {
+        col,
+        offset,
+        x: width / 2 + offset * pitch,
+        y: baseline - 18 * ((2 * offset) / Math.max(1, size)) ** 2,
+        h,
+        row,
+        depth
+      }
+    }).sort((a, b) => Math.abs(a.offset) - Math.abs(b.offset) || a.offset - b.offset)
+    for (const seat of seats) {
+      seat.index = index
+      seat.person = contributors[index++]
+    }
+    return { baseline, depth, seats }
+  })
+}
+
+function gradient(ctx, y, end, top, bottom) {
+  const paint = ctx.createLinearGradient(0, y, 0, end)
+  paint.addColorStop(0, top)
+  paint.addColorStop(1, bottom)
+  return paint
+}
+
+function ellipse(ctx, x, y, rx, ry, color) {
+  ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2)
+  ctx.fill()
+}
+
+function text(ctx, content, x, y, font, color, align = 'left', limit) {
+  ctx.font = font
+  ctx.fillStyle = color
+  ctx.textAlign = align
+  ctx.textBaseline = 'middle'
+  if (limit) ctx.fillText(content, x, y, limit)
+  else ctx.fillText(content, x, y)
+}
+
+function bunting(ctx, start, end) {
+  const curve = t => [start + (end - start) * t, 24 + 158 * t * (1 - t)]
+  ctx.beginPath()
+  for (let i = 0; i <= 30; i++) {
+    const [x, y] = curve(i / 30)
+    if (!i) ctx.moveTo(x, y)
+    else ctx.lineTo(x, y)
+  }
+  ctx.strokeStyle = '#6274a484'
+  ctx.lineWidth = 2
+  ctx.stroke()
+  const colors = ['#b2a2f1', '#ffbf91', '#6582e8', '#fcf3db', '#7fb8b9']
+  for (let i = 1; i < 11; i++) {
+    const t = i / 12
+    const [x, y] = curve(t)
+    const [u, v] = curve(t + 0.034)
+    ctx.fillStyle = colors[i % colors.length]
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+    ctx.lineTo(u, v)
+    ctx.lineTo((x + u) / 2 + 4, (y + v) / 2 + 18)
+    ctx.closePath()
+    ctx.fill()
+  }
+}
+
+function sky(ctx, snapshot) {
+  ctx.fillStyle = gradient(ctx, 0, height, '#d6eaff', '#f4eeff')
+  ctx.fillRect(0, 0, width, height)
+  const light = ctx.createRadialGradient(920, 210, 10, 920, 210, 870)
+  light.addColorStop(0, '#fff5e8e0')
+  light.addColorStop(1, '#ffefd900')
+  ctx.fillStyle = light
+  ctx.fillRect(0, 0, width, height)
+  for (const [x, y, rx, ry] of [
+    [300, 192, 130, 14],
+    [424, 181, 83, 11],
+    [1510, 250, 125, 10],
+    [1620, 244, 90, 11]
+  ]) {
+    ellipse(ctx, x, y, rx, ry, '#ffffff64')
+  }
+  bunting(ctx, -75, 540)
+  bunting(ctx, 1260, 1875)
+  ctx.fillStyle = '#b9cdee'
+  ctx.beginPath()
+  ctx.moveTo(0, 342)
+  ctx.bezierCurveTo(190, 241, 360, 320, 580, 355)
+  ctx.bezierCurveTo(790, 389, 1005, 285, 1200, 316)
+  ctx.bezierCurveTo(1440, 365, 1560, 254, 1800, 283)
+  ctx.lineTo(width, height)
+  ctx.lineTo(0, height)
+  ctx.fill()
+  ctx.fillStyle = '#d6ddf5'
+  ctx.beginPath()
+  ctx.moveTo(0, 382)
+  ctx.bezierCurveTo(242, 290, 398, 375, 650, 410)
+  ctx.bezierCurveTo(970, 454, 1210, 298, 1510, 352)
+  ctx.quadraticCurveTo(1720, 391, 1800, 357)
+  ctx.lineTo(width, height)
+  ctx.lineTo(0, height)
+  ctx.fill()
+
+  const tag = snapshot.tag.replace(/^v/, '')
+  text(ctx, 'D I F Y   /   C O N T R I B U T O R S', width / 2, 56, 'bold 17px Menlo, monospace', '#465981', 'center')
+  text(ctx, 'Class of ' + tag, width / 2, 128, 'italic 79px Georgia, serif', '#283b6c', 'center', 1100)
+  ctx.strokeStyle = '#7284a9'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.moveTo(858, 191)
+  ctx.lineTo(888, 191)
+  ctx.moveTo(912, 191)
+  ctx.lineTo(942, 191)
+  ctx.stroke()
+  ellipse(ctx, 900, 191, 3, 3, '#6479ae')
+}
+
+// Each riser has gently curved corners and a lip. Its rear edge sits behind
+// the preceding row, and feet land on the top plane rather than its fascia.
+function riser(ctx, row, topWidth) {
+  const { baseline: y, depth } = row
+  const floorY = y + 21
+  const left = (width - topWidth) / 2
+  const right = width - left
+  const lip = 18 + (1 - depth) * 9
+  const path = () => {
+    ctx.beginPath()
+    ctx.moveTo(left, floorY - 25)
+    ctx.quadraticCurveTo(width / 2, floorY + 21, right, floorY - 25)
+  }
+  path()
+  ctx.lineTo(right, floorY - 25 + lip)
+  ctx.quadraticCurveTo(width / 2, floorY + 21 + lip, left, floorY - 25 + lip)
+  ctx.closePath()
+  ctx.fillStyle = gradient(ctx, floorY - 22, floorY + lip + 4, '#8b9ed2', '#a8b9df')
+  ctx.fill()
+  path()
+  ctx.lineTo(right - 61, y - 79)
+  ctx.quadraticCurveTo(width / 2, y - 47, left + 61, y - 79)
+  ctx.closePath()
+  ctx.fillStyle = gradient(ctx, y - 80, floorY + 5, '#d6ddf5', '#ecf1fa')
+  ctx.fill()
+  path()
+  ctx.strokeStyle = '#eff4ff'
+  ctx.lineWidth = 3
+  ctx.stroke()
+}
+
+function paintPerson(ctx, sprites, seat, selected) {
+  const { x, y, h, person, index } = seat
+  const w = (h * tileWidth) / tileHeight
+  ellipse(ctx, x + 1, y - 1, w * 0.29, h * 0.043, '#5a65863b')
+  if (selected) {
+    ctx.lineWidth = 4
+    ctx.strokeStyle = '#134bff'
+    ctx.beginPath()
+    ctx.ellipse(x, y - 2, w * 0.38, h * 0.056, 0, 0, Math.PI * 2)
+    ctx.stroke()
+  }
+  const tile = spriteIndex(person.login, index)
+  ctx.drawImage(
+    sprites,
+    (tile % atlasColumns) * tileWidth,
+    Math.floor(tile / atlasColumns) * tileHeight,
+    tileWidth,
+    tileHeight,
+    x - w / 2,
+    y - h * (165 / 168),
+    w,
+    h
+  )
+}
+
+function selection(ctx, seat) {
+  const label = '@' + seat.person.login
+  ctx.font = 'bold 22px "Helvetica Neue", sans-serif'
+  const w = Math.min(420, ctx.measureText(label).width + 30)
+  const x = Math.max(w / 2 + 10, Math.min(width - w / 2 - 10, seat.x))
+  const y = seat.y + 17
+  ctx.fillStyle = '#284fe7'
+  ctx.beginPath()
+  ctx.roundRect(x - w / 2, y - 2, w, 32, 16)
+  ctx.fill()
+  text(ctx, label, x, y + 14, 'bold 22px "Helvetica Neue", sans-serif', '#fff', 'center', w - 17)
+}
+
+// sprites is a decoded 1152×1008 atlas. hit() accepts normalized coordinates.
+// draw() takes contributors in descending commit count, already tie-broken.
+export function createPhotoStage(canvas, sprites, snapshot) {
+  canvas.width = width
+  canvas.height = height
+  let source = []
+  let rows = []
+  let flat = []
+  function paint(target, selectedIndex, download) {
+    const ctx = target.getContext('2d')
+    ctx.save()
+    ctx.scale(target.width / width, target.height / height)
+    sky(ctx, snapshot)
+    const floor = gradient(ctx, 300, 985, '#c4d2ef', '#c6cdeb')
+    ctx.fillStyle = floor
+    ctx.beginPath()
+    ctx.moveTo(0, 490)
+    ctx.quadraticCurveTo(width / 2, 359, width, 465)
+    ctx.lineTo(width, height)
+    ctx.lineTo(0, height)
+    ctx.fill()
+    const orderedRows = [...rows].reverse()
+    for (const row of orderedRows) {
+      const stageWidth = 1670 + (1 - row.depth) * 105
+      riser(ctx, row, stageWidth)
+      for (const seat of row.seats) paintPerson(ctx, sprites, seat, seat.index === selectedIndex)
+    }
+    if (flat[selectedIndex]) selection(ctx, flat[selectedIndex])
+    const rule = 973
+    ctx.fillStyle = '#f6f6f0'
+    ctx.fillRect(0, rule, width, height - rule)
+    ctx.fillStyle = '#a8b3bf'
+    ctx.fillRect(0, rule, width, 1)
+    const total = source.reduce((sum, p) => sum + p.count, 0)
+    text(ctx, source.length + ' 位作者   /   ' + total + ' 次提交', 46, 1008, 'bold 23px "PingFang SC", sans-serif', '#283846')
+    const { repository, base, tag } = snapshot
+    const attribution = download
+      ? `github.com/${repository}/compare/${base}...${tag}`
+      : `${repository}   /   ${base} → ${tag}`
+    text(ctx, attribution, width - 46, 1008, '19px Menlo, monospace', '#384b5c', 'right', 800)
+    ctx.restore()
+  }
+  function draw(contributors, selectedIndex = -1) {
+    if (source !== contributors) {
+      source = contributors
+      rows = arrange(source)
+      flat = rows.flatMap(row => row.seats)
+    }
+    paint(canvas, selectedIndex, false)
+  }
+  function hit(normalizedX, normalizedY) {
+    const x = normalizedX * width
+    const y = normalizedY * height
+    for (const seat of flat) {
+      const h = seat.h
+      const w = h * tileWidth / tileHeight
+      const top = seat.y - h * (165 / 168)
+      if (Math.abs(x - seat.x) <= w * 0.31 && y >= top + 0.016 * h && y <= seat.y + 0.012 * h) return seat.index
+    }
+    return -1
+  }
+  function exportPng() {
+    const output = document.createElement('canvas')
+    output.width = width * 2
+    output.height = height * 2
+    paint(output, -1, true)
+    return new Promise((resolve, reject) => {
+      output.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG 导出失败')), 'image/png')
+    })
+  }
+  return { draw, hit, exportPng }
+}
