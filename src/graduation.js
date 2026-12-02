@@ -3,7 +3,7 @@ import './style.css'
 import './graduation.css'
 import { createPhotoStage, spriteIndex } from './graduation-stage.js'
 import { createGraduationAtlas, drawPortrait } from './graduation-atlas.js'
-import { graduationDataPath, loadGraduationManifest, versionLabel } from './graduation-data.js'
+import { loadGraduationManifest, snapshotPath, versionLabel } from './graduation-data.js'
 import { saveFile } from './share.js'
 
 const get = id => document.getElementById(id)
@@ -18,6 +18,7 @@ const status = get('status')
 
 const atlasReady = createGraduationAtlas(new URL('./', document.baseURI).href).catch(() => null)
 const releaseDate = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long', timeZone: 'UTC' })
+const loadedSnapshots = new Map()
 let directory
 let sprites
 let request
@@ -153,11 +154,17 @@ async function switchRelease(entry) {
   clearRelease(tag)
   let data
   try {
-    const response = await fetch(new URL(graduationDataPath(tag), document.baseURI), { signal, cache: 'no-cache' })
-    if (!response.ok) throw new Error('Missing release snapshot')
-    data = await response.json()
-    if (data?.tag !== tag || data.base !== entry.base || data.repository !== directory.repository ||
-        !Array.isArray(data.contributors)) throw new Error('Invalid release snapshot')
+    const path = snapshotPath(entry)
+    if (!path) throw new Error('Invalid release snapshot path')
+    data = loadedSnapshots.get(path)
+    if (!data) {
+      const response = await fetch(new URL(path, document.baseURI), { signal, cache: entry.snapshot ? 'default' : 'no-cache' })
+      if (!response.ok) throw new Error('Missing release snapshot')
+      data = await response.json()
+      if (data?.tag !== tag || data.base !== entry.base || data.repository !== directory.repository ||
+          !Array.isArray(data.contributors)) throw new Error('Invalid release snapshot')
+      loadedSnapshots.set(path, data)
+    }
   } catch {
     if (signal.aborted) return
     retryStatus(`未能加载 ${versionLabel(tag)} 的版本名册。`, () => switchRelease(entry))

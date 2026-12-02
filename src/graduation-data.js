@@ -1,5 +1,17 @@
-export function graduationDataPath(tag) {
-  return 'data/release-photo-' + encodeURIComponent(tag) + '.json'
+export function graduationDataPath(tag, baseSha, headSha) {
+  const revision = baseSha && headSha ? '-' + baseSha + '-' + headSha : ''
+  return 'data/release-photo-' + encodeURIComponent(tag) + revision + '.json'
+}
+
+export function snapshotPath(entry) {
+  if (!entry || !/^v?\d+\.\d+\.\d+(?:\+[a-z0-9.-]+)?$/i.test(entry.tag)) return null
+  if (entry.snapshot === undefined) return graduationDataPath(entry.tag)
+  if (typeof entry.snapshot !== 'string') return null
+  const revision = /-([a-f0-9]{40})-([a-f0-9]{40})\.json$/.exec(entry.snapshot)
+  if (!revision || graduationDataPath(entry.tag, revision[1], revision[2]) !== entry.snapshot) {
+    return null
+  }
+  return entry.snapshot
 }
 
 export function versionLabel(tag) {

@@ -1,8 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { graduationDataPath } from '../src/graduation-data.js'
+import { isDeepStrictEqual } from 'node:util'
+import { graduationDataPath, snapshotPath } from '../src/graduation-data.js'
 import { featuredTags, photoReleases, releaseBase, releasePullRequests } from '../src/graduation-releases.js'
+
+const manifestPath = 'public/data/release-photos.json'
+const shaPattern = /^[a-f0-9]{40}$/i
+
+function compareUrlFor(repository, base, tag) {
+  return 'https://github.com/' + repository + '/compare/' + encodeURIComponent(base) + '...' + encodeURIComponent(tag)
+}
 
 async function github(repository, path, media = 'application/vnd.github+json') {
   const headers = { Accept: media, 'X-GitHub-Api-Version': '2022-11-28' }
@@ -16,7 +24,7 @@ async function github(repository, path, media = 'application/vnd.github+json') {
 
 async function compare(repository, base, tag, baseSha, headSha) {
   const range = baseSha + '...' + headSha
-  const compareUrl = 'https://github.com/' + repository + '/compare/' + encodeURIComponent(base) + '...' + encodeURIComponent(tag)
+  const compareUrl = compareUrlFor(repository, base, tag)
   const counts = new Map()
   const seen = new Set()
   let totalCommits
@@ -80,14 +88,59 @@ function resolveRef(repository, ref) {
   const key = repository + ':' + ref
   if (!resolved.has(key)) {
     resolved.set(key, github(repository, 'commits/' + encodeURIComponent(ref)).then(commit => {
-      if (!/^[\da-f]{40}$/i.test(commit.sha)) throw new Error('Invalid GitHub commit SHA for ' + ref)
+      if (!shaPattern.test(commit.sha)) throw new Error('Invalid GitHub commit SHA for ' + ref)
       return commit.sha
     }))
   }
   return resolved.get(key)
 }
 
-async function discover(repository) {
+function diskPath(relativeUrl) {
+  return join('public', decodeURIComponent(relativeUrl))
+}
+
+function validSnapshot(data, repository, entry) {
+  if (!data || data.repository !== repository || data.tag !== entry.tag || data.base !== entry.base ||
+      !shaPattern.test(data.baseSha) || !shaPattern.test(data.headSha) ||
+      data.compareUrl !== compareUrlFor(repository, entry.base, entry.tag) ||
+      !Array.isArray(data.contributors)) return false
+  if (entry.snapshot && entry.snapshot !== graduationDataPath(entry.tag, data.baseSha, data.headSha)) return false
+  const counts = [data.totalCommits, data.countedCommits, data.unattributedCommits, data.botCommits]
+  if (!counts.every(n => Number.isSafeInteger(n) && n >= 0) ||
+      data.totalCommits !== data.countedCommits + data.unattributedCommits + data.botCommits) return false
+
+  const logins = new Set()
+  const commitPrefix = 'https://github.com/' + repository + '/commit/'
+  let sum = 0
+  let previousCount = Infinity
+  for (const member of data.contributors) {
+    if (typeof member?.login !== 'string' || !member.login || logins.has(member.login.toLowerCase()) ||
+        !Number.isSafeInteger(member.count) || member.count <= 0 || member.count > previousCount ||
+        typeof member.url !== 'string' || !member.url.startsWith(commitPrefix) ||
+        !shaPattern.test(member.url.slice(commitPrefix.length))) return false
+    previousCount = member.count
+    logins.add(member.login.toLowerCase())
+    sum += member.count
+  }
+  return sum === data.countedCommits
+}
+
+async function completeCache(repository, manifest) {
+  if (manifest?.repository !== repository || !Array.isArray(manifest.releases) || !manifest.releases.length) return false
+  const tags = new Set()
+  for (const entry of manifest.releases) {
+    const path = snapshotPath(entry)
+    if (!path || tags.has(entry.tag) || typeof entry.base !== 'string' || !entry.base ||
+        !Number.isFinite(Date.parse(entry.publishedAt)) || !Array.isArray(entry.prs) ||
+        !entry.prs.every(pr => pr && Number.isSafeInteger(pr.number) && pr.number > 0 &&
+          pr.url === 'https://github.com/' + repository + '/pull/' + pr.number)) return false
+    tags.add(entry.tag)
+    if (!validSnapshot(await readCached(diskPath(path)), repository, entry)) return false
+  }
+  return true
+}
+
+async function discover(repository, previous) {
   // Listing release metadata (not commits) across pages also handles backfilled release dates.
   const releases = new Map()
   for (let page = 1; ; page++) {
@@ -104,33 +157,60 @@ async function discover(repository) {
   const all = [...releases.values()]
   const selected = photoReleases(all)
   if (!selected.length) throw new Error('No stable published releases in ' + repository)
+  const previousEntries = previous?.repository === repository && Array.isArray(previous.releases)
+    ? previous.releases.filter(entry => snapshotPath(entry)) : []
+  const previousTags = new Map(previousEntries.map(entry => [entry.tag, entry]))
   const manifest = []
   const updates = []
   for (const item of selected) {
     const tag = item.tag_name
     const release = item.body_html ? item : await github(repository, 'releases/tags/' + encodeURIComponent(tag), 'application/vnd.github.full+json')
     const base = releaseBase(repository, release, all)
-    manifest.push({ tag, base, publishedAt: release.published_at, prs: releasePullRequests(repository, release) })
+    const entry = { tag, base, publishedAt: release.published_at, prs: releasePullRequests(repository, release) }
     const [baseSha, headSha] = await Promise.all([resolveRef(repository, base), resolveRef(repository, tag)])
-    const output = join('public', graduationDataPath(tag))
-    const cached = await readCached(output)
-    if (cached?.repository === repository && cached.base === base && cached.tag === tag &&
-        cached.baseSha === baseSha && cached.headSha === headSha && Array.isArray(cached.contributors)) continue
-    updates.push({ output, data: await compare(repository, base, tag, baseSha, headSha) })
+    const old = previousTags.get(tag)
+    const priorPath = old ? snapshotPath(old) : graduationDataPath(tag)
+    const cached = await readCached(diskPath(priorPath))
+    if (cached?.baseSha === baseSha && cached.headSha === headSha &&
+        validSnapshot(cached, repository, { ...entry, snapshot: old?.snapshot })) {
+      if (old?.snapshot) entry.snapshot = old.snapshot
+    } else {
+      // Keep any file still referenced by a previous index. Moved boundaries receive an
+      // immutable URL; swapping the small index later publishes the new range atomically.
+      if (old || cached) entry.snapshot = graduationDataPath(tag, baseSha, headSha)
+      const data = await compare(repository, base, tag, baseSha, headSha)
+      if (!validSnapshot(data, repository, entry)) throw new Error('Invalid generated snapshot for ' + tag)
+      updates.push({ output: diskPath(snapshotPath(entry)), data })
+    }
+    manifest.push(entry)
   }
-  // All network work completes before changing any public file. Publish the index last.
+  // All network work completes before changing public files. Each write is atomic.
   for (const { output, data } of updates) await writeJson(output, data)
-  await writeJson('public/data/release-photos.json', { repository, releases: manifest })
+  const next = { repository, releases: manifest }
+  if (!isDeepStrictEqual(previous, next)) await writeJson(manifestPath, next)
+
+  const nextTags = new Set(manifest.map(item => item.tag))
+  for (const old of previousEntries) {
+    if (!nextTags.has(old.tag)) await rm(diskPath(snapshotPath(old)), { force: true })
+  }
+}
+
+async function ensurePhotos(mode) {
+  const repository = 'langgenius/dify'
+  const previous = await readCached(manifestPath)
+  if (mode !== '--refresh' && await completeCache(repository, previous)) return
+  if (mode === '--check') throw new Error('Missing or invalid graduation photo cache')
+  await discover(repository, previous)
 }
 
 const args = process.argv.slice(2)
-if (args.length) {
+if (!args.length || (args.length === 1 && ['--check', '--refresh'].includes(args[0]))) {
+  await ensurePhotos(args[0])
+} else {
   const [repository, base, tag, output] = args
   if (args.length !== 4 || !/^[\w.-]+\/[\w.-]+$/.test(repository) || !base || !tag || !output) {
-    throw new Error('Usage: node scripts/release-photo.mjs OWNER/REPO BASE_REF RELEASE_REF OUTPUT.json')
+    throw new Error('Usage: node scripts/release-photo.mjs [--check | --refresh | OWNER/REPO BASE_REF RELEASE_REF OUTPUT.json]')
   }
   const [baseSha, headSha] = await Promise.all([resolveRef(repository, base), resolveRef(repository, tag)])
   await writeJson(output, await compare(repository, base, tag, baseSha, headSha))
-} else {
-  await discover('langgenius/dify')
 }

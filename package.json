@@ -6,6 +6,7 @@
   "scripts": {
     "predev": "node scripts/release-photo.mjs",
     "prebuild": "node scripts/release-photo.mjs",
+    "refresh:photos": "node scripts/release-photo.mjs --refresh",
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "index": "node scripts/index-contributions.mjs",
