@@ -1,4 +1,4 @@
-import { drawGraduationFigure, spriteIndex } from './graduation-stage.js'
+import { drawDifyLogo, drawGraduationFigure, spriteIndex } from './graduation-stage.js'
 
 const width = 1200
 const height = 700
@@ -277,11 +277,14 @@ function step(p, elapsed) {
   if (p.remaining <= 0) p.wait = 0.35 + Math.random() * 1.45
 }
 
-export function createGraduationPlaza(canvas, sprites, snapshot, { onMember, onHouse }) {
+export function createGraduationPlaza(canvas, sprites, snapshot, { onMember, onHouse, logo }) {
   canvas.width = width
   canvas.height = height
   const ctx = canvas.getContext('2d')
-  const backdrop = layer(0, 0, width, height, 0, floor)
+  const backdrop = layer(0, 0, width, height, 0, ctx => {
+    floor(ctx)
+    drawDifyLogo(ctx, logo, 54, 42, 172)
+  })
   const house = layer(673, 48, 399, 381, point(0.83, 0.29)[1], cottage)
   const props = [house]
   for (const [i, [u, v]] of planted.entries()) {

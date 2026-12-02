@@ -19,6 +19,10 @@ export function drawGraduationFigure(ctx, sprites, tile, x, y, w, h) {
     tileWidth, tileHeight, x, y, w, h)
 }
 
+export function drawDifyLogo(ctx, logo, x, y, width) {
+  if (logo?.naturalWidth) ctx.drawImage(logo, x, y, width, width * logo.naturalHeight / logo.naturalWidth)
+}
+
 // Front rows fill first. Inside a row, the nearest available seat to its
 // center fills first, with equal-distance seats taken from left to right.
 function arrange(contributors) {
@@ -32,7 +36,7 @@ function arrange(contributors) {
     sizes[rowCount - 1]++
   }
   const frontY = 905
-  const backY = rowCount === 1 ? frontY : Math.max(346, frontY - (rowCount - 1) * 145)
+  const backY = rowCount === 1 ? frontY : Math.max(362, frontY - (rowCount - 1) * 145)
   let index = 0
   return sizes.map((size, row) => {
     const depth = row / Math.max(1, rowCount - 1)
@@ -108,7 +112,7 @@ function bunting(ctx, start, end) {
   }
 }
 
-function sky(ctx, snapshot) {
+function sky(ctx, snapshot, logo) {
   ctx.fillStyle = gradient(ctx, 0, height, '#d6eaff', '#f4eeff')
   ctx.fillRect(0, 0, width, height)
   const light = ctx.createRadialGradient(920, 210, 10, 920, 210, 870)
@@ -146,17 +150,9 @@ function sky(ctx, snapshot) {
   ctx.fill()
 
   const tag = snapshot.tag.replace(/^v/, '')
-  text(ctx, 'D I F Y   /   C O N T R I B U T O R S', width / 2, 56, 'bold 17px Menlo, monospace', '#465981', 'center')
-  text(ctx, 'Class of ' + tag, width / 2, 128, 'italic 79px Georgia, serif', '#283b6c', 'center', 1100)
-  ctx.strokeStyle = '#7284a9'
-  ctx.lineWidth = 2
-  ctx.beginPath()
-  ctx.moveTo(858, 191)
-  ctx.lineTo(888, 191)
-  ctx.moveTo(912, 191)
-  ctx.lineTo(942, 191)
-  ctx.stroke()
-  ellipse(ctx, 900, 191, 3, 3, '#6479ae')
+  const logoWidth = 210
+  drawDifyLogo(ctx, logo, (width - logoWidth) / 2, 20, logoWidth)
+  text(ctx, 'Class of ' + tag, width / 2, 152, 'italic 64px Georgia, serif', '#283b6c', 'center', 1100)
 }
 
 // Each riser has gently curved corners and a lip. Its rear edge sits behind
@@ -220,7 +216,7 @@ function selection(ctx, seat) {
 
 // sprites is a decoded 1152×1008 atlas. hit() accepts normalized coordinates.
 // draw() takes contributors in descending commit count, already tie-broken.
-export function createPhotoStage(canvas, sprites, snapshot) {
+export function createPhotoStage(canvas, sprites, snapshot, logo) {
   canvas.width = width
   canvas.height = height
   let source = []
@@ -230,7 +226,7 @@ export function createPhotoStage(canvas, sprites, snapshot) {
     const ctx = target.getContext('2d')
     ctx.save()
     ctx.scale(target.width / width, target.height / height)
-    sky(ctx, snapshot)
+    sky(ctx, snapshot, logo)
     const floor = gradient(ctx, 300, 985, '#c4d2ef', '#c6cdeb')
     ctx.fillStyle = floor
     ctx.beginPath()

@@ -20,6 +20,7 @@ const scenes = createGraduationScenes(index => selectMember(index, true), () => 
 })
 
 const atlasReady = createGraduationAtlas(new URL('./', document.baseURI).href).catch(() => null)
+const brandLogo = document.querySelector('.brand img')
 const releaseDate = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long', timeZone: 'UTC' })
 let directory
 let pending
@@ -151,7 +152,7 @@ function photoStatus() {
 
 function paintPhoto() {
   if (!snapshot || !atlas) return
-  scenes.show(snapshot, atlas.sheet, selected)
+  scenes.show(snapshot, atlas.sheet, selected, brandLogo)
   const member = snapshot.contributors[selected]
   if (member) drawPortrait(portrait, atlas.sheet, spriteIndex(member.login, selected))
 }
@@ -275,7 +276,7 @@ async function loadDirectory() {
   selectFromUrl()
 }
 
-atlasReady.then(result => {
+Promise.all([atlasReady, brandLogo.decode().catch(() => null)]).then(([result]) => {
   atlas = result
   if (snapshot) {
     paintPhoto()
