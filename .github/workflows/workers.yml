@@ -111,7 +111,17 @@ jobs:
           WRANGLER_OUTPUT_FILE_PATH="$output" npx wrangler versions upload
           version=$(jq -er 'select(.type == "version-upload") | .version_id | strings | select(length > 0)' "$output")
           npx wrangler versions deploy "${version}@100%" --yes
-          npx wrangler triggers deploy
+      - name: Update Worker cron schedules
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          worker=$(jq -er '.name' wrangler.jsonc)
+          schedules=$(jq -ce '.triggers.crons | map({cron: .})' wrangler.jsonc)
+          response=$(curl --silent --show-error --fail-with-body --request PUT \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            --header 'Content-Type: application/json' --data "$schedules" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$worker/schedules")
+          jq -es 'first | if .success == true then true else error(.errors | tostring) end' <<< "$response"
       - name: Publish the approved figure to production D1
         if: inputs.claim_login != '' || inputs.claim_url != ''
         env:
