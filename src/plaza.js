@@ -2,6 +2,7 @@ import * as T from 'three'
 import { makeFigure, makeVinylMaterial } from './figurine.js'
 
 const plazaCapacity = 126
+const shelfCapacity = 12
 const shadowSize = 32
 const shadowPixels = new Uint8Array(shadowSize * shadowSize * 4)
 for (let i = 0; i < shadowSize * shadowSize; i++) {
@@ -14,6 +15,20 @@ const shadowTexture = new T.DataTexture(shadowPixels, shadowSize, shadowSize)
 shadowTexture.magFilter = T.LinearFilter
 shadowTexture.minFilter = T.LinearFilter
 shadowTexture.needsUpdate = true
+
+export function visiblePlazaEntries(entries, focusedLogin) {
+  const visible = entries.slice(0, plazaCapacity)
+  const focused = entries.find(entry => entry.login === focusedLogin)
+  if (focused) {
+    const index = visible.indexOf(focused)
+    if (index > 0) [visible[0], visible[index]] = [focused, visible[0]]
+    if (index === -1) {
+      visible.pop()
+      visible.unshift(focused)
+    }
+  }
+  return visible
+}
 
 export function contactShadow(color, opacity) {
   return new T.MeshBasicMaterial({ color, opacity, alphaMap: shadowTexture, transparent: true, depthWrite: false })
@@ -32,7 +47,7 @@ function smallGroupSlots(count) {
   return Array.from({ length: count }, (_, i) => {
     const row = Math.floor(i / columns)
     const rowLength = Math.min(columns, count - row * columns)
-    const x = (i % columns - (rowLength - 1) / 2) * 2.15
+    const x = (i % columns - (rowLength - 1) / 2) * 2.15 + (row % 2 ? 0.6 : 0)
     return { row, x, z: -row * 2.7, scale: 1, rotation: 0.04 }
   }).sort((a, b) => a.row - b.row || Math.abs(a.x) - Math.abs(b.x))
 }
@@ -90,7 +105,7 @@ function batch(figures) {
   return group
 }
 
-export function framePlazaCamera(camera, figureBounds, width, height, topInset = 0) {
+export function framePlazaCamera(camera, figureBounds, width, height, bottomInset = 0) {
   const count = figureBounds.length
   const narrow = width < 480
   camera.aspect = width / height
@@ -101,10 +116,10 @@ export function framePlazaCamera(camera, figureBounds, width, height, topInset =
   }
 
   const target = new T.Vector3()
-  if (count <= 7) {
-    const distance = count === 1 ? (narrow ? 7.5 : 7) : (narrow ? 14.2 : 11.2)
-    camera.position.set(count === 1 ? 0.85 : 1.6, 3.9, distance)
-    target.set(0, count === 1 ? 1.65 : 1.35, count > 4 ? -0.9 : 0)
+  if (count <= shelfCapacity) {
+    const distance = count === 1 ? (narrow ? 7.5 : 7) : (narrow ? 12.8 : 11.2)
+    camera.position.set(count === 1 ? 0.85 : 1.6, count > 4 ? 6.2 : 3.9, distance)
+    target.set(0, count === 1 ? 1.65 : 1.35, -Math.floor((count - 1) / 4) * 0.9)
   } else {
     camera.position.set(5.3, 8.2, narrow ? 17.7 : 17.0)
     target.set(0.15, 1.3, Math.max(-3.7, 7 - Math.floor(count / 14) * 1.35))
@@ -114,8 +129,8 @@ export function framePlazaCamera(camera, figureBounds, width, height, topInset =
   const viewRotation = new T.Matrix4().makeRotationFromQuaternion(camera.quaternion.clone().invert())
   const halfFovSlope = Math.tan(T.MathUtils.degToRad(camera.fov / 2))
   const horizontalSlope = halfFovSlope * camera.aspect * 0.90
-  const bottomPadding = height * 0.15
-  const topPadding = Math.max(bottomPadding, topInset)
+  const topPadding = height * 0.15
+  const bottomPadding = Math.max(topPadding, bottomInset)
   const verticalSlope = halfFovSlope * (1 - (topPadding + bottomPadding) / height)
   const viewBox = new T.Box3()
   let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity
@@ -170,8 +185,8 @@ export function createPlaza(node) {
   const featuredLabel = node.querySelector('.featured-label')
   let figureBounds = []
   function frame(width, height) {
-    const topInset = featuredLabel?.offsetHeight ? featuredLabel.offsetTop + featuredLabel.offsetHeight + 8 : 0
-    const closestDepth = framePlazaCamera(camera, figureBounds, width, height, topInset)
+    const bottomInset = featuredLabel?.offsetHeight ? height - featuredLabel.offsetTop + 8 : 0
+    const closestDepth = framePlazaCamera(camera, figureBounds, width, height, bottomInset)
     const fogOffset = Math.max(0, closestDepth - 10)
     scene.fog.near = 18 + fogOffset
     scene.fog.far = 56 + fogOffset
@@ -186,17 +201,9 @@ export function createPlaza(node) {
     }
     spotlight.visible = false
     const focused = entries.find(entry => entry.login === focusedLogin)
-    const visible = entries.slice(0, plazaCapacity)
-    if (focused) {
-      const index = visible.indexOf(focused)
-      if (index > 0) [visible[0], visible[index]] = [focused, visible[0]]
-      if (index === -1) {
-        visible.pop()
-        visible.unshift(focused)
-      }
-    }
+    const visible = visiblePlazaEntries(entries, focusedLogin)
     const figureCount = visible.length
-    const placements = figureCount <= 7 ? smallGroupSlots(figureCount) : slots
+    const placements = figureCount <= shelfCapacity ? smallGroupSlots(figureCount) : slots
     const figures = visible.map((entry, index) => {
       const { x, z, scale, rotation } = placements[index]
       const selected = entry === focused

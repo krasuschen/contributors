@@ -1,5 +1,7 @@
 # Interface and copy refinement
 
+See the [Plaza visual redesign](plaza-visual-redesign.md) for the current layout and navigation.
+
 ## Contribution lookup
 
 Lead with the first-contribution lookup and identify the repository beside the form. Explain which GitHub activity counts. Show the account, contribution type, reference, date, and original record together after a match. Make the studio reachable before a lookup. Give pending, invalid, no-match, and failed searches distinct messages.

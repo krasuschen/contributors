@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { Box3, Color, Vector3 } from 'three'
+import { partColor } from '../src/figure-colors.js'
 import { counts, initial, makeFigure, pairedParts, palettes } from '../src/figurine.js'
 import { messages } from '../src/locale.js'
 import { loadParts } from '../src/meshy.js'
@@ -46,6 +47,45 @@ test('every shipped Meshy choice has a loadable GLB', async () => {
   for (const { file: model, rotation, minY } of manifest) {
     await inspectGLB(await readFile(new URL(model, file)), rotation, minY)
   }
+})
+
+test('the unloaded editor keeps the same automatic colors as the 3D renderer', () => {
+  for (const [skin, shade] of palettes.skin.entries()) {
+    const figure = { ...initial, skin }
+    assert.equal(partColor(figure, 'nose'), new Color(shade).lerp(new Color('#ef9e8b'), 0.18).getStyle())
+    assert.equal(partColor(figure, 'mouth'), new Color(shade).lerp(new Color('#611e3e'), 0.72).getStyle())
+  }
+  for (const [outfit, shade] of palettes.outfit.entries()) {
+    assert.equal(partColor({ ...initial, outfit, shoes: 1 }, 'shoes'), new Color(shade).multiplyScalar(0.44).getStyle())
+  }
+})
+
+test('visible figures share model requests and previously fitted parts', async t => {
+  const directory = new URL('../public/models/', import.meta.url)
+  const base = 'https://lazy-meshes.example.test/'
+  const requests = []
+  let canLoadCurls = false
+  t.mock.method(globalThis, 'fetch', async url => {
+    const file = url.slice(`${base}models/`.length)
+    requests.push(file)
+    if (file === 'hair-1.glb' && !canLoadCurls) return new Response(null, { status: 503 })
+    return new Response(await readFile(new URL(file, directory)))
+  })
+  await loadParts(base, [])
+  assert.deepEqual(requests, [])
+
+  const curled = { ...initial, hair: 1 }
+  const variant = { ...initial, body: counts.body - 1, extras: counts.extras - 1 }
+  await Promise.all([loadParts(base, [initial, curled]), loadParts(base, variant)])
+  assert.equal(requests.length, 12)
+  assert.equal(requests.length, new Set(requests).size)
+  assert.equal(requests.includes('eyes-1.glb'), false)
+
+  canLoadCurls = true
+  await Promise.all([loadParts(base, curled), loadParts(base, [initial, curled, variant])])
+  assert.deepEqual(requests.slice(12), ['hair-1.glb'])
+  assert.equal(await loadParts(base, curled), 8)
+  assert.equal(requests.length, 13)
 })
 
 test('selecting any installed style replaces only its fitted Meshy part', async t => {

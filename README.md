@@ -4,7 +4,7 @@ Look up your first public contribution, then make a 3D figure to mark it. [Open 
 
 Use the [security policy](SECURITY.md) to report a vulnerability privately.
 
-![The Dify Contributor Plaza with the GitHub lookup and its first published 3D figure](docs/design/images/plaza.webp)
+![The Contributor Plaza homepage with a trio of 3D figures and the first-contribution lookup](docs/design/images/plaza.webp)
 
 ## Make a figure
 
@@ -12,14 +12,21 @@ Enter a GitHub username to see their earliest public issue, pull request, or def
 
 Build a figure in the Head, Outfit, and Accessories tabs. Each part has its own color palette. Take the figure for a spin, join the current visit’s crowd, or share a link that opens with the same parts and colors. The studio is available in English, Simplified Chinese, and Japanese.
 
-![The 3D figure studio with the satin vinyl finish, beveled pedestal, and hair controls](docs/design/images/studio.webp)
+![The Figure Studio with the live preview, share controls, and hairstyle picker](docs/design/images/studio.webp)
 
 Choose **Share on X** to preview the post and figure image. Send both through your device’s share menu if it supports files, or download the JPEG and attach it in the prefilled X composer. Published profiles also provide a personalized link preview when they have a saved figure image. A shared link opens the figure alongside the original GitHub contribution when indexed and gives visitors a way to find their own first contribution. The PNG export includes the Dify logo. A contribution lookup adds the GitHub handle, first contribution reference, and date to the export. The chronological contributor number appears when the complete index has a match. The 80 mm STL includes a pedestal and opens in a 3D slicer as a single-color model.
 
 <details>
-<summary>See the Japanese mobile layout</summary>
+<summary>See the mobile layouts</summary>
 
-<img src="docs/design/images/mobile.webp" width="365" alt="The Japanese mobile page with the GitHub lookup above the 3D crowd"> <img src="docs/design/images/mobile-studio.webp" width="365" alt="The Japanese mobile studio with the figure visible above the footwear and color controls">
+<img src="docs/design/images/mobile.webp" width="365" alt="The mobile homepage with first-contribution lookup before the figure illustration"> <img src="docs/design/images/mobile-studio.webp" width="365" alt="The mobile Figure Studio with its preview, share controls, and picker tabs">
+
+</details>
+
+<details>
+<summary>See the Release archive</summary>
+
+![Release archive showing the version picker, Dify class photo, and searchable contributor roster](docs/design/images/release-exhibition.webp)
 
 </details>
 
@@ -56,7 +63,7 @@ The plaza shows figures published with permission from D1. Verified Dify contrib
 
 ## Design and assets
 
-The design history includes the [interface and copy refinement](docs/design/ui-refinement.md) and the [character picker specification](docs/design/character-picker.md).
+Read the [exhibition layouts, design tokens, and performance goals](docs/design/exhibition-system.md), the [Plaza visual redesign](docs/design/plaza-visual-redesign.md), and the [character picker specification](docs/design/character-picker.md).
 
 | Version | Specification |
 | --- | --- |

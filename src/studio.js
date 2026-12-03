@@ -25,8 +25,8 @@ export function createStudio(node, logoSource) {
   const { render, renderer } = mountRenderer(node, scene, camera, (width, height) => {
     camera.aspect = width / height
     const compact = height < 320
-    camera.position.set(0, 2.38, compact ? 10.1 : width / height < 0.72 ? 9.4 : 8.3)
-    camera.lookAt(0, compact ? 1.63 : 1.7, 0)
+    camera.position.set(0, 2.38, compact ? 9 : width / height < 0.72 ? 9.4 : 8.3)
+    camera.lookAt(0, compact ? 1.36 : 1.7, 0)
     camera.updateProjectionMatrix()
   })
   const canvas = renderer.domElement

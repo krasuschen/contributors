@@ -5,7 +5,7 @@ import { graduationLanguage } from './graduation-language.js'
 import { graduationReleaseMessages } from './graduation-release-messages.js'
 import { createGraduationScenes } from './graduation-scenes.js'
 import { createGraduationHouse } from './graduation-house.js'
-import { createClaimedAtlas, createGraduationAtlas, drawPortrait } from './graduation-atlas.js'
+import { drawPortrait } from './graduation-stage.js'
 import { loadPublicClaims } from './public-claims.js'
 import { loadGraduationManifest, loadGraduationSnapshot, observeGraduationManifest, resolveGraduationRelease, versionLabel } from './graduation-data.js'
 
@@ -24,13 +24,11 @@ const scenes = createGraduationScenes(index => selectMember(index, true), () => 
 
 const assetBase = new URL('./', document.baseURI).href
 const brandLogo = document.querySelector('.brand img')
-const defaultAtlas = Promise.all([
-  createGraduationAtlas(assetBase).catch(() => null), brandLogo.decode().catch(() => null)
-]).then(([result]) => result)
 const claimsUrl = new URL('/api/claims', document.baseURI)
 let directory
 let pending
 let atlas
+let atlasJob
 let claims = new Map()
 let renderedLooks
 let snapshot
@@ -162,8 +160,18 @@ function photoStatus() {
   return atlas.simplified ? messages.simplified : ''
 }
 
+function loadAtlas() {
+  atlasJob ??= import('./graduation-atlas.js').then(async ({ createGraduationAtlas, createClaimedAtlas }) => {
+    const [fallback] = await Promise.all([
+      createGraduationAtlas(assetBase).catch(() => null), brandLogo.decode().catch(() => null)
+    ])
+    return { fallback, createClaimedAtlas }
+  }).catch(() => ({ fallback: null }))
+  return atlasJob
+}
+
 async function paintPhoto(job, published) {
-  const [fallback, entries] = await Promise.all([defaultAtlas, published])
+  const [{ fallback, createClaimedAtlas }, entries] = await Promise.all([loadAtlas(), published])
   if (pending !== job) return
   if (entries) claims = new Map(entries.map(({ login, figure }) => [login.toLowerCase(), figure]))
   // Only rebuild the scene when a member of this release changes their published look.

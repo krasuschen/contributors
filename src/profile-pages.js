@@ -1,4 +1,5 @@
 import { contributionUrl } from './github.js'
+import { icon } from './icons.js'
 import { imageHeight, imageWidth, profileHost, profileUrl, publicImage, publicProfile, readIndex, validSlug } from './profiles.js'
 import { languages, makeShareUrl, xIntent } from './share.js'
 
@@ -7,19 +8,22 @@ const copy = {
     title: login => `@${login}’s Dify figure`, description: login => `See @${login}’s 3D figure and first public contribution to Dify.`,
     caption: login => `See ${login}’s Dify figure and first contribution to the project.`,
     plaza: 'Contributor Plaza', first: 'First contribution', contributor: 'Contributor', issue: 'Issue', pull: 'Pull request', commit: 'Commit',
-    studio: 'Open in the 3D studio', github: 'GitHub profile', share: 'Share on X', image: 'Download image to attach', view: 'View in 3D', language: 'Language'
+    studio: 'Open in the 3D studio', github: 'GitHub profile', share: 'Share on X', image: 'Download image to attach', view: 'View in 3D', language: 'Language',
+    rotation: 'Rotate figure', left: 'Rotate left', right: 'Rotate right', webgl: 'Enable WebGL to view this figure in 3D.'
   },
   'zh-CN': {
     title: login => `@${login} 的 Dify 小人`, description: login => `看看 @${login} 的 3D 小人和第一次为 Dify 做出的公开贡献。`,
     caption: login => `来看看 ${login} 的 Dify 小人和首次贡献。`,
     plaza: '贡献者广场', first: '首次贡献', contributor: '贡献者', issue: '议题', pull: '拉取请求', commit: '提交',
-    studio: '在 3D 工作室打开', github: 'GitHub 主页', share: '分享到 X', image: '下载图片作为附件', view: '查看 3D 小人', language: '语言'
+    studio: '在 3D 工作室打开', github: 'GitHub 主页', share: '分享到 X', image: '下载图片作为附件', view: '查看 3D 小人', language: '语言',
+    rotation: '旋转小人', left: '向左转', right: '向右转', webgl: '请在浏览器中启用 WebGL，再查看 3D 小人。'
   },
   ja: {
     title: login => `@${login} の Dify フィギュア`, description: login => `@${login} の 3D フィギュアと、Dify への最初の公開コントリビューションを紹介します。`,
     caption: login => `Dify コントリビューター広場で、${login} さんのフィギュアと初めての貢献をチェック。`,
     plaza: 'コントリビューター広場', first: '最初の貢献', contributor: 'コントリビューター', issue: 'Issue', pull: 'プルリクエスト', commit: 'コミット',
-    studio: '3D スタジオで開く', github: 'GitHub プロフィール', share: 'X でシェア', image: '添付用の画像をダウンロード', view: '3D で見る', language: '言語'
+    studio: '3D スタジオで開く', github: 'GitHub プロフィール', share: 'X でシェア', image: '添付用の画像をダウンロード', view: '3D で見る', language: '言語',
+    rotation: 'フィギュアの回転', left: '左に回転', right: '右に回転', webgl: '3D で見るには WebGL を有効にしてください。'
   }
 }
 const labels = { en: 'English', 'zh-CN': '简体中文', ja: '日本語' }
@@ -46,6 +50,7 @@ function page(request, env, origin, language, profile) {
   const studio = makeShareUrl(origin, figure, login, language).href
   const hub = new URL(request.url).origin === origin ? '' : origin
   const draft = new URL(studio).hash
+  const studioLink = html(`${hub}/${draft}`)
   const share = revision
     ? `<a href="${html(xIntent(strings.caption(login), canonical))}" target="_blank" rel="noopener noreferrer">${strings.share}</a> <a href="${html(imagePath)}" download="${html(`dify-${login}.jpg`)}">${strings.image}</a>`
     : `<a href="${html(`${hub}/?share=x${draft}`)}">${strings.share}</a>`
@@ -75,16 +80,39 @@ ${[...languages, 'x-default'].map(lang => `<link rel="alternate" hreflang="${lan
 <script type="application/ld+json">${structured}</script>
 </head>
 <body>
-<header><a href="${hub}/"><img src="${hub}/brand/dify.svg" alt="Dify" width="51"> ${strings.plaza}</a><nav aria-label="${strings.language}">${languages.map(lang => `<a lang="${lang}" href="${html(href(lang))}"${lang === language ? ' aria-current="page"' : ''}>${labels[lang]}</a>`).join(' ')}</nav></header>
-<main>
-<div class="profile-info"><h1>${html(title)}</h1>
-${contribution.number ? `<p class="number">${strings.contributor} #${new Intl.NumberFormat(language).format(contribution.number)}</p>` : ''}
-<section aria-labelledby="first"><h2 id="first">${strings.first}</h2>
-<p>${html(contribution.repository)} · ${strings[contribution.kind]} ${html(ref)} · <time datetime="${html(contribution.date)}">${html(date)}</time></p>
-<a href="${html(source)}">${html(contribution.title)}</a></section>
-<div class="actions"><a class="primary" href="${html(`${hub}/${draft}`)}">${strings.studio}</a><a href="${html(github)}">${strings.github}</a></div></div>
-<figure><div class="figure-viewport" data-figure="${html(draft)}">${revision ? `<img src="${html(imagePath)}" alt="${html(title)}" width="${imageWidth}" height="${imageHeight}"><button type="button" hidden>${strings.view}</button>` : ''}</div>
-<figcaption>${share}</figcaption></figure>
+<header class="profile-header">
+  <div class="profile-shell header-inner">
+    <a class="brand" href="${hub}/"><img src="${hub}/brand/dify.svg" alt="Dify" width="51"><span>${strings.plaza}</span></a>
+    <nav aria-label="${strings.language}">${languages.map(lang => `<a lang="${lang}" href="${html(href(lang))}"${lang === language ? ' aria-current="page"' : ''}>${labels[lang]}</a>`).join(' ')}</nav>
+  </div>
+</header>
+<main class="profile-shell profile-layout">
+  <div class="profile-identity">
+    <h1${login.length > 22 ? ' class="long-handle"' : ''}>${html(title)}</h1>
+    ${contribution.number ? `<p class="number">${strings.contributor} #${new Intl.NumberFormat(language).format(contribution.number)}</p>` : ''}
+  </div>
+  <figure class="profile-figure">
+    <div class="figure-viewport" data-figure="${html(draft)}">
+      ${revision
+        ? `<img src="${html(imagePath)}" alt="${html(title)}" width="${imageWidth}" height="${imageHeight}">`
+        : `<div class="figure-placeholder"><a href="${studioLink}">${strings.studio}</a></div>`}
+      <div class="view-controls" data-view-controls role="group" aria-label="${strings.rotation}" hidden>
+        <button type="button" aria-label="${strings.left}" title="${strings.left}" data-turn="-1">${icon('left', 19)}</button>
+        <button type="button" aria-label="${strings.right}" title="${strings.right}" data-turn="1">${icon('right', 19)}</button>
+      </div>
+    </div>
+    <p class="view-status" data-view-status="${strings.webgl}" role="status"></p>
+    <figcaption>${share}${revision ? ` <button class="open-view" type="button" data-open-view hidden>${strings.view}</button>` : ''}</figcaption>
+  </figure>
+  <div class="profile-details">
+    <section class="contribution" aria-labelledby="first">
+      <h2 id="first">${strings.first}</h2>
+      <p class="record-type">${html(contribution.repository)} · ${strings[contribution.kind]} ${html(ref)}</p>
+      <a class="record-title" href="${html(source)}">${html(contribution.title)}</a>
+      <time datetime="${html(contribution.date)}">${html(date)}</time>
+    </section>
+    <div class="actions"><a class="studio-link" href="${studioLink}">${strings.studio}${icon('right', 16)}</a><a href="${html(github)}">${strings.github}</a></div>
+  </div>
 </main>
 </body></html>`, 'text/html')
 }

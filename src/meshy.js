@@ -3,6 +3,11 @@ import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeom
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { counts, pairedParts, setPartAsset } from './figurine.js'
 
+const manifests = new Map()
+const pending = new Map()
+const fitted = new Set()
+const loader = new GLTFLoader()
+
 export function fitMesh(scene, rotation, minY = -1) {
   scene.rotation.set(...rotation)
   scene.updateMatrixWorld(true)
@@ -78,32 +83,58 @@ function reflectedGeometry(geometry) {
   return reflected
 }
 
-export async function loadParts(base, figure = null) {
-  const response = await fetch(`${base}models/meshy-parts.json`)
-  if (!response.ok) return 0
-  const manifest = await response.json()
-  if (!Array.isArray(manifest)) return 0
-  const loader = new GLTFLoader()
+function fetchModel(path) {
+  return fetch(path, { signal: AbortSignal.timeout(8000) })
+}
+
+function manifestFor(base) {
+  if (!manifests.has(base)) {
+    const request = fetchModel(`${base}models/meshy-parts.json`).then(async response => {
+      if (!response.ok) throw new Error('Model manifest unavailable')
+      const manifest = await response.json()
+      if (!Array.isArray(manifest)) throw new Error('Invalid model manifest')
+      return manifest.filter(entry => {
+        const { part, index, file, rotation = [0, 0, 0] } = entry || {}
+        return Object.hasOwn(counts, part) && Number.isInteger(index) && index >= 0 && index < counts[part] &&
+          file === `${part}-${index}.glb` && Array.isArray(rotation) && rotation.length === 3 && rotation.every(Number.isFinite)
+      })
+    }).catch(() => {
+      manifests.delete(base)
+      return []
+    })
+    manifests.set(base, request)
+  }
+  return manifests.get(base)
+}
+
+function loadPart(base, { part, index, file, minY, rotation = [0, 0, 0] }) {
+  const url = `${base}models/${file}`
+  if (fitted.has(url)) return 1
+  if (!pending.has(url)) {
+    const request = fetchModel(url).then(async response => {
+      if (!response.ok) return 0
+      const gltf = await loader.parseAsync(await response.arrayBuffer(), '')
+      const geometry = fitMesh(gltf.scene, rotation, minY)
+      if (part === 'hair' || part === 'body' || part === 'arms') toCreasedNormals(geometry)
+      setPartAsset(part, index, geometry, pairedParts.has(part) ? reflectedGeometry(geometry) : geometry)
+      fitted.add(url)
+      return 1
+    }).catch(() => 0).finally(() => pending.delete(url))
+    pending.set(url, request)
+  }
+  return pending.get(url)
+}
+
+export async function loadParts(base, selection = null) {
+  const figures = selection && (Array.isArray(selection) ? selection : [selection])
+  if (figures && !figures.length) return 0
+  const manifest = await manifestFor(base)
+  const wanted = figures && new Set(figures.flatMap(figure => Object.keys(counts).map(part => `${part}:${figure[part]}`)))
+  const entries = wanted ? manifest.filter(({ part, index }) => wanted.has(`${part}:${index}`)) : manifest
   let loaded = 0
-  const entries = manifest.filter(entry => entry && (!figure || figure[entry.part] === entry.index))
   for (let i = 0; i < entries.length; i += 4) {
-    await Promise.all(entries.slice(i, i + 4).map(async entry => {
-      const { part, index, file, minY } = entry
-      const rotation = entry.rotation || [0, 0, 0]
-      if (!Object.hasOwn(counts, part) || !Number.isInteger(index) || index < 0 || index >= counts[part] || file !== `${part}-${index}.glb`) return
-      if (!Array.isArray(rotation) || rotation.length !== 3 || rotation.some(angle => !Number.isFinite(angle))) return
-      try {
-        const response = await fetch(`${base}models/${file}`)
-        if (!response.ok) return
-        const gltf = await loader.parseAsync(await response.arrayBuffer(), '')
-        const geometry = fitMesh(gltf.scene, rotation, minY)
-        if (part === 'hair' || part === 'body' || part === 'arms') toCreasedNormals(geometry)
-        setPartAsset(part, index, geometry, pairedParts.has(part) ? reflectedGeometry(geometry) : geometry)
-        loaded++
-      } catch {
-        return
-      }
-    }))
+    const results = await Promise.all(entries.slice(i, i + 4).map(entry => loadPart(base, entry)))
+    loaded += results.reduce((count, result) => count + result, 0)
   }
   return loaded
 }

@@ -112,6 +112,10 @@ test('a verified contributor can publish and update a crawlable profile at one p
   assert.match(markup, /https:\/\/github.com\/langgenius\/dify\/pull\/42/)
   assert.match(markup, /&lt;script&gt;Fix &amp; test the studio&lt;\/script&gt;/)
   assert.doesNotMatch(markup, /<script>Fix/)
+  assert.match(markup, /data-view-controls role="group" aria-label="フィギュアの回転" hidden/)
+  assert.match(markup, /aria-label="左に回転"[^>]+data-turn="-1"/)
+  assert.match(markup, /aria-label="右に回転"[^>]+data-turn="1"/)
+  assert.match(markup, /data-open-view hidden>3D で見る<\/button>/)
   const imagePath = `/figures/crafter/${first.revision}.jpg`
   for (const [query, caption, attachmentLabel] of [
     ['', 'See crafter’s Dify figure and first contribution to the project.', 'Download image to attach'],
@@ -160,6 +164,7 @@ test('a verified contributor can publish and update a crawlable profile at one p
   assert.equal(legacyPage.status, 200)
   const legacyMarkup = await legacyPage.text()
   const legacyStudio = makeShareUrl(origin, initial, 'legacy', 'en')
+  assert.ok(legacyMarkup.includes(`<div class="figure-placeholder"><a href="/${legacyStudio.hash.replaceAll('&', '&amp;')}">Open in the 3D studio</a></div>`))
   legacyStudio.searchParams.set('share', 'x')
   assert.ok(legacyMarkup.includes(`<figcaption><a href="${(legacyStudio.pathname + legacyStudio.search + legacyStudio.hash).replaceAll('&', '&amp;')}">Share on X</a>`))
   assertImageCard(legacyMarkup, `${origin}/brand/share-preview.jpg`)

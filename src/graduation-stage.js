@@ -21,6 +21,12 @@ export function drawGraduationFigure(ctx, sprites, tile, x, y, w, h) {
     tileWidth, tileHeight, x, y, w, h)
 }
 
+export function drawPortrait(canvas, { sheet, tile }) {
+  const ctx = canvas.getContext('2d')
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  drawGraduationFigure(ctx, sheet, tile, 0, 0, canvas.width, canvas.height)
+}
+
 export function drawDifyLogo(ctx, logo, x, y, width) {
   if (logo?.naturalWidth) ctx.drawImage(logo, x, y, width, width * logo.naturalHeight / logo.naturalWidth)
 }

@@ -1,8 +1,8 @@
 import * as T from 'three'
-import { partColorFields } from './options.js'
-import { palettes } from './selection.js'
+import { partColor, pupil, rubber } from './figure-colors.js'
 
 export { counts, fields, initial, legacyFields, normalizeFigure, overrideColorFields, palettes, parts, randomFigure } from './selection.js'
+export { partColor } from './figure-colors.js'
 
 export const pairedParts = new Set(['eyes', 'ears', 'arms', 'shoes'])
 const sphere = new T.SphereGeometry(1, 20, 14)
@@ -37,9 +37,6 @@ const cheeks = sides.map(side => {
   return geometry
 })
 const skinWhite = '#fff4ed'
-const rubber = '#f0ecff'
-const pupil = '#232039'
-const extraColors = ['#242440', '#242440', '#ffd273', '#f6608f', '#b2c2ff', '#ffd273', '#63dac9']
 const shoeSizes = [[0.218, 0.205, 0.328], [0.215, 0.243, 0.34], [0.22, 0.155, 0.34], [0.212, 0.166, 0.326], [0.232, 0.142, 0.35], [0.23, 0.245, 0.342]]
 const shoeFloor = 0.052
 
@@ -84,22 +81,6 @@ export function makeVinylMaterial(color) {
 function material(color) {
   if (!materials.has(color)) materials.set(color, makeVinylMaterial(color))
   return materials.get(color)
-}
-
-export function partColor(fig, part, selected = fig[partColorFields[part]]) {
-  const color = palettes[partColorFields[part]][selected]
-  if (color) return color
-  const skin = palettes.skin[fig.skin]
-  const outfit = palettes.outfit[fig.outfit]
-  switch (part) {
-    case 'eyes': return pupil
-    case 'nose': return new T.Color(skin).lerp(new T.Color('#ef9e8b'), 0.18).getStyle()
-    case 'mouth': return new T.Color(skin).lerp(new T.Color('#611e3e'), 0.72).getStyle()
-    case 'ears': return skin
-    case 'arms': return outfit
-    case 'shoes': return [rubber, new T.Color(outfit).multiplyScalar(0.44).getStyle(), rubber, outfit, '#ffca62', rubber][fig.shoes]
-    case 'extras': return extraColors[fig.extras]
-  }
 }
 
 export function makeFigure(fig, { primitiveOnly = false, painted = true } = {}) {

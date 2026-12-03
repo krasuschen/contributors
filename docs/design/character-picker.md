@@ -8,7 +8,7 @@ The seventh hair style is Long waves. Its locks fall past the shoulders, frame t
 
 Show the actual Meshy style as a thumbnail with a short name. A check mark and a border identify the selected style. Show one color palette for the active part. Hair, eyes, nose, mouth, ears, clothes, sleeves, shoes, and accessories can all be recolored. The skin tone control still sets the exposed skin. Independent palettes start with a swatch that matches the skin, matches the outfit, or uses the style's original color. Show the accessory palette when an accessory is worn and retain its color when the slot is temporarily empty.
 
-Keep the figure visible on tall phones. Update selected swatches and styles in place so the editor keeps keyboard focus and scroll position. Reset restores the whole figure. Shuffle can choose colors for the individual parts. Returning to a shared figure with the browser's Back button restores its shape and colors. Forward returns to the studio.
+Keep the figure directly above the controls on phones so the preview never covers the picker. Update selected swatches and styles in place so the editor keeps keyboard focus and scroll position. Reset restores the whole figure. Shuffle can choose colors for the individual parts. Returning to a shared figure with the browser's Back button restores its shape and colors. Forward returns to the studio.
 
 ## Preview sheet
 

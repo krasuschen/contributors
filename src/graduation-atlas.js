@@ -1,10 +1,12 @@
 import * as T from 'three'
 import { editions } from './editions.js'
 import { makeFigure, partColor } from './figurine.js'
-import { drawGraduationFigure, spriteIndex } from './graduation-stage.js'
+import { spriteIndex } from './graduation-stage.js'
 import { loadParts } from './meshy.js'
 import { lightScene } from './plaza.js'
 import { counts, initial } from './selection.js'
+
+export { drawPortrait } from './graduation-stage.js'
 
 // Keep sheets small enough for mobile canvases. Tiles use the same baseline on every page.
 const columns = 8
@@ -12,7 +14,6 @@ const rows = 6
 const pageSize = columns * rows
 const tileWidth = 144
 const tileHeight = 168
-const modelLoads = new Map()
 
 function canvas(width, height) {
   const element = document.createElement('canvas')
@@ -73,8 +74,8 @@ async function renderModels(targets, looks, base, signal) {
     renderer.toneMapping = T.ACESFilmicToneMapping
     renderer.toneMappingExposure = 1.06
     // makeFigure also builds any part whose GLB did not load.
-    if (!modelLoads.has(base)) modelLoads.set(base, loadParts(base).catch(() => 0))
-    await modelLoads.get(base)
+    await loadParts(base, looks.map(({ figure }) => figure))
+    signal?.throwIfAborted()
     const scene = new T.Scene()
     lightScene(scene)
     const group = new T.Group()
@@ -191,10 +192,4 @@ export async function createClaimedAtlas(base, fallback, contributors, claims, s
       return sprites[byLogin.get(login?.toLowerCase())] ?? fallback.spriteFor(login, index)
     }
   }
-}
-
-export function drawPortrait(canvas, { sheet, tile }) {
-  const ctx = canvas.getContext('2d')
-  ctx.clearRect(0, 0, canvas.width, canvas.height)
-  drawGraduationFigure(ctx, sheet, tile, 0, 0, canvas.width, canvas.height)
 }

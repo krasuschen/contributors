@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { Box3, PerspectiveCamera, Vector3 } from 'three'
 import { framePlazaCamera } from '../src/plaza.js'
 
-function assertFiguresInFrame(camera, bounds, width, height, topInset = 0) {
-  framePlazaCamera(camera, bounds, width, height, topInset)
+function assertFiguresInFrame(camera, bounds, width, height, bottomInset = 0) {
+  framePlazaCamera(camera, bounds, width, height, bottomInset)
   camera.updateMatrixWorld()
 
   bounds.forEach(({ min, max }, index) => {
@@ -15,8 +15,8 @@ function assertFiguresInFrame(camera, bounds, width, height, topInset = 0) {
           const context = `figure ${index + 1} at ${width}×${height}`
           const screenY = (1 - point.y) * height / 2
           assert.ok(Math.abs(point.x) < 0.95, `horizontal framing for ${context}`)
-          assert.ok(screenY >= Math.max(height * 0.14, topInset), `top padding for ${context}`)
-          assert.ok(screenY <= height * 0.86, `bottom padding for ${context}`)
+          assert.ok(screenY >= height * 0.14, `top padding for ${context}`)
+          assert.ok(screenY <= height - Math.max(height * 0.14, bottomInset), `bottom padding for ${context}`)
           assert.ok(point.z >= -1 && point.z <= 1, `clipping planes for ${context}`)
         }
       }
