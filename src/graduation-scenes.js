@@ -13,7 +13,7 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onExportEr
   const download = get('download'), motion = get('toggle-walk')
   const tabs = [...get('scene-tabs').querySelectorAll('[role="tab"]')]
   const stories = new Map()
-  const options = { language, onMember, onReview, subscribeMerges, loadSnapshot }
+  const options = { language, onMember, onHouse, onReview, subscribeMerges, loadSnapshot }
   const factories = { premiere: createPremiere, relay: createRelay }
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   let paused = reducedMotion.matches

@@ -1,5 +1,18 @@
 import { githubId } from './github.js'
 
+export function reviewLink(href, tag, number) {
+  const url = new URL(href)
+  url.searchParams.set('release', tag)
+  url.searchParams.set('review', String(number))
+  return url
+}
+
+export function linkedReviewNumber(url) {
+  const value = url.searchParams.get('review')
+  const number = Number(value)
+  return /^[1-9]\d*$/.test(value) && Number.isSafeInteger(number) ? number : null
+}
+
 export function roundtableCast(record, submitted) {
   const people = []
   function participant(login, rawId, missing) {

@@ -3,7 +3,22 @@ import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { graduationApi } from '../src/graduation-api.js'
-import { fetchReviewPage, roundtableCast, roundtableSeats } from '../src/graduation-roundtable-data.js'
+import { fetchReviewPage, linkedReviewNumber, reviewLink, roundtableCast, roundtableSeats } from '../src/graduation-roundtable-data.js'
+
+test('review links stay in the selected release and language and reject invalid PR numbers', () => {
+  const page = new URL('https://plaza.example/graduation.html?lang=ja&scene=premiere')
+  const link = reviewLink(page, '1.0.0', 14412)
+  assert.equal(link.origin + link.pathname, page.origin + page.pathname)
+  assert.equal(link.searchParams.get('release'), '1.0.0')
+  assert.equal(link.searchParams.get('lang'), 'ja')
+  assert.equal(link.searchParams.get('scene'), 'premiere')
+  assert.equal(linkedReviewNumber(link), 14412)
+  assert.equal(linkedReviewNumber(page), null)
+  for (const value of ['0', '14412x', '4.1', '-2', '1e3', '9007199254740992']) {
+    link.searchParams.set('review', value)
+    assert.equal(linkedReviewNumber(link), null)
+  }
+})
 
 const repository = 'langgenius/dify'
 const release = { tag: '1.0.0', base: null, updatedAt: '2025-02-28', publishedAt: '2025-02-28' }

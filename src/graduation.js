@@ -8,6 +8,7 @@ import { createGraduationHouse } from './graduation-house.js'
 import { createClaimedAtlas, createGraduationAtlas, drawPortrait } from './graduation-atlas.js'
 import { createMergeFeed } from './graduation-merge-feed.js'
 import { createRoundtable } from './graduation-roundtable.js'
+import { linkedReviewNumber, reviewLink } from './graduation-roundtable-data.js'
 import { claimForMember, indexClaims, loadPublicClaims } from './public-claims.js'
 import { loadGraduationManifest, loadGraduationSnapshot, observeGraduationManifest, resolveGraduationRelease, versionLabel } from './graduation-data.js'
 
@@ -20,16 +21,33 @@ const search = get('search')
 const release = get('release')
 const status = get('status')
 const feed = createMergeFeed()
+let openedReview
+
+function dismissReview() {
+  openedReview = null
+  const url = new URL(location.href)
+  if (!url.searchParams.has('review')) return
+  url.searchParams.delete('review')
+  history.replaceState(history.state, '', url)
+}
+
 const roundtable = createRoundtable({
   language: graduationLanguage,
+  onDismiss: dismissReview,
   async getAtlas(members, signal) {
     const [baseAtlas, published] = await Promise.all([defaultAtlas, currentClaims])
     signal.throwIfAborted()
     return baseAtlas && createClaimedAtlas(assetBase, baseAtlas, members, published || claims, signal)
   }
 })
-const onReview = (record, trigger) => { if (snapshot) roundtable.open(record, snapshot, trigger) }
-const house = createGraduationHouse(get('open-house'), graduationLanguage, feed, onReview)
+function onReview(record, trigger) {
+  if (!snapshot) return
+  openedReview = record.number
+  // Keep a pinned release shareable, and preserve "follow latest" on unpinned visits.
+  if (release.value) history.replaceState(history.state, '', reviewLink(location.href, snapshot.tag, record.number))
+  roundtable.open(record, snapshot, trigger)
+}
+const house = createGraduationHouse(get('open-house'), graduationLanguage, feed, onReview, dismissReview)
 const scenes = createGraduationScenes({
   onMember: index => selectMember(index, true), onHouse: house.open, onReview,
   onExportError: message => { status.textContent = message },
@@ -48,7 +66,7 @@ let atlas
 let claims = indexClaims()
 let currentClaims, lastPublication
 let renderedLooks
-let snapshot
+let snapshot, displayedEntry
 let selected = 0
 let ranks = []
 let ties = new Map()
@@ -109,15 +127,35 @@ function releaseHeading(entry) {
   return `Dify ${versionLabel(entry.tag)} · ${messages.published(date)}`
 }
 
+function openLinkedReview(entry) {
+  const locationUrl = new URL(location.href)
+  if (!locationUrl.searchParams.has('review')) return
+  const number = linkedReviewNumber(locationUrl)
+  if (!number) return dismissReview()
+  if (openedReview === number) return
+  openedReview = number
+  const note = entry.prs?.find(pr => pr.number === number)
+  house.openForPR(number, get('open-house'), note?.url)
+}
+
 function showReleaseNotes(entry) {
+  displayedEntry = entry
   const { repository, tag, contributors, countedCommits } = snapshot
   get('release-link').href = `https://github.com/${repository}/releases/tag/${encodeURIComponent(tag)}`
   get('summary').textContent = `${releaseHeading(entry)} · ${messages.contributions(contributors.length, countedCommits)}`
   const prs = entry.prs || []
   const links = prs.map(({ number, url }) => {
     const link = document.createElement('a')
-    link.href = url
+    link.href = reviewLink(location.href, tag, number).href
     link.textContent = `#${number}`
+    link.setAttribute('aria-haspopup', 'dialog')
+    link.addEventListener('click', event => {
+      if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      // The note can reference a PR whose merge belongs to a different release.
+      // Resolve it against the verified feed before opening its roundtable.
+      house.openForPR(number, link, url)
+    })
     return link
   })
   get('release-pr-links').replaceChildren(...links.flatMap(link => [link, ' ']))
@@ -128,13 +166,17 @@ function showReleaseNotes(entry) {
 function showRoster(data, entry) {
   const previous = snapshot?.contributors[selected]
   const sameRelease = snapshot?.tag === data.tag && snapshot?.repository === data.repository
+  const sameRange = sameRelease && snapshot.baseSha === data.baseSha && snapshot.headSha === data.headSha
   const scroll = sameRelease ? list.scrollTop : 0
   if (!sameRelease) {
     search.value = ''
     get('release-prs').open = false
   }
   scenes.clear()
-  if (!sameRelease) roundtable.close()
+  if (!sameRange) {
+    roundtable.close()
+    openedReview = null
+  }
   renderedLooks = undefined
   atlas = undefined
   portrait.getContext('2d')?.clearRect(0, 0, portrait.width, portrait.height)
@@ -230,6 +272,8 @@ function syncOptions(releases) {
 
 function clearPhoto() {
   snapshot = null
+  displayedEntry = null
+  openedReview = null
   renderedLooks = undefined
   roundtable.close()
   scenes.clear()
@@ -260,7 +304,10 @@ async function selectFromUrl() {
   }
   release.value = requested ? entry.tag : ''
   const key = JSON.stringify([repository, entry.tag, entry.base, entry.updatedAt])
-  if (pending?.key === key) return
+  if (pending?.key === key) {
+    if (displayedEntry?.tag === entry.tag && snapshot?.repository === repository) openLinkedReview(displayedEntry)
+    return
+  }
   pending?.controller.abort()
   const job = { key, controller: new AbortController() }
   pending = job
@@ -293,6 +340,7 @@ async function selectFromUrl() {
       showRoster(result.snapshot, result.entry)
       status.textContent = photoStatus()
     }
+    openLinkedReview(result.entry)
     await paintPhoto(job, published)
     if (pending !== job) return
     status.textContent = photoStatus()
@@ -308,12 +356,18 @@ async function selectFromUrl() {
 
 release.addEventListener('change', () => {
   const url = new URL(location.href)
+  url.searchParams.delete('review')
   if (release.value) url.searchParams.set('release', release.value)
   else url.searchParams.delete('release')
   history.pushState(null, '', url)
   selectFromUrl()
 })
-window.addEventListener('popstate', selectFromUrl)
+window.addEventListener('popstate', () => {
+  openedReview = null
+  roundtable.close()
+  house.close()
+  selectFromUrl()
+})
 search.addEventListener('input', () => { if (snapshot) renderRows() })
 list.addEventListener('click', event => {
   const row = event.target.closest('.member')

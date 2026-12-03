@@ -214,7 +214,11 @@ function layer(x, y, w, h, depth, paint) {
   const ctx = image.getContext('2d')
   ctx.translate(-x, -y)
   paint(ctx)
-  return { image, x, y, depth }
+  return { image, x, y, depth, contains: (px, py) => opaque(image, px - x, py - y) }
+}
+
+export function createPlazaCottage(language) {
+  return layer(673, 48, 399, 381, point(0.83, 0.29)[1], ctx => cottage(ctx, sceneMessages[language].house))
 }
 
 function walkable(u, v) {
@@ -288,7 +292,7 @@ export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHou
     floor(ctx)
     drawDifyLogo(ctx, logo, 54, 42, 172)
   })
-  const house = layer(673, 48, 399, 381, point(0.83, 0.29)[1], ctx => cottage(ctx, sceneMessages[language].house))
+  const house = createPlazaCottage(language)
   const props = [house]
   for (const [i, [u, v]] of planted.entries()) {
     const [x, y] = point(u, v)
@@ -386,7 +390,7 @@ export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHou
     for (let i = items.length - 1; i >= 0; i--) {
       const p = items[i]
       if (p.image) {
-        if (opaque(p.image, x - p.x, y - p.y)) return p
+        if (p.contains(x, y)) return p
       } else {
         const u = 0.5 + (p.flip ? -1 : 1) * (x - p.x) / (p.h * tileRatio)
         const v = 1 + (y - p.feet) / p.h
@@ -439,4 +443,4 @@ export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHou
   }
 }
 
-export { floor as drawPlazaFloor, cottage as drawPlazaCottage, point as plazaPoint }
+export { floor as drawPlazaFloor, point as plazaPoint }

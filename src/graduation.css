@@ -1,5 +1,6 @@
 @import './graduation-premiere.css';
 @import './graduation-relay.css';
+@import './graduation-house.css';
 
 .graduation-toolbar { flex-wrap: wrap; }
 .graduation-toolbar .studio-buttons { align-items: center; }

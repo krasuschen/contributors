@@ -48,7 +48,7 @@ document.querySelector('#app').innerHTML = `
             <button type="button" class="picker-tab" role="tab" data-scene="premiere" id="premiere-tab" aria-controls="premiere-view" aria-selected="false" tabindex="-1">${scene.premiere}</button>
             <button type="button" class="picker-tab" role="tab" data-scene="relay" id="relay-tab" aria-controls="relay-view" aria-selected="false" tabindex="-1">${scene.relay}</button>
           </div>
-          <button type="button" class="soft" id="open-house" disabled>${icon('house', 17)}${scene.house}</button>
+          <button type="button" class="soft" id="open-house" disabled>${icon('house', 17)}${view.reviewPicker}</button>
         </div>
         <div role="tabpanel" id="wander-view" aria-labelledby="wander-tab">
           <canvas id="wander-stage" width="1200" height="700" aria-label="${view.plazaCanvas}">${view.plazaCanvas}</canvas>

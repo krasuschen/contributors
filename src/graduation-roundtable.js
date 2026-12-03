@@ -4,7 +4,7 @@ import { roundtableMessages } from './graduation-roundtable-messages.js'
 import { icon } from './icons.js'
 import './graduation-roundtable.css'
 
-export function createRoundtable({ language, getAtlas }) {
+export function createRoundtable({ language, getAtlas, onDismiss }) {
   const copy = roundtableMessages[language]
   const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
   const dialog = document.createElement('dialog')
@@ -13,7 +13,7 @@ export function createRoundtable({ language, getAtlas }) {
   dialog.setAttribute('aria-labelledby', 'roundtable-title')
   dialog.innerHTML = `
     <div class="share-dialog-heading">
-      <div><h2 id="roundtable-title">${copy.title}</h2><a class="result-link roundtable-pr" target="_blank" rel="noopener noreferrer"></a></div>
+      <div><h2 id="roundtable-title">${copy.title}</h2><strong class="roundtable-pr"></strong></div>
       <form method="dialog"><button class="soft share-close" aria-label="${copy.close}" autofocus>${icon('close')}</button></form>
     </div>
     <div class="roundtable-room">
@@ -27,11 +27,11 @@ export function createRoundtable({ language, getAtlas }) {
       <select aria-label="${copy.timeline}"></select>
     </div>
     <article class="roundtable-review" aria-live="polite" aria-atomic="true"><strong></strong><time class="share-help"></time><p></p>
-      <a class="text-link" target="_blank" rel="noopener noreferrer">${copy.source}</a></article>
+      <a class="text-link" target="_blank" rel="noopener noreferrer"></a></article>
     <p class="lookup-help" role="status"></p><button class="text-button roundtable-retry" hidden>${copy.retry}</button>`
   document.body.append(dialog)
   const find = selector => dialog.querySelector(selector)
-  const prLink = find('.roundtable-pr'), card = find('.roundtable-card'), seats = find('.roundtable-people')
+  const title = find('.roundtable-pr'), card = find('.roundtable-card'), seats = find('.roundtable-people')
   const controls = find('.roundtable-controls'), timeline = find('select'), play = find('.roundtable-play')
   const back = find('.roundtable-back'), forward = find('.roundtable-forward')
   const article = find('article'), heading = article.querySelector('strong'), time = article.querySelector('time')
@@ -112,7 +112,8 @@ export function createRoundtable({ language, getAtlas }) {
     time.dateTime = event?.submittedAt || ''
     time.textContent = event ? copy.submitted + ' ' + date.format(new Date(event.submittedAt)) + ' UTC' : ''
     body.textContent = event ? event.excerpt || copy.noBody : session.record.title
-    link.href = prLink.href + (event ? '#pullrequestreview-' + event.id : '')
+    link.href = session.url + (event ? '#pullrequestreview-' + event.id : '')
+    link.textContent = event ? copy.reviewSource : copy.prSource
     back.disabled = selected <= -1
     forward.disabled = selected + 1 >= cast.reviews.length
     controls.hidden = !cast.reviews.length
@@ -205,13 +206,16 @@ export function createRoundtable({ language, getAtlas }) {
   retry.addEventListener('click', load)
   dialog.addEventListener('close', () => {
     if (dialog.open) return
+    const userDismissed = Boolean(session)
     shutdown()
+    if (!userDismissed) return
     let target = opener
     if (!target?.isConnected && parentDialog?.open && opener?.dataset.number) {
       // A progressive cottage refresh can replace the invoking row while this dialog is open.
       target = [...parentDialog.querySelectorAll('button[data-number]')].find(button => button.dataset.number === opener.dataset.number)
     }
     if (target?.isConnected) target.focus({ preventScroll: true })
+    onDismiss?.()
   })
 
   return {
@@ -221,7 +225,7 @@ export function createRoundtable({ language, getAtlas }) {
         opener = trigger
         parentDialog = opener?.closest('dialog')
       }
-      session = { record, snapshot, controller: new AbortController() }
+      session = { record, snapshot, url: 'https://github.com/' + snapshot.repository + '/pull/' + record.number, controller: new AbortController() }
       submitted = new Map()
       selected = -1
       page = 1
@@ -229,8 +233,7 @@ export function createRoundtable({ language, getAtlas }) {
       cast = atlas = atlasKey = undefined
       seats.replaceChildren()
       seatNodes.clear()
-      prLink.textContent = '#' + record.number + ' · ' + record.title
-      prLink.href = 'https://github.com/' + snapshot.repository + '/pull/' + record.number
+      title.textContent = '#' + record.number + ' · ' + record.title
       card.textContent = '#' + record.number
       if (!dialog.open) dialog.showModal()
       refreshCast()
