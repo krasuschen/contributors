@@ -214,7 +214,11 @@ function layer(x, y, w, h, depth, paint) {
   const ctx = image.getContext('2d')
   ctx.translate(-x, -y)
   paint(ctx)
-  return { image, x, y, depth }
+  return { image, x, y, depth, contains: (px, py) => opaque(image, px - x, py - y) }
+}
+
+export function createPlazaCottage(language) {
+  return layer(673, 48, 399, 381, point(0.83, 0.29)[1], ctx => cottage(ctx, sceneMessages[language].house))
 }
 
 function walkable(u, v) {
@@ -267,7 +271,7 @@ function walkers(contributors, atlas, size, props) {
     sites.push({ u, v, x, depth: y, room: Infinity, weight: blocked ? 0.24 : 1 })
   }
   let next = 0
-  return contributors.map(({ login }, index) => {
+  return contributors.map(({ login, githubId }, index) => {
     const [{ u, v, x, depth }] = sites.splice(next, 1)
     let best = -1
     for (const [i, site] of sites.entries()) {
@@ -279,7 +283,7 @@ function walkers(contributors, atlas, size, props) {
       }
     }
     return {
-      u, v, login, index, sprite: atlas.spriteFor(login, index), speed: 18 + Math.random() * 23,
+      u, v, login, index, sprite: atlas.spriteFor(login, index, githubId), speed: 18 + Math.random() * 23,
       phase: Math.random() * Math.PI * 2, remaining: 0, wait: Math.random() * 0.65, flip: false
     }
   })
@@ -308,7 +312,7 @@ export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHou
     floor(ctx)
     drawDifyLogo(ctx, logo, 54, 42, 172)
   })
-  const house = layer(673, 48, 399, 381, point(0.83, 0.29)[1], ctx => cottage(ctx, sceneMessages[language].house))
+  const house = createPlazaCottage(language)
   const props = [house]
   for (const [i, [u, v]] of planted.entries()) {
     const [x, y] = point(u, v)
@@ -406,7 +410,7 @@ export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHou
     for (let i = items.length - 1; i >= 0; i--) {
       const p = items[i]
       if (p.image) {
-        if (opaque(p.image, x - p.x, y - p.y)) return p
+        if (p.contains(x, y)) return p
       } else {
         const u = 0.5 + (p.flip ? -1 : 1) * (x - p.x) / (p.h * tileRatio)
         const v = 1 + (y - p.feet) / p.h
@@ -440,6 +444,10 @@ export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHou
   paint()
   schedule()
   return {
+    setAtlas(next) {
+      for (const p of people) p.sprite = next.spriteFor(p.login, p.index, snapshot.contributors[p.index].githubId)
+      paint()
+    },
     select(index) { selected = index; paint() },
     setPaused(value) { paused = value; schedule() },
     dispose() {
@@ -454,3 +462,5 @@ export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHou
     }
   }
 }
+
+export { floor as drawPlazaFloor, point as plazaPoint }

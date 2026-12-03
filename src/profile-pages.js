@@ -3,6 +3,7 @@ import { icon } from './icons.js'
 import { imageHeight, imageWidth, profileHost, profileUrl, publicImage, publicProfile, readIndex, validSlug } from './profiles.js'
 import { recoveryPage } from './recovery-page.js'
 import { languages, makeShareUrl, xIntent } from './share.js'
+import { siteNavigation } from './site-navigation.js'
 
 const copy = {
   en: {
@@ -85,7 +86,8 @@ ${[...languages, 'x-default'].map(lang => `<link rel="alternate" hreflang="${lan
 <a class="profile-skip" href="#profile-content">${strings.skip}</a>
 <header class="profile-header">
   <div class="profile-shell header-inner">
-    <a class="brand" href="${hub}/"><img src="${hub}/brand/dify.svg" alt="Dify" width="51"><span>${strings.plaza}</span></a>
+    <a class="brand" href="${hub}/?lang=${language}"><img src="${hub}/brand/dify.svg" alt="Dify" width="51"><span>${strings.plaza}</span></a>
+    ${siteNavigation({ language, url: new URL(request.url), hubUrl: new URL('/', origin) })}
     <nav aria-label="${strings.language}">${languages.map(lang => `<a lang="${lang}" href="${html(href(lang))}"${lang === language ? ' aria-current="page"' : ''}>${labels[lang]}</a>`).join(' ')}</nav>
   </div>
 </header>

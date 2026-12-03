@@ -1,0 +1,92 @@
+// The cottage and premiere share one release-scoped request and polling timer.
+export function createMergeFeed() {
+  const listeners = new Set()
+  let release, revision, request, timer, resumeAt = 0
+  let state = { status: 'loading', records: [] }
+
+  function publish(next) {
+    state = next
+    for (const listen of [...listeners]) listen(state)
+  }
+
+  function stop() {
+    clearTimeout(timer)
+    timer = undefined
+    request?.abort()
+    request = undefined
+  }
+
+  function schedule() {
+    if (!release || !listeners.size || request || timer || state.status === 'ready') return
+    const remaining = resumeAt - Date.now()
+    if (remaining > 0) {
+      timer = setTimeout(() => { timer = undefined; schedule() }, remaining)
+    } else {
+      load()
+    }
+  }
+
+  async function load() {
+    const job = new AbortController()
+    request = job
+    try {
+      const response = await fetch('/api/graduation/releases/' + encodeURIComponent(release.tag) + '/merges', {
+        cache: 'no-store', signal: AbortSignal.any([job.signal, AbortSignal.timeout(75000)])
+      })
+      if (request !== job) return
+      const wait = Math.min(3600, Math.max(0, Number(response.headers.get('Retry-After')) || 0))
+      let next
+      if (response.status === 503 && wait) {
+        next = { status: 'pending', records: state.records, retryAfter: wait }
+      } else {
+        if (!response.ok) throw new Error('Merge records unavailable')
+        const data = await response.json()
+        if (request !== job) return
+        if (!['pending', 'ready'].includes(data?.status) || !Array.isArray(data.records) ||
+          data.records.some(pr => !Number.isSafeInteger(pr?.number) || pr.number <= 0 ||
+            pr.url !== `https://github.com/${release.repository}/pull/${pr.number}` ||
+            typeof pr.title !== 'string' || !Number.isFinite(Date.parse(pr.mergedAt)))) {
+          throw new Error('Invalid merge record')
+        }
+        const verified = new Map((data.status === 'pending' ? state.records : []).map(pr => [pr.number, pr]))
+        for (const pr of data.records) verified.set(pr.number, pr)
+        const records = [...verified.values()].sort((a, b) => Date.parse(b.mergedAt) - Date.parse(a.mergedAt) || b.number - a.number)
+        next = { status: data.status, records, retryAfter: wait }
+      }
+      resumeAt = next.status === 'pending' ? Date.now() + (wait || 3) * 1000 : 0
+      publish(next)
+    } catch {
+      if (request === job) publish({ status: 'error', records: state.records })
+    } finally {
+      if (request === job) {
+        request = undefined
+        if (state.status === 'pending') schedule()
+      }
+    }
+  }
+
+  return {
+    setRelease(next, updatedAt) {
+      const key = next && JSON.stringify([next.repository, next.tag, next.baseSha, next.headSha, updatedAt])
+      if (revision === key) return
+      stop()
+      release = next
+      revision = key
+      resumeAt = 0
+      publish({ status: 'loading', records: [] })
+      schedule()
+    },
+    subscribe(listen) {
+      listeners.add(listen)
+      listen(state)
+      schedule()
+      return () => {
+        listeners.delete(listen)
+        if (!listeners.size) stop()
+      }
+    },
+    retry() {
+      if (state.status === 'error' || state.status === 'pending') schedule()
+    }
+  }
+}

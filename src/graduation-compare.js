@@ -1,3 +1,5 @@
+import { githubId } from './github.js'
+
 // Aggregation is shared by the Node snapshot generator and the resumable Worker.
 export function createTally(previous = {}) {
   return {
@@ -5,7 +7,10 @@ export function createTally(previous = {}) {
     countedCommits: previous.countedCommits ?? 0,
     unattributedCommits: previous.unattributedCommits ?? 0,
     botCommits: previous.botCommits ?? 0,
-    contributors: new Map((previous.contributors || []).map(item => [item.login.toLowerCase(), item]))
+    contributors: new Map((previous.contributors || []).map(item => {
+      const key = githubId(item.githubId) ? 'id:' + item.githubId : item.login.toLowerCase()
+      return [key, item]
+    }))
   }
 }
 
@@ -20,8 +25,19 @@ export function addCommits(tally, commits, recordSha) {
       tally.unattributedCommits++
     } else {
       tally.countedCommits++
-      const key = author.login.toLowerCase()
-      const contributor = tally.contributors.get(key) ?? { login: author.login, count: 0, url: commit.html_url }
+      const loginKey = author.login.toLowerCase()
+      const id = githubId(author.id)
+      const key = id ? 'id:' + id : loginKey
+      // A pre-upgrade checkpoint can still contain counts keyed by login.
+      const legacy = tally.contributors.get(loginKey)
+      const contributor = tally.contributors.get(key) ?? legacy
+        ?? { login: author.login, count: 0, url: commit.html_url }
+      if (id) {
+        if (legacy && legacy !== contributor) contributor.count += legacy.count
+        contributor.githubId = id
+        contributor.login = author.login
+        tally.contributors.delete(loginKey)
+      }
       contributor.count++
       tally.contributors.set(key, contributor)
     }

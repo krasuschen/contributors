@@ -1,5 +1,6 @@
 import { graduationDataPath, snapshotPath } from './graduation-data.js'
 import { isGraduationTag } from './graduation-releases.js'
+import { githubId } from './github.js'
 
 export const releaseDirectoryPath = 'data/release-directory.json'
 export const releasePhotosPath = 'data/release-photos.json'
@@ -41,17 +42,23 @@ export function validPreparedPhoto(data, repository, entry) {
   const counts = [data.totalCommits, data.countedCommits, data.unattributedCommits, data.botCommits]
   if (!counts.every(n => Number.isSafeInteger(n) && n >= 0) ||
       data.totalCommits !== data.countedCommits + data.unattributedCommits + data.botCommits) return false
-  const logins = new Set()
+  const ids = new Set()
+  const handles = new Map()
   const commitPrefix = repoUrl + '/commit/'
   let sum = 0
   let previousCount = Infinity
   for (const member of data.contributors) {
-    if (typeof member?.login !== 'string' || !member.login || logins.has(member.login.toLowerCase()) ||
+    if (typeof member?.login !== 'string' || !member.login ||
         !Number.isSafeInteger(member.count) || member.count <= 0 || member.count > previousCount ||
         typeof member.url !== 'string' || !member.url.startsWith(commitPrefix) ||
         !shaPattern.test(member.url.slice(commitPrefix.length))) return false
     previousCount = member.count
-    logins.add(member.login.toLowerCase())
+    const id = githubId(member.githubId)
+    const handle = member.login.toLowerCase()
+    // Old photos have only handles. A reused handle is unambiguous when both IDs are known.
+    if ((id && ids.has(id)) || (handles.has(handle) && (!id || !handles.get(handle)))) return false
+    if (id) ids.add(id)
+    handles.set(handle, id)
     sum += member.count
   }
   return sum === data.countedCommits

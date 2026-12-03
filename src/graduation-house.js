@@ -4,16 +4,16 @@ import { isGraduationTag } from './graduation-releases.js'
 import { repositoryPattern } from './github.js'
 import { icon } from './icons.js'
 import { keepDialogFocus } from './dialog-focus.js'
-import './graduation-house.css'
 
-function recordRow(record, strings, mergedTime) {
+function recordRow(record, strings, mergedTime, onReview) {
   const row = document.createElement('li')
-  const link = document.createElement('a')
-  link.className = 'house-record'
-  link.href = record.url
-  link.target = '_blank'
-  link.rel = 'noopener noreferrer'
-  link.dataset.number = String(record.number)
+  const review = document.createElement('button')
+  review.type = 'button'
+  review.className = 'house-record house-review'
+  review.dataset.number = String(record.number)
+  review.setAttribute('aria-haspopup', 'dialog')
+  review.setAttribute('aria-controls', 'graduation-roundtable')
+  review.addEventListener('click', () => onReview(record, review))
   const number = document.createElement('span')
   number.className = 'house-record-number'
   number.textContent = '#' + record.number
@@ -30,13 +30,22 @@ function recordRow(record, strings, mergedTime) {
   detail.append(title, meta)
   const arrow = document.createElement('span')
   arrow.className = 'house-record-arrow'
-  arrow.innerHTML = icon('right', 16)
-  link.append(number, detail, arrow)
-  row.append(link)
+  arrow.textContent = strings.roundtable
+  arrow.insertAdjacentHTML('beforeend', icon('right', 16))
+  review.append(number, detail, arrow)
+  const source = document.createElement('a')
+  source.className = 'house-record-source'
+  source.href = record.url
+  source.target = '_blank'
+  source.rel = 'noopener noreferrer'
+  source.dataset.number = String(record.number)
+  source.textContent = strings.github
+  source.setAttribute('aria-label', strings.github + ' · #' + record.number)
+  row.append(review, source)
   return row
 }
 
-export function createGraduationHouse(trigger, language = 'zh-CN') {
+export function createGraduationHouse(trigger, language, feed, onReview, onClose, { onOpen, releasePicker } = {}) {
   const strings = houseMessages[language]
   const mergedTime = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
   const dialog = document.createElement('dialog')
@@ -62,6 +71,7 @@ export function createGraduationHouse(trigger, language = 'zh-CN') {
       <p id="house-status" role="status"></p>
       <button type="button" class="soft house-retry" hidden>${strings.retry}</button>
     </div>
+    <a class="text-link house-note-source" target="_blank" rel="noopener noreferrer" hidden>${strings.github}</a>
     <ol id="house-records" class="house-records" role="list" aria-label="${strings.list}" hidden></ol>
     <div class="house-footer">
       <p class="house-source">${strings.source}</p>
@@ -76,110 +86,108 @@ export function createGraduationHouse(trigger, language = 'zh-CN') {
   const status = dialog.querySelector('#house-status')
   const retry = dialog.querySelector('.house-retry')
   const notes = dialog.querySelector('#house-notes')
+  const noteSource = dialog.querySelector('.house-note-source')
   const list = dialog.querySelector('#house-records')
-  let release
-  let job
-  let timer
-  let records = []
-  let message = ''
-  let state = 'empty'
-  let drawnRecords
-  let drawnQuery
+  const pickerHome = releasePicker?.parentElement
+  const afterPicker = releasePicker?.nextElementSibling
+  let release, opener, requested
+  let unsubscribe
+  let state = { status: 'loading', records: [] }
+
+  let drawnRecords, drawnQuery, drawnRequest
 
   function render() {
-    if (!records.length) search.value = ''
+    const { records } = state
     const query = search.value.trim().toLowerCase()
-    const matches = records.filter(record =>
-      (`#${record.number} ${record.title} @${record.author || ''}`).toLowerCase().includes(query))
-    field.hidden = !records.length
-    clear.hidden = !search.value
-    list.hidden = !matches.length
-    if (drawnRecords !== records || drawnQuery !== query) {
-      const focused = list.contains(document.activeElement) ? document.activeElement.dataset.number : null
-      list.replaceChildren(...matches.map(record => recordRow(record, strings, mergedTime)))
-      if (focused) (list.querySelector(`a[data-number="${focused}"]`) || search).focus({ preventScroll: true })
+    const matches = requested
+      ? records.filter(record => record.number === requested.number)
+      : records.filter(record => (`#${record.number} ${record.title} @${record.author || ''}`).toLowerCase().includes(query))
+    if (drawnRecords !== records || drawnQuery !== query || drawnRequest !== requested) {
+      const focused = list.contains(document.activeElement) ? document.activeElement : null
+      list.replaceChildren(...matches.map(record => recordRow(record, strings, mergedTime, onReview)))
+      if (focused?.dataset.number) {
+        const selector = `${focused.tagName}[data-number="${focused.dataset.number}"]`
+        const replacement = list.querySelector(selector) || search
+        replacement.focus({ preventScroll: true })
+      }
       drawnRecords = records
       drawnQuery = query
+      drawnRequest = requested
     }
+    field.hidden = !records.length && !query
+    clear.hidden = !search.value
+    list.hidden = !matches.length
+    retry.hidden = state.status !== 'error'
+    const missing = requested && state.status === 'ready' && !matches.length
+    noteSource.hidden = !(missing && requested.url)
+    if (noteSource.hidden) noteSource.removeAttribute('href')
+    else noteSource.href = requested.url
+
+    let message = ''
+    if (missing) message = strings.missing(requested.number)
+    else if (state.status === 'error') message = records.length ? strings.refreshFailed : strings.unavailable
+    else if (state.status === 'loading') message = strings.loading
+    else if (state.status === 'pending') message = state.retryAfter >= 60 ? strings.resume(Math.ceil(state.retryAfter / 60))
+      : records.length ? strings.preparingMore : strings.preparing
     const count = query ? strings.matches(matches.length, records.length) : strings.total(records.length)
     const summary = query && !matches.length ? strings.noMatches : count
-    const text = records.length ? [summary, message].filter(Boolean).join(' · ') : message || strings.empty
+    const text = records.length && !missing ? [summary, message].filter(Boolean).join(' · ') : message || strings.empty
     if (status.textContent !== text) status.textContent = text
-    status.parentElement.dataset.state = state === 'ready' && !matches.length ? 'empty' : state
-    retry.hidden = state !== 'error'
+    status.parentElement.dataset.state = state.status === 'ready' && !matches.length ? 'empty' : state.status
+    if (requested && !requested.opened && matches.length && dialog.open) {
+      requested.opened = true
+      onReview(matches[0], list.querySelector('button[data-number]'))
+    }
   }
 
   function stop() {
-    clearTimeout(timer)
-    job?.abort()
-    job = null
+    unsubscribe?.()
+    unsubscribe = undefined
   }
 
-  async function load() {
-    stop()
-    if (!release || !dialog.open) return
-    const request = new AbortController()
-    job = request
-    const retrying = document.activeElement === retry
-    if (retrying || (!records.length && state !== 'pending')) {
-      state = 'pending'
-      message = records.length ? strings.preparingMore : strings.loading
+  function receive(next) {
+    state = next
+    if (dialog.open) {
+      const retryFocused = document.activeElement === retry
       render()
-    }
-    try {
-      const response = await fetch('/api/graduation/releases/' + encodeURIComponent(release.tag) + '/merges', {
-        cache: 'no-store', signal: AbortSignal.any([request.signal, AbortSignal.timeout(75000)])
-      })
-      if (request.signal.aborted) return
-      const wait = Number(response.headers.get('Retry-After'))
-      let pending = response.status === 503 && Number.isFinite(wait) && wait > 0
-      if (!pending) {
-        if (!response.ok) throw new Error('Missing merge records')
-        const data = await response.json()
-        if (request.signal.aborted) return
-        if (!['pending', 'ready'].includes(data?.status) || !Array.isArray(data.records) ||
-            data.records.some(item => !Number.isSafeInteger(item?.number) || item.number <= 0 ||
-              item.url !== `https://github.com/${release.repository}/pull/${item.number}` ||
-              typeof item.title !== 'string' || !Number.isFinite(Date.parse(item.mergedAt)))) {
-          throw new Error('Invalid merge records')
-        }
-        pending = data.status === 'pending'
-        if (!pending || data.records.length) {
-          const verified = new Map((pending ? records : []).map(record => [record.number, record]))
-          for (const record of data.records) verified.set(record.number, record)
-          records = [...verified.values()].sort((a, b) => Date.parse(b.mergedAt) - Date.parse(a.mergedAt) || b.number - a.number)
-        }
-      }
-      state = pending ? 'pending' : records.length ? 'ready' : 'empty'
-      message = pending ? (records.length ? strings.preparingMore : strings.preparing) : ''
-      render()
-      if (pending) {
-        const delay = Number.isFinite(wait) && wait > 0 ? wait : 3
-        timer = setTimeout(load, Math.max(1, Math.min(3600, delay)) * 1000)
-      }
-    } catch {
-      if (request.signal.aborted) return
-      state = 'error'
-      message = records.length ? strings.refreshFailed : strings.unavailable
-      render()
-    } finally {
-      if (retrying && !request.signal.aborted && dialog.open && !dialog.contains(document.activeElement)) {
-        const next = [retry, search, closeButton].find(control => control.getClientRects().length)
-        next?.focus({ preventScroll: true })
-      }
+      if (retryFocused && retry.hidden) (field.hidden ? closeButton : search).focus({ preventScroll: true })
     }
   }
 
-  function open() {
-    if (!release || dialog.open) return
+  function show(returnTo) {
+    onOpen?.(requested?.number || 'list')
+    if (dialog.open) return render()
+    opener = returnTo || trigger
+    if (releasePicker) field.before(releasePicker)
     caption.textContent = strings.release(versionLabel(release.tag))
     dialog.showModal()
-    load()
+    unsubscribe = feed.subscribe(receive)
+  }
+
+  function open(returnTo = trigger) {
+    if (!release || dialog.open) return
+    search.value = ''
+    requested = undefined
+    show(returnTo)
+  }
+
+  function openForPR(number, returnTo, sourceUrl) {
+    if (!release || !Number.isSafeInteger(number) || number <= 0) return
+    const original = `https://github.com/${release.repository}/pull/${number}`
+    requested = { number, url: sourceUrl === original ? original : null }
+    search.value = '#' + number
+    show(returnTo)
+  }
+
+  function restorePicker() {
+    if (releasePicker?.parentElement === dialog) pickerHome.insertBefore(releasePicker, afterPicker)
   }
 
   function close() {
+    requested = opener = undefined
     stop()
     if (dialog.open) dialog.close()
+    restorePicker()
   }
 
   function setRelease(next) {
@@ -191,9 +199,7 @@ export function createGraduationHouse(trigger, language = 'zh-CN') {
     notes.hidden = !(isGraduationTag(next?.tag) && repositoryPattern.test(next?.repository))
     if (notes.hidden) notes.removeAttribute('href')
     else notes.href = `https://github.com/${next.repository}/releases/tag/${encodeURIComponent(next.tag)}`
-    records = []
-    message = ''
-    state = 'empty'
+    state = { status: 'loading', records: [] }
     search.value = ''
     render()
   }
@@ -201,24 +207,39 @@ export function createGraduationHouse(trigger, language = 'zh-CN') {
   trigger.disabled = true
   trigger.setAttribute('aria-haspopup', 'dialog')
   trigger.setAttribute('aria-controls', dialog.id)
+  trigger.addEventListener('click', () => open())
   keepDialogFocus(dialog)
-  trigger.addEventListener('click', open)
-  search.addEventListener('input', render)
+  function updateSearch() {
+    if (requested) {
+      requested = undefined
+      onClose?.()
+    }
+    render()
+  }
+  search.addEventListener('input', updateSearch)
   clear.addEventListener('click', () => {
     search.value = ''
     search.focus()
-    render()
+    updateSearch()
   })
-  retry.addEventListener('click', load)
+  retry.addEventListener('click', feed.retry)
   dialog.addEventListener('keydown', event => {
-    if (event.key !== 'Escape') return
-    event.preventDefault()
-    close()
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      dialog.close()
+    }
   })
   dialog.addEventListener('close', () => {
     if (dialog.open) return
+    restorePicker()
     stop()
-    if (!trigger.disabled) trigger.focus({ preventScroll: true })
+    requested = undefined
+    if (opener) {
+      const target = opener.isConnected ? opener : trigger
+      opener = undefined
+      if (!target.disabled) target.focus({ preventScroll: true })
+      onClose?.()
+    }
   })
-  return { open, setRelease, close }
+  return { open, openForPR, setRelease, close, get isOpen() { return dialog.open } }
 }

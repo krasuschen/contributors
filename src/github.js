@@ -1,6 +1,11 @@
 export const loginPattern = /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i
 export const repositoryPattern = /^[a-z0-9_.-]+\/[a-z0-9_.-]+$/i
 
+export function githubId(value) {
+  if (typeof value !== 'string' && !Number.isSafeInteger(value)) return undefined
+  return /^[1-9]\d{0,19}$/.test(value) ? String(value) : undefined
+}
+
 export function normalizeLogin(value) {
   const typed = value.trim().replace(/^@/, '')
   return loginPattern.test(typed) && !typed.includes('--') ? typed : ''

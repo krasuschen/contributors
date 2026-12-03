@@ -3,6 +3,7 @@ import { messages } from './locale.js'
 import { languagePicker, rememberLanguage } from './language-picker.js'
 import { graduationLanguage, viewStrings as view } from './graduation-language.js'
 import { sceneMessages } from './graduation-scene-messages.js'
+import { siteNavigation } from './site-navigation.js'
 
 const home = import.meta.env.BASE_URL + '?lang=' + graduationLanguage
 const site = messages[graduationLanguage]
@@ -15,11 +16,7 @@ document.querySelector('#app').innerHTML = `
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="${home}"><img src="${import.meta.env.BASE_URL}brand/dify.svg" alt="Dify"><span>${site.brand}</span></a>
-      <nav aria-label="${site.nav}">
-        <a href="${home}#studio">${site.studioNav}</a>
-        <a href="${home}#plaza">${site.plazaNav}</a>
-        <a href="graduation.html?lang=${graduationLanguage}" aria-current="page">${site.classPhoto}</a>
-      </nav>
+      ${siteNavigation({ language: graduationLanguage, releasePage: true, url: new URL(location.href) })}
       ${languagePicker()}
     </div>
   </header>
@@ -30,7 +27,7 @@ document.querySelector('#app').innerHTML = `
         <p id="summary"></p>
       </div>
       <div class="graduation-actions">
-        <div class="graduation-edition">
+        <div class="graduation-edition" id="release-picker">
           <label class="result-meta" for="release">${view.releases}</label>
           <span class="languages">
             <select id="release" disabled></select><i aria-hidden="true"></i>
@@ -54,10 +51,12 @@ document.querySelector('#app').innerHTML = `
       <figure class="graduation-photo">
         <div class="workbench-header graduation-scene-tools">
           <div id="scene-tabs" class="picker-tabs" role="tablist" aria-label="${view.views}" hidden>
-            <button type="button" class="picker-tab" role="tab" id="wander-tab" aria-controls="wander-view" aria-selected="true">${view.plaza}</button>
-            <button type="button" class="picker-tab" role="tab" id="photo-tab" aria-controls="photo-view" aria-selected="false" tabindex="-1">${view.photo}</button>
+            <button type="button" class="picker-tab" role="tab" data-scene="plaza" id="wander-tab" aria-controls="wander-view" aria-selected="true">${view.plaza}</button>
+            <button type="button" class="picker-tab" role="tab" data-scene="photo" id="photo-tab" aria-controls="photo-view" aria-selected="false" tabindex="-1">${view.photo}</button>
+            <button type="button" class="picker-tab" role="tab" data-scene="premiere" id="premiere-tab" aria-controls="premiere-view" aria-selected="false" tabindex="-1">${scene.premiere}</button>
+            <button type="button" class="picker-tab" role="tab" data-scene="relay" id="relay-tab" aria-controls="relay-view" aria-selected="false" tabindex="-1">${scene.relay}</button>
           </div>
-          <button type="button" class="soft" id="open-house" disabled>${icon('house', 17)}${scene.house}</button>
+          <button type="button" class="soft" id="open-house" disabled>${icon('house', 17)}${view.reviewPicker}</button>
         </div>
         <div class="graduation-visual-state" id="photo-visual-state" hidden>
           <span class="graduation-frame" aria-hidden="true"></span>
@@ -70,6 +69,8 @@ document.querySelector('#app').innerHTML = `
           <div role="tabpanel" id="photo-view" aria-labelledby="photo-tab" hidden>
             <canvas id="stage" width="1800" height="1040" aria-label="${view.photoCanvas}">${view.photoCanvas}</canvas>
           </div>
+          <div role="tabpanel" id="premiere-view" aria-labelledby="premiere-tab" hidden></div>
+          <div role="tabpanel" id="relay-view" aria-labelledby="relay-tab" hidden></div>
         </div>
         <figcaption class="graduation-caption" id="scene-caption" hidden>
           <span id="scene-hint" class="lookup-help">${scene.plazaHint}</span>
@@ -113,7 +114,6 @@ languageField.addEventListener('change', () => {
   const url = new URL(location.href)
   url.searchParams.set('lang', languageField.value)
   rememberLanguage(languageField.value)
-  const graduationPhotoView = document.querySelector('#photo-tab').getAttribute('aria-selected') === 'true'
-  history.replaceState({ ...history.state, graduationPhotoView }, '', url)
+  history.replaceState(history.state, '', url)
   location.reload()
 })
