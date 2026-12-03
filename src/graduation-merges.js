@@ -1,4 +1,4 @@
-import { graduationGithub } from './graduation-github.js'
+import { graduationBatchSignal, graduationCooldown, graduationRequest } from './graduation-github.js'
 import { getGraduationPhoto } from './graduation-history.js'
 
 const perPage = 100
@@ -131,8 +131,9 @@ async function nextBatch(get, work, repository, records) {
 
 export async function getGraduationMerges(env, release, options = {}) {
   // The photo and room must share exactly the same immutable SHA boundaries.
-  const photo = await getGraduationPhoto(env, release, options)
-  if (photo.status !== 'ready') return response('pending', [])
+  const signal = options.signal ?? graduationBatchSignal()
+  const photo = options.photo ?? await getGraduationPhoto(env, release, { ...options, signal })
+  if (photo.status !== 'ready') return response('pending', [], photo.retryAfter)
   const { entry, snapshot } = photo
   const { repository, tag, baseSha, headSha } = snapshot
   const revision = JSON.stringify([baseSha, headSha, entry.updatedAt])
@@ -142,6 +143,11 @@ export async function getGraduationMerges(env, release, options = {}) {
   const same = cached?.revision === revision
   if (same && !cached.work) return response('ready', JSON.parse(cached.records))
   const now = Date.now()
+  if (options.cacheOnly) {
+    const localDelay = cached?.owner ? 0 : Math.ceil(((cached?.locked_until || 0) - now) / 1000)
+    const delay = Math.max(2, localDelay, await graduationCooldown(env, repository))
+    return response('pending', same ? JSON.parse(cached.records) : [], delay)
+  }
   if (cached?.locked_until > now) {
     const delay = cached.owner ? 2 : Math.ceil((cached.locked_until - now) / 1000)
     return response('pending', same ? JSON.parse(cached.records) : [], delay)
@@ -159,7 +165,7 @@ export async function getGraduationMerges(env, release, options = {}) {
   const matches = row.revision === revision
   const work = matches && row.work ? JSON.parse(row.work) : newWork(entry)
   const records = new Map((matches ? JSON.parse(row.records) : []).map(pr => [pr.number, pr]))
-  const get = path => graduationGithub(repository, path, env.GITHUB_TOKEN, options.fetch || fetch)
+  const get = graduationRequest(env, repository, options.fetch || fetch, signal)
   let complete = false, failure
   try {
     for (let i = 0; work.page && i < 3; i++) await collectRange(get, work, snapshot)
@@ -174,7 +180,7 @@ export async function getGraduationMerges(env, release, options = {}) {
     failure = error
   }
   const result = [...records.values()]
-  const delay = failure ? Math.max(1, Math.min(3600, failure.retryAfter || 15)) : 2
+  const delay = failure?.retryAfter || (failure ? 15 : 2)
   const saved = await db.prepare(`UPDATE graduation_merge_history SET revision=?,work=?,records=?,locked_until=?,owner=NULL
     WHERE repository=? AND tag=? AND owner=? RETURNING repository`)
     .bind(revision, complete ? null : JSON.stringify(work), JSON.stringify(result), failure ? Date.now() + delay * 1000 : 0,

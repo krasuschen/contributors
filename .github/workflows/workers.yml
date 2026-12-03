@@ -44,6 +44,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run index
+      - name: Prepare release directory and class photos
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/release-photo.mjs --deploy
       - run: npm run build
       - run: npx wrangler d1 migrations apply dify-contributor-plaza --local
       - run: npx wrangler deploy --dry-run

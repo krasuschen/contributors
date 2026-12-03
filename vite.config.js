@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from 'vite'
 import { resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { graduationApiPath } from './src/graduation-api.js'
 import worker from './src/worker.js'
 
@@ -15,8 +16,8 @@ function graduationDevelopmentApi() {
         if (url.pathname !== '/api/claims' && url.pathname !== graduationApiPath && !url.pathname.startsWith(graduationApiPath + '/')) return next()
         try {
           platform ??= import('wrangler').then(({ getPlatformProxy }) => getPlatformProxy({ remoteBindings: false }))
-          const { env } = await platform
-          const response = await worker.fetch(new Request(url, { method: req.method }), env)
+          const { env, ctx } = await platform
+          const response = await worker.fetch(new Request(url, { method: req.method }), env, ctx)
           res.writeHead(response.status, Object.fromEntries(response.headers))
           res.end(await response.text())
         } catch (error) {
@@ -32,7 +33,13 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '')
   return {
     base: './',
-    plugins: [graduationDevelopmentApi()],
+    plugins: [graduationDevelopmentApi(), {
+      name: 'public-design-tokens',
+      apply: 'build',
+      buildStart() {
+        this.emitFile({ type: 'asset', fileName: 'brand/tokens.css', source: readFileSync(new URL('./src/tokens.css', import.meta.url), 'utf8') })
+      }
+    }],
     build: {
       rolldownOptions: {
         input: { index: resolve('index.html'), graduation: resolve('graduation.html'), 'profile-viewer': resolve('src/profile-viewer.js') },

@@ -116,7 +116,7 @@ test('scheduled graduation refresh safely skips environments without the D1 bind
 test('the history API lists and serves old releases from D1 without any built assets', async t => {
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
-  for (const name of ['0005_graduation_catalog', '0006_graduation_history', '0007_graduation_merges']) {
+  for (const name of ['0005_graduation_catalog', '0006_graduation_history', '0007_graduation_merges', '0008_graduation_github_cooldown']) {
     db.exec(readFileSync(new URL('../migrations/' + name + '.sql', import.meta.url), 'utf8'))
   }
   const env = {
@@ -155,4 +155,44 @@ test('the history API lists and serves old releases from D1 without any built as
     assert.equal((await worker.fetch(request(path + suffix), env)).status, 404)
   }
   assert.equal((await worker.fetch(request(path, 'POST'), env)).status, 405)
+})
+
+test('prepared Class Photos need neither a GitHub request nor a D1 row', async t => {
+  const publishedAt = '2025-06-01T00:00:00Z'
+  const entry = { tag: '1.2.0', base: '1.1.0', publishedAt, updatedAt: publishedAt }
+  const older = { ...entry, tag: '1.1.0', base: null }
+  const directory = { repository, releases: [entry, older] }
+  const baseSha = 'a'.repeat(40)
+  const headSha = 'b'.repeat(40)
+  const snapshot = {
+    repository, tag: entry.tag, base: entry.base, baseSha, headSha,
+    compareUrl: 'https://github.com/' + repository + '/compare/1.1.0...1.2.0',
+    totalCommits: 1, countedCommits: 1, unattributedCommits: 0, botCommits: 0,
+    contributors: [{ login: 'sam', count: 1, url: 'https://github.com/' + repository + '/commit/' + headSha }]
+  }
+  const path = 'data/release-photo-1.2.0-' + baseSha + '-' + headSha + '.json'
+  const photoEntry = { ...entry, prs: [], snapshot: path }
+  const files = new Map([
+    ['/data/release-directory.json', directory],
+    ['/data/release-photos.json', { repository, releases: [photoEntry] }],
+    ['/' + path, snapshot]
+  ])
+  const env = { ASSETS: { fetch: ({ url }) => {
+    const data = files.get(new URL(url).pathname)
+    return data ? Response.json(data) : new Response(null, { status: 404 })
+  } } }
+  const ctx = { waitUntil: () => assert.fail('prepared assets are independent of background refresh') }
+  t.mock.method(globalThis, 'fetch', () => assert.fail('prepared assets should never contact GitHub'))
+  const api = '/api/graduation/releases'
+  assert.deepEqual(await (await worker.fetch(request(api), env, ctx)).json(), directory)
+  assert.deepEqual(await (await worker.fetch(request(api + '/1.2.0'), env, ctx)).json(), {
+    status: 'ready', entry: photoEntry, snapshot
+  })
+  const historical = await worker.fetch(request(api + '/1.1.0'), env, ctx)
+  assert.equal(historical.status, 202)
+  assert.deepEqual(await historical.json(), { status: 'pending' })
+  files.delete('/data/release-directory.json')
+  const cold = await worker.fetch(request(api), env, ctx)
+  assert.equal(cold.status, 202)
+  assert.deepEqual(await cold.json(), { status: 'pending', repository, releases: [], complete: false })
 })

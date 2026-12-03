@@ -9,7 +9,7 @@ import worker from '../src/worker.js'
 const origin = 'https://contributor.langgenius.app'
 
 function assertShare(markup, profileUrl, caption) {
-  const link = markup.match(/<figcaption><a href="([^"]+)" target="_blank" rel="noopener noreferrer">/)
+  const link = markup.match(/<a\b[^>]*href="([^"]+)" target="_blank" rel="noopener noreferrer">/)
   assert.ok(link)
   const composer = new URL(link[1].replaceAll('&amp;', '&'))
   assert.equal(composer.protocol, 'https:')
@@ -115,18 +115,21 @@ test('a verified contributor can publish and update a crawlable profile at one p
   assert.match(markup, /data-view-controls role="group" aria-label="フィギュアの回転" hidden/)
   assert.match(markup, /aria-label="左に回転"[^>]+data-turn="-1"/)
   assert.match(markup, /aria-label="右に回転"[^>]+data-turn="1"/)
-  assert.match(markup, /data-open-view hidden>3D で見る<\/button>/)
+  assert.match(markup, /aria-controls="figure-preview" data-open-view[^>]* hidden>3D で見る<\/button>/)
+  assert.match(markup, /<link rel="stylesheet" href="\/brand\/tokens.css">/)
   const imagePath = `/figures/crafter/${first.revision}.jpg`
   for (const [query, caption, attachmentLabel] of [
-    ['', 'See crafter’s Dify figure and first contribution to the project.', 'Download image to attach'],
-    ['?lang=zh-CN', '来看看 crafter 的 Dify 小人和首次贡献。', '下载图片作为附件'],
-    ['?lang=ja', 'Dify コントリビューター広場で、crafter さんのフィギュアと初めての貢献をチェック。', '添付用の画像をダウンロード']
+    ['', 'See crafter’s Dify figure and first contribution to the project.', 'Save image'],
+    ['?lang=zh-CN', '来看看 crafter 的 Dify 小人和首次贡献。', '保存图片'],
+    ['?lang=ja', 'Dify コントリビューター広場で、crafter さんのフィギュアと初めての貢献をチェック。', '画像を保存']
   ]) {
     const shareUrl = `${origin}/figures/crafter${query}`
     const card = await (await run(shareUrl, { headers: { 'User-Agent': 'Twitterbot' } })).text()
     assertShare(card, shareUrl, caption)
     assertImageCard(card, origin + imagePath)
-    assert.ok(card.includes(`<a href="${imagePath}" download="dify-crafter.jpg">${attachmentLabel}</a>`))
+    const attachment = card.match(/<a\b[^>]*download="dify-crafter.jpg"[^>]*>[\s\S]*?<\/a>/)
+    assert.ok(attachment?.[0].includes(`href="${imagePath}"`))
+    assert.ok(attachment[0].endsWith(`${attachmentLabel}</a>`))
   }
   const image = await run(imagePath, { headers: { 'User-Agent': 'Twitterbot' } })
   assert.equal(image.status, 200)
@@ -137,7 +140,21 @@ test('a verified contributor can publish and update a crawlable profile at one p
   assert.equal((await imageHead.arrayBuffer()).byteLength, 0)
   assert.match(await (await run('/sitemap.xml')).text(), /\/figures\/crafter<\/loc>/)
   assert.match(await (await run('/robots.txt')).text(), /Sitemap: .*\/sitemap.xml/)
-  assert.equal((await run('/figures/unknown')).status, 404)
+  const missing = await run('/figures/unknown', { headers: { 'Accept-Language': 'en;q=0.4, ja-JP;q=0.8' } })
+  assert.equal(missing.status, 404)
+  assert.equal(missing.headers.get('X-Robots-Tag'), 'noindex')
+  assert.equal(missing.headers.get('Content-Language'), 'ja')
+  assert.equal(missing.headers.get('Cache-Control'), 'no-store')
+  const missingMarkup = await missing.text()
+  assert.match(missingMarkup, /<h1>フィギュアが見つかりません<\/h1>/)
+  assert.ok(missingMarkup.includes('href="/?lang=ja#plaza"'))
+  const missingHead = await run('/figures/unknown?lang=zh-CN', { method: 'HEAD', headers: { 'Accept-Language': 'ja' } })
+  assert.equal(missingHead.status, 404)
+  assert.equal(missingHead.headers.get('Content-Language'), 'zh-CN')
+  assert.equal(await missingHead.text(), '')
+  const missingImage = await run('/figures/unknown/00000000-0000-0000-0000-000000000000.jpg')
+  assert.equal(missingImage.status, 404)
+  assert.equal(await missingImage.text(), '')
 
   user = { login: 'outsider', id: 200, type: 'User' }
   assert.equal((await publish(await signIn())).status, 403)
@@ -164,9 +181,9 @@ test('a verified contributor can publish and update a crawlable profile at one p
   assert.equal(legacyPage.status, 200)
   const legacyMarkup = await legacyPage.text()
   const legacyStudio = makeShareUrl(origin, initial, 'legacy', 'en')
-  assert.ok(legacyMarkup.includes(`<div class="figure-placeholder"><a href="/${legacyStudio.hash.replaceAll('&', '&amp;')}">Open in the 3D studio</a></div>`))
+  assert.ok(legacyMarkup.includes(`<div class="figure-placeholder"><a class="profile-action secondary" href="/${legacyStudio.hash.replaceAll('&', '&amp;')}">Open in the 3D studio`))
   legacyStudio.searchParams.set('share', 'x')
-  assert.ok(legacyMarkup.includes(`<figcaption><a href="${(legacyStudio.pathname + legacyStudio.search + legacyStudio.hash).replaceAll('&', '&amp;')}">Share on X</a>`))
+  assert.ok(legacyMarkup.includes(`href="${(legacyStudio.pathname + legacyStudio.search + legacyStudio.hash).replaceAll('&', '&amp;')}"`))
   assertImageCard(legacyMarkup, `${origin}/brand/share-preview.jpg`)
   assert.doesNotMatch(legacyMarkup, / download=/)
 
@@ -184,4 +201,10 @@ test('a verified contributor can publish and update a crawlable profile at one p
   assert.ok(policy.includes("frame-ancestors 'none'"))
   const wildcardImage = await run(`https://crafter.contributor.langgenius.app/figures/crafter/${updated.revision}.jpg`, {}, settings)
   assert.deepEqual(Buffer.from(await wildcardImage.arrayBuffer()), jpeg)
+  const missingWildcard = await run('https://unknown.contributor.langgenius.app/?lang=zh-CN', {}, settings)
+  assert.equal(missingWildcard.status, 404)
+  const wildcardRecovery = await missingWildcard.text()
+  assert.match(wildcardRecovery, /<h1>找不到这个小人<\/h1>/)
+  assert.ok(wildcardRecovery.includes(`href="${origin}/brand/tokens.css"`))
+  assert.ok(wildcardRecovery.includes(`href="${origin}/?lang=zh-CN#lookup"`))
 })

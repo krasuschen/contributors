@@ -222,7 +222,15 @@ function walkable(u, v) {
     !obstacles.some(([a, b, c, d]) => u > a && u < c && v > b && v < d)
 }
 
-function chooseDestination(person) {
+function distanceSquared(x, y, other) {
+  return (x - other.x) ** 2 + ((y - other.depth) * 0.72) ** 2
+}
+
+function personHeight(size, u, v) {
+  return size * (0.85 + 0.23 * (u + v) / 2)
+}
+
+function chooseDestination(person, others, size) {
   for (let i = 0; i < 12; i++) {
     const du = (Math.random() - 0.5) * 0.58, dv = (Math.random() - 0.5) * 0.58
     const u = person.u + du, v = person.v + dv
@@ -233,6 +241,7 @@ function chooseDestination(person) {
     for (let j = 1; j < steps && clear; j++) clear = walkable(person.u + du * j / steps, person.v + dv * j / steps)
     if (!clear) continue
     const [x, y] = point(u, v), [px, py] = point(person.u, person.v)
+    if (others.length <= 24 && others.some(other => other !== person && distanceSquared(x, y, other) < (size * 0.51) ** 2)) continue
     const seconds = Math.hypot(x - px, (y - py) * 1.3) / person.speed
     person.vu = du / seconds
     person.vv = dv / seconds
@@ -243,34 +252,45 @@ function chooseDestination(person) {
   person.wait = 0.25
 }
 
-function walkers(contributors, atlas) {
-  // Stratified starting positions keep even a large release readable before the first step.
+function walkers(contributors, atlas, size, props) {
+  if (!contributors.length) return []
   const span = Math.ceil(Math.sqrt(contributors.length * 1.65)) + 2
-  const sites = []
+  const [startX, startY] = point(0.48, 0.58)
+  const sites = [{ u: 0.48, v: 0.58, x: startX, depth: startY }]
   for (let i = 0; i < span; i++) for (let j = 0; j < span; j++) {
     const u = 0.045 + 0.91 * (i + 0.25 + 0.5 * Math.random()) / span
     const v = 0.045 + 0.91 * (j + 0.25 + 0.5 * Math.random()) / span
-    if (walkable(u, v)) sites.push({ u, v })
+    if (!walkable(u, v)) continue
+    const [x, y] = point(u, v)
+    const head = y - personHeight(size, u, v) * 0.69
+    const blocked = props.some(prop => prop.depth > y && opaque(prop.image, x - prop.x, head - prop.y))
+    sites.push({ u, v, x, depth: y, room: Infinity, weight: blocked ? 0.24 : 1 })
   }
-  for (let i = sites.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    const site = sites[i]
-    sites[i] = sites[j]
-    sites[j] = site
-  }
-  if (sites.length) sites[0] = { u: 0.48, v: 0.58 }
-  return contributors.map(({ login }, i) => ({
-    ...sites[i], login, index: i, sprite: atlas.spriteFor(login, i), speed: 18 + Math.random() * 23,
-    phase: Math.random() * Math.PI * 2, remaining: 0, wait: Math.random() * 0.65, flip: false
-  }))
+  let next = 0
+  return contributors.map(({ login }, index) => {
+    const [{ u, v, x, depth }] = sites.splice(next, 1)
+    let best = -1
+    for (const [i, site] of sites.entries()) {
+      site.room = Math.min(site.room, distanceSquared(x, depth, site))
+      const score = site.room * site.weight
+      if (score > best) {
+        next = i
+        best = score
+      }
+    }
+    return {
+      u, v, login, index, sprite: atlas.spriteFor(login, index), speed: 18 + Math.random() * 23,
+      phase: Math.random() * Math.PI * 2, remaining: 0, wait: Math.random() * 0.65, flip: false
+    }
+  })
 }
 
-function step(p, elapsed) {
+function step(p, elapsed, people, size) {
   if (p.wait > 0) {
     p.wait -= elapsed
     return
   }
-  if (p.remaining <= 0) chooseDestination(p)
+  if (p.remaining <= 0) chooseDestination(p, people, size)
   if (p.remaining <= 0) return
   const dt = Math.min(p.remaining, elapsed)
   p.u += p.vu * dt
@@ -298,9 +318,9 @@ export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHou
     const [x, y] = point(u, v)
     props.push(layer(Math.floor(x) - 28, Math.floor(y) - 38, 93, 72, y + 15, ctx => bench(ctx, u, v)))
   }
-  const people = walkers(snapshot.contributors, atlas)
+  const size = Math.max(27, Math.min(99, Math.sqrt(200000 / Math.max(1, snapshot.contributors.length))))
+  const people = walkers(snapshot.contributors, atlas, size, props)
   const items = [...props, ...people]
-  const size = Math.max(27, Math.min(99, Math.sqrt(200000 / Math.max(1, people.length))))
   let selected = -1, hovered = -1, frame = 0, previous = 0, visible = true, disposed = false
   let nameplate
   let paused = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -330,7 +350,7 @@ export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHou
       const [x, y] = point(p.u, p.v)
       p.x = x
       p.depth = y
-      p.h = size * (0.85 + 0.23 * (p.u + p.v) / 2)
+      p.h = personHeight(size, p.u, p.v)
       p.feet = y + p.h * 0.018 - (p.remaining > 0 ? Math.abs(Math.sin(p.phase)) * p.h * 0.04 : 0)
     }
     items.sort((a, b) => a.depth - b.depth)
@@ -361,7 +381,7 @@ export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHou
     if (!previous || time - previous >= 30) {
       const dt = previous ? Math.min((time - previous) / 1000, 0.08) : 0
       previous = time
-      for (const p of people) step(p, dt)
+      for (const p of people) step(p, dt, people, size)
       paint()
     }
     frame = requestAnimationFrame(animate)

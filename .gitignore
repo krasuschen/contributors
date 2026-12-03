@@ -3,6 +3,7 @@ dist/
 public/data/contributions.json
 public/data/release-photo-*.json
 public/data/release-photos.json
+public/data/release-directory.json
 .DS_Store
 
 .meshy-workbench/

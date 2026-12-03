@@ -1,3 +1,4 @@
+import { readPreparedDirectory, readPreparedPhoto } from './graduation-assets.js'
 import { getGraduationCatalog } from './graduation-catalog.js'
 import { getGraduationPhoto } from './graduation-history.js'
 import { getGraduationMerges } from './graduation-merges.js'
@@ -5,7 +6,22 @@ import { isGraduationTag } from './graduation-releases.js'
 
 export const graduationApiPath = '/api/graduation/releases'
 
-export async function graduationApi(request, env) {
+const defaultRepository = 'langgenius/dify'
+
+function newestUpdate(directory) {
+  return Math.max(0, ...directory.releases.map(entry => Date.parse(entry.updatedAt || entry.publishedAt) || 0))
+}
+
+async function withReleaseStorage(operation) {
+  try {
+    return await operation()
+  } catch (error) {
+    console.warn({ event: 'graduation_unavailable', message: error.message })
+    return null
+  }
+}
+
+export async function graduationApi(request, env, ctx) {
   const headers = { 'Cache-Control': 'no-store' }
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response(null, { status: 405, headers: { ...headers, Allow: 'GET, HEAD' } })
@@ -28,18 +44,47 @@ export async function graduationApi(request, env) {
     }
     if (!isGraduationTag(tag)) return json({ error: 'unknownRelease' }, 404)
   }
-  try {
-    const catalog = await getGraduationCatalog(env)
-    if (tag === null) return json(catalog)
-    const entry = catalog.releases.find(release => release.tag === tag)
-    if (!entry) return json({ error: 'unknownRelease' }, 404)
-    const result = merges ? await getGraduationMerges(env, entry) : await getGraduationPhoto(env, entry)
-    return result.status === 'pending'
-      ? json(result, 202, { 'Retry-After': String(result.retryAfter || 2) })
-      : json(result)
-  } catch (error) {
-    console.error({ event: 'graduation_unavailable', message: error.message })
-    const extra = error.retryAfter ? { 'Retry-After': String(error.retryAfter) } : {}
-    return json({ error: 'graduationUnavailable' }, 503, extra)
+  function pending(data = {}, seconds = 5) {
+    return json({ status: 'pending', ...data }, 202, { 'Retry-After': String(seconds) })
   }
+  function prepare(operation) {
+    if (env.DB && ctx && request.method === 'GET') ctx.waitUntil(withReleaseStorage(operation))
+  }
+  const repository = env.SOURCE_REPOSITORY || defaultRepository
+  const [cached, prepared] = await Promise.all([
+    env.DB ? withReleaseStorage(() => getGraduationCatalog(env, { cacheOnly: true })) : null,
+    readPreparedDirectory(env, request.url, repository)
+  ])
+  const catalog = prepared && (!cached || newestUpdate(prepared) > newestUpdate(cached)) ? prepared : cached
+  if (!catalog) {
+    prepare(() => getGraduationCatalog(env))
+    const partial = tag === null ? { repository, releases: [], complete: false } : merges ? { records: [] } : {}
+    return pending(partial, 15)
+  }
+  if (tag === null) return json(catalog)
+  const entry = catalog.releases.find(release => release.tag === tag)
+  if (!entry) {
+    prepare(() => getGraduationCatalog(env))
+    return json({ error: 'unknownRelease' }, 404)
+  }
+  const [saved, bundled] = await Promise.all([
+    env.DB ? withReleaseStorage(() => getGraduationPhoto(env, entry, { cacheOnly: true })) : null,
+    readPreparedPhoto(env, request.url, repository, entry)
+  ])
+  const photo = saved?.status === 'ready' && (!bundled || (saved.verifiedAt || 0) >= bundled.verifiedAt) ? saved : bundled
+  if (!merges && photo) {
+    if (photo === saved && saved.needsRefresh) prepare(() => getGraduationPhoto(env, entry))
+    return json({ status: photo.status, entry: photo.entry, snapshot: photo.snapshot })
+  }
+  if (merges && env.DB) {
+    const options = { photo }
+    const result = await withReleaseStorage(() => getGraduationMerges(env, entry, { ...options, cacheOnly: true }))
+    if (result?.status === 'ready') return json(result)
+    const retryAfter = result?.retryAfter || 5
+    if (retryAfter <= 5) prepare(() => getGraduationMerges(env, entry, options))
+    return pending({ records: result?.records || [] }, retryAfter)
+  }
+  const retryAfter = saved?.retryAfter || 5
+  if (retryAfter <= 5) prepare(() => getGraduationPhoto(env, entry))
+  return pending(merges ? { records: [] } : {}, retryAfter)
 }

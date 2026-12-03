@@ -11,7 +11,7 @@ const sha = n => n.toString(16).padStart(40, '0')
 function setup(t, total = 4) {
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
-  for (const migration of ['0004_release_photos.sql', '0006_graduation_history.sql']) {
+  for (const migration of ['0004_release_photos.sql', '0006_graduation_history.sql', '0008_graduation_github_cooldown.sql']) {
     db.exec(readFileSync(new URL('../migrations/' + migration, import.meta.url), 'utf8'))
   }
   const env = {
@@ -37,11 +37,13 @@ function setup(t, total = 4) {
     }
   }
   const calls = []
+  const signals = []
   const upstream = { base: sha(1001), head: sha(1002), pr: 14 }
   async function fetch(input, init) {
     const url = new URL(input)
     const path = url.pathname.slice(('/repos/' + repository + '/').length)
     calls.push(path + url.search)
+    signals.push(init.signal)
     assert.equal(init.headers.Authorization, 'Bearer test')
     assert.equal(init.redirect, 'manual')
     assert.equal(url.hostname, 'api.github.com')
@@ -52,6 +54,7 @@ function setup(t, total = 4) {
     }
     if (path.startsWith('commits/')) return new Response(path.slice(8) === release.tag ? upstream.head : upstream.base)
     const first = (Number(url.searchParams.get('page')) - 1) * 100
+    if (upstream.timeoutAtPage === first / 100 + 1) throw new DOMException('The request timed out', 'TimeoutError')
     const commits = Array.from({ length: Math.min(100, total - first) }, (_, index) => {
       const n = first + index
       const id = sha(n === upstream.repeatAt ? 0 : n)
@@ -65,8 +68,8 @@ function setup(t, total = 4) {
     assert.equal(path, 'compare/' + upstream.base + '...' + upstream.head)
     return Response.json({ total_commits: total, commits, files: [] })
   }
-  const photo = (entry = release) => getGraduationPhoto(env, entry, { fetch })
-  return { db, upstream, calls, photo }
+  const photo = (entry = release, options) => getGraduationPhoto(env, entry, { fetch, ...options })
+  return { db, upstream, calls, photo, signals }
 }
 
 test('a historical release renders from GitHub on cold start, stays in D1 and refreshes notes and moved tags', async t => {
@@ -121,7 +124,7 @@ test('rate limits keep a resumable comparison and duplicate SHAs cannot double-c
   const before = calls.length
   await assert.rejects(photo(), error => error.retryAfter >= 89)
   assert.equal(calls.length, before)
-  db.exec('UPDATE graduation_history_photos SET locked_until=0')
+  db.exec('UPDATE graduation_history_photos SET locked_until=0; DELETE FROM graduation_github_cooldown')
   upstream.error = false
   upstream.repeatAt = 304
   await assert.rejects(photo(), /UNIQUE constraint/)
@@ -149,5 +152,33 @@ test('a concurrent request waits for the owner without issuing a second upstream
   db.prepare('INSERT INTO graduation_history_photos(repository,tag,owner,locked_until) VALUES (?,?,?,?)')
     .run(repository, release.tag, 'another', Date.now() + 60000)
   assert.deepEqual(await photo(), { status: 'pending' })
+  assert.deepEqual(calls, [])
+})
+
+test('a timed-out page retains successful pages and their SHAs from the same batch', async t => {
+  const { db, photo, calls, upstream, signals } = setup(t, 207)
+  let clock = Date.now()
+  t.mock.method(Date, 'now', () => clock)
+  upstream.timeoutAtPage = 2
+  await assert.rejects(photo(), { retryAfter: 15 })
+  assert.equal(new Set(signals).size, 1)
+  assert.equal(JSON.parse(db.prepare('SELECT progress FROM graduation_history_photos').get().progress).page, 2)
+  assert.equal(db.prepare('SELECT COUNT(*) AS c FROM graduation_history_seen').get().c, 100)
+  assert.deepEqual(await photo(release, { cacheOnly: true }), { status: 'pending', retryAfter: 15 })
+  clock += 15000
+  upstream.timeoutAtPage = undefined
+  const result = await photo()
+  assert.equal(result.snapshot.totalCommits, 207)
+  assert.deepEqual(calls.filter(path => path.startsWith('compare/')).map(path => path.split('page=').at(-1)), ['1', '2', '2', '3'])
+})
+
+test('cache-only photo requests return stale same-range data and report refresh eligibility', async t => {
+  const { db, photo, calls } = setup(t)
+  const result = await photo()
+  db.exec('UPDATE graduation_history_photos SET checked_at=0')
+  calls.length = 0
+  const updated = { ...release, updatedAt: '2024-01-03' }
+  assert.deepEqual(await photo(updated, { cacheOnly: true }), { ...result, verifiedAt: 0, needsRefresh: true })
+  assert.deepEqual(await photo({ ...updated, base: '0.3.0' }, { cacheOnly: true }), { status: 'pending', retryAfter: 2 })
   assert.deepEqual(calls, [])
 })

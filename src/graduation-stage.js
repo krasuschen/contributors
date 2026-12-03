@@ -35,7 +35,7 @@ export function drawDifyLogo(ctx, logo, x, y, width) {
 // center fills first, with equal-distance seats taken from left to right.
 function arrange(contributors, atlas) {
   if (!contributors.length) return []
-  const rowCount = Math.max(1, Math.round(Math.sqrt(contributors.length / 3.35)))
+  const rowCount = contributors.length <= 4 ? 1 : Math.ceil(Math.sqrt(contributors.length / 4.25))
   const sizes = Array.from({ length: rowCount }, () => Math.floor(contributors.length / rowCount))
   for (let i = 0; i < contributors.length % rowCount; i++) sizes[rowCount - 1 - i]++
   // An odd front row puts the first author on the photograph's centerline.
@@ -44,20 +44,22 @@ function arrange(contributors, atlas) {
     sizes[rowCount - 1]++
   }
   const frontY = 905
-  const backY = rowCount === 1 ? frontY : Math.max(362, frontY - (rowCount - 1) * 145)
+  const pitch = Math.min(220, 1575 / (Math.max(...sizes) - 0.45))
+  const riserGap = Math.min(16, 225 / rowCount)
+  const figureHeight = Math.min(270, pitch * 1.13, (680 - (rowCount - 1) * riserGap) / rowCount)
   let index = 0
   return sizes.map((size, row) => {
     const depth = row / Math.max(1, rowCount - 1)
-    const baseline = frontY - (frontY - backY) * depth
-    const pitch = Math.min(205, 1575 / (Math.max(...sizes) - 0.45)) * (1 - 0.1 * depth)
-    const h = Math.min(266, pitch * 1.75, rowCount > 1 ? ((frontY - backY) / (rowCount - 1)) * 1.35 : 280)
+    const baseline = frontY - row * (figureHeight + riserGap)
+    const gap = pitch * (1 - 0.07 * depth)
+    const h = figureHeight * (1 - 0.07 * depth)
     const seats = Array.from({ length: size }, (_, col) => {
       const offset = col - (size - 1) / 2
       return {
         col,
         offset,
-        x: width / 2 + offset * pitch,
-        y: baseline - 18 * ((2 * offset) / Math.max(1, size)) ** 2,
+        x: width / 2 + offset * gap,
+        y: baseline - Math.min(14, h * 0.06) * ((2 * offset) / Math.max(1, size)) ** 2,
         h,
         row,
         depth

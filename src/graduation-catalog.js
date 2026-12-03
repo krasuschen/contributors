@@ -1,14 +1,14 @@
 import { repositoryPattern } from './github.js'
-import { graduationGithub } from './graduation-github.js'
-import { changelogBase, releaseBase, stablePhotoReleases } from './graduation-releases.js'
+import { graduationBatchSignal, graduationRequest } from './graduation-github.js'
+import { changelogBase, graduationDirectory } from './graduation-releases.js'
 
 const day = 24 * 60 * 60 * 1000
 const leaseDuration = 5 * 60 * 1000
 
-async function discover(repository, token, request) {
+async function discover(repository, get) {
   const byTag = new Map()
   for (let page = 1; ; page++) {
-    const records = await graduationGithub(repository, 'releases?per_page=100&page=' + page, token, request)
+    const records = await get('releases?per_page=100&page=' + page)
     if (!Array.isArray(records)) throw new Error('Invalid release list from GitHub')
     for (const release of records) {
       const { tag_name, published_at, updated_at, prerelease, draft } = release
@@ -17,14 +17,7 @@ async function discover(repository, token, request) {
     }
     if (records.length < 100) break
   }
-  const stable = stablePhotoReleases([...byTag.values()])
-  const releases = stable.map(item => ({
-    tag: item.tag_name,
-    base: item.base || releaseBase(repository, item, stable, { allowInitial: true }),
-    publishedAt: item.published_at,
-    updatedAt: item.updated_at || item.published_at
-  }))
-  return { repository, releases }
+  return graduationDirectory(repository, [...byTag.values()])
 }
 
 function readCatalog(row) {
@@ -34,13 +27,14 @@ function readCatalog(row) {
   throw Object.assign(new Error('Release catalog is not ready'), { retryAfter })
 }
 
-export async function getGraduationCatalog(env, { refresh = false, fetch: request = fetch } = {}) {
+export async function getGraduationCatalog(env, { refresh = false, cacheOnly = false, fetch: request = fetch, signal = graduationBatchSignal() } = {}) {
   const repository = env.SOURCE_REPOSITORY || 'langgenius/dify'
   if (!repositoryPattern.test(repository)) throw new Error('Invalid source repository')
   const now = Date.now()
   const db = env.DB
   const read = db.prepare('SELECT body, refresh_after, locked_until FROM graduation_release_catalog WHERE repository=?').bind(repository)
   const cached = await read.first()
+  if (cacheOnly) return cached?.body ? readCatalog(cached) : null
   const force = refresh && cached?.body != null
   if (cached && (cached.locked_until > now || (!force && cached.refresh_after > now))) return readCatalog(cached)
 
@@ -55,7 +49,7 @@ export async function getGraduationCatalog(env, { refresh = false, fetch: reques
 
   let catalog
   try {
-    catalog = await discover(repository, env.GITHUB_TOKEN, request)
+    catalog = await discover(repository, graduationRequest(env, repository, request, signal))
   } catch (error) {
     console.warn({ event: 'graduation_catalog_refresh_failed', message: error.message })
     const fallback = claim.body === null ? 30 : 300

@@ -8,6 +8,7 @@ import { createGraduationHouse } from './graduation-house.js'
 import { drawPortrait } from './graduation-stage.js'
 import { loadPublicClaims } from './public-claims.js'
 import { loadGraduationManifest, loadGraduationSnapshot, observeGraduationManifest, resolveGraduationRelease, versionLabel } from './graduation-data.js'
+import { isGraduationTag } from './graduation-releases.js'
 
 const messages = graduationReleaseMessages(graduationLanguage)
 const get = id => document.getElementById(id)
@@ -17,9 +18,20 @@ const list = get('list')
 const search = get('search')
 const release = get('release')
 const status = get('status')
+const releaseState = get('release-state')
+const releaseRetry = get('release-retry')
+const releaseLink = get('release-link')
+const archiveLink = get('release-archive')
+const visualState = get('photo-visual-state')
+const visualMessage = get('photo-visual-message')
+const download = get('download')
+const chooseRelease = new Option(messages.chooseRelease)
+chooseRelease.disabled = true
+archiveLink.textContent = messages.archive
+releaseRetry.textContent = messages.retry
 const house = createGraduationHouse(get('open-house'), graduationLanguage)
 const scenes = createGraduationScenes(index => selectMember(index, true), () => house.open(), message => {
-  status.textContent = message
+  setStatus(message, 'error')
 }, graduationLanguage)
 
 const assetBase = new URL('./', document.baseURI).href
@@ -92,9 +104,16 @@ function releaseHeading(entry) {
   return `Dify ${versionLabel(entry.tag)} · ${messages.published(date)}`
 }
 
+function showReleaseLinks(tag, repository = directory?.repository ?? __SOURCE_REPOSITORY__) {
+  const archive = `https://github.com/${repository}/releases`
+  archiveLink.href = archive
+  releaseLink.hidden = !tag
+  if (tag) releaseLink.href = `${archive}/tag/${encodeURIComponent(tag)}`
+  else releaseLink.removeAttribute('href')
+}
+
 function showReleaseNotes(entry) {
-  const { repository, tag, contributors, countedCommits } = snapshot
-  get('release-link').href = `https://github.com/${repository}/releases/tag/${encodeURIComponent(tag)}`
+  const { contributors, countedCommits } = snapshot
   get('summary').textContent = `${releaseHeading(entry)} · ${messages.contributions(contributors.length, countedCommits)}`
   const prs = entry.prs || []
   const links = prs.map(({ number, url }) => {
@@ -139,25 +158,34 @@ function showRoster(data, entry) {
   renderRows()
   list.scrollTop = scroll
   search.disabled = contributors.length === 0
+  search.parentElement.hidden = !contributors.length
+  get('roster-columns').hidden = !contributors.length
   selection.hidden = contributors.length === 0
   if (contributors.length) selectMember(selected)
   get('photo-panel').hidden = false
+  setPhotoVisual(contributors.length ? messages.drawing : messages.emptyPhoto, contributors.length ? 'loading' : 'empty')
   get('release-notes').hidden = false
 }
 
-function retryStatus(message, action) {
-  const retry = document.createElement('button')
-  retry.type = 'button'
-  retry.className = 'text-button'
-  retry.textContent = messages.retry
-  retry.addEventListener('click', action, { once: true })
-  status.replaceChildren(message + ' ', retry)
+function setStatus(message, kind = 'notice', action = null) {
+  const returnFocus = document.activeElement === releaseRetry && !action
+  releaseState.hidden = !message
+  releaseState.dataset.kind = kind
+  if (status.textContent !== message) status.textContent = message
+  releaseRetry.hidden = !action
+  releaseRetry.onclick = action
+  if (returnFocus) (release.disabled ? archiveLink : release).focus()
 }
 
-function photoStatus() {
-  if (atlas === undefined) return messages.drawing
-  if (!atlas) return messages.cannotDraw
-  return atlas.simplified ? messages.simplified : ''
+function setPhotoVisual(message, kind = 'notice') {
+  const ready = !message
+  visualState.hidden = ready
+  visualState.dataset.kind = kind
+  visualMessage.textContent = message
+  get('photo-scene').hidden = !ready
+  get('scene-tabs').hidden = !ready
+  get('scene-caption').hidden = !ready
+  download.hidden = !ready
 }
 
 function loadAtlas() {
@@ -171,6 +199,7 @@ function loadAtlas() {
 }
 
 async function paintPhoto(job, published) {
+  if (!snapshot.contributors.length) return
   const [{ fallback, createClaimedAtlas }, entries] = await Promise.all([loadAtlas(), published])
   if (pending !== job) return
   if (entries) claims = new Map(entries.map(({ login, figure }) => [login.toLowerCase(), figure]))
@@ -182,8 +211,20 @@ async function paintPhoto(job, published) {
   if (pending !== job) return
   atlas = next ?? fallback
   renderedLooks = next ? looks : undefined
-  if (!atlas) return
-  scenes.show(snapshot, atlas, selected, brandLogo)
+  if (atlas) {
+    try {
+      scenes.show(snapshot, atlas, selected, brandLogo)
+    } catch {
+      scenes.clear()
+      atlas = null
+      renderedLooks = undefined
+    }
+  }
+  if (!atlas) {
+    setPhotoVisual(messages.cannotDraw, 'error')
+    return
+  }
+  setPhotoVisual('')
   const member = snapshot.contributors[selected]
   if (member) drawPortrait(portrait, atlas.spriteFor(member.login, selected))
 }
@@ -211,29 +252,43 @@ function clearPhoto() {
   scenes.clear()
   house.setRelease(null)
   get('photo-panel').hidden = true
+  download.hidden = true
   get('release-notes').hidden = true
 }
 
 async function selectFromUrl() {
-  if (!directory) return
   const url = new URL(location.href)
   const requested = url.searchParams.get('release')
+  const pinned = isGraduationTag(requested) ? requested : null
+  if (!directory) {
+    showReleaseLinks(pinned)
+    if (!chooseRelease.isConnected) release.prepend(chooseRelease)
+    chooseRelease.selected = true
+    get('summary').textContent = pinned ? `Dify ${versionLabel(pinned)}` : ''
+    return
+  }
   const entry = resolveGraduationRelease(directory.releases, requested)
   const repository = directory.repository
   if (!entry) {
     pending?.controller.abort()
     pending = null
-    release.selectedIndex = -1
+    if (!chooseRelease.isConnected) release.prepend(chooseRelease)
+    chooseRelease.selected = true
     clearPhoto()
-    get('summary').textContent = ''
-    status.textContent = requested ? messages.unknownRelease(requested) : messages.noReleases
+    const preparing = directory.complete === false
+    showReleaseLinks(preparing ? pinned : null, repository)
+    get('summary').textContent = preparing && pinned ? `Dify ${versionLabel(pinned)}` : ''
+    const message = preparing ? messages.catalogRetry : requested ? messages.unknownRelease(requested) : messages.noReleases
+    setStatus(message, preparing ? 'loading' : 'notice')
     return
   }
   if (requested && requested !== entry.tag) {
     url.searchParams.set('release', entry.tag)
     history.replaceState(null, '', url)
   }
+  chooseRelease.remove()
   release.value = requested ? entry.tag : ''
+  showReleaseLinks(entry.tag, repository)
   const key = JSON.stringify([repository, entry.tag, entry.base, entry.updatedAt])
   if (pending?.key === key) return
   pending?.controller.abort()
@@ -245,29 +300,30 @@ async function selectFromUrl() {
   if (snapshot?.tag !== entry.tag || snapshot.repository !== repository) {
     clearPhoto()
     get('summary').textContent = releaseHeading(entry)
-    status.textContent = messages.loadingRoster
+    setStatus(messages.loadingRoster, 'loading')
   }
   try {
-    const result = await loadGraduationSnapshot(entry, repository, job.controller.signal, retryAfter => {
+    const result = await loadGraduationSnapshot(entry, repository, job.controller.signal, () => {
       if (pending !== job) return
-      status.textContent = retryAfter ? messages.rateLimited(Math.ceil(retryAfter / 60))
-        : messages.counting(versionLabel(entry.tag))
+      const tag = versionLabel(entry.tag)
+      const message = snapshot ? messages.refreshingPhoto : messages.preparingPhoto
+      setStatus(message(tag), 'loading')
     })
     if (pending !== job) return
     if (snapshot && JSON.stringify(snapshot) === JSON.stringify(result.snapshot)) {
       showReleaseNotes(result.entry)
     } else {
       showRoster(result.snapshot, result.entry)
-      status.textContent = photoStatus()
+      setStatus('')
     }
     await paintPhoto(job, published)
     if (pending !== job) return
-    status.textContent = photoStatus()
+    setStatus(atlas?.simplified ? messages.simplified : '')
   } catch {
     if (pending !== job) return
     const tag = versionLabel(entry.tag)
     const message = snapshot ? messages.updateFailed(tag) : messages.loadFailed(tag)
-    retryStatus(message, selectFromUrl)
+    setStatus(message, 'error', selectFromUrl)
   } finally {
     if (pending === job) pending = null
   }
@@ -288,25 +344,34 @@ list.addEventListener('click', event => {
 })
 
 async function loadDirectory() {
-  if (!directory) status.textContent = messages.loadingReleases
+  if (!directory) {
+    selectFromUrl()
+    setStatus(messages.loadingReleases, 'loading')
+  }
   let next
   try {
     next = await loadGraduationManifest()
   } catch (error) {
     if (!directory) {
-      let message = error.retryAfter ? messages.catalogRetry : messages.catalogFailed
-      if (error.missingApi) {
-        message = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)
-          ? messages.missingLocalApi : messages.missingApi
+      if (error.retryAfter) {
+        setStatus(messages.catalogRetry, 'loading')
+      } else {
+        let message = messages.catalogFailed
+        if (error.missingApi) {
+          const local = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)
+          message = local ? messages.missingLocalApi : messages.missingApi
+        }
+        setStatus(message, 'error', refreshDirectory)
       }
-      retryStatus(message, refreshDirectory)
     }
     return error.retryAfter
   }
+  if (next.complete === false && directory && directory.complete !== false) return next.retryAfter
   if (!directory || JSON.stringify(directory.releases) !== JSON.stringify(next.releases)) syncOptions(next.releases)
   directory = next
   // Resolve against the current URL; the user may have switched during fetch.
   selectFromUrl()
+  return next.retryAfter
 }
 
 const refreshDirectory = observeGraduationManifest(loadDirectory, document, window)

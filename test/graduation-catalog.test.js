@@ -7,12 +7,14 @@ import { getGraduationCatalog } from '../src/graduation-catalog.js'
 const repository = 'example/project'
 function fixture(t) {
   const sql = new DatabaseSync(':memory:')
-  sql.exec(readFileSync(new URL('../migrations/0005_graduation_catalog.sql', import.meta.url), 'utf8'))
+  for (const migration of ['0005_graduation_catalog.sql', '0008_graduation_github_cooldown.sql']) {
+    sql.exec(readFileSync(new URL('../migrations/' + migration, import.meta.url), 'utf8'))
+  }
   t.after(() => sql.close())
   const DB = {
     prepare(query) {
       const statement = sql.prepare(query)
-      return { bind: (...params) => ({ first: () => statement.get(...params) || null }) }
+      return { bind: (...params) => ({ first: () => statement.get(...params) || null, run: () => statement.run(...params) }) }
     }
   }
   return { env: { DB, SOURCE_REPOSITORY: repository }, sql }
@@ -66,6 +68,7 @@ test('failed later pages keep the previous directory, and the next refresh publi
   } })
   assert.deepEqual(stale, first)
   assert.equal(requests, 2)
+  assert.deepEqual(await getGraduationCatalog(env, { cacheOnly: true, fetch: () => assert.fail('cached only') }), first)
   assert.deepEqual(await getGraduationCatalog(env, { fetch: () => assert.fail('retry backoff') }), first)
   const updated = await getGraduationCatalog(env, { refresh: true, fetch: async input =>
     Response.json(new URL(input).searchParams.get('page') === '1' ? additions : [initial]) })

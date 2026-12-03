@@ -10,6 +10,7 @@ GitHub Actions validates pull requests without deployment credentials. Main bran
 - The claims endpoint accepts read requests. A roster database error returns HTTP 503 and the UI reports that the roster is unavailable.
 - `POST /api/launch-events` accepts same-origin anonymous milestones. The existing migration step creates the metrics table. See the [community launch plan](community-launch.md) for the report and release check.
 - Static requests use the Cloudflare assets binding. The Worker writes the absolute preview image URL into the homepage metadata on the request hostname.
+- `GET /api/graduation/releases` reads the deployed release directory or the latest directory cached in D1. A completed class photo returns HTTP 200. A release that needs preparation returns HTTP 202 and a `Retry-After` header while a background Worker batch saves its progress.
 - A local D1 database uses the committed migrations. The deploy job fills the DB binding from the production environment variable.
 
 ## Acceptance

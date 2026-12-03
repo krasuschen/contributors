@@ -1,27 +1,38 @@
 import { versionLabel } from './graduation-data.js'
 import { houseMessages } from './graduation-house-messages.js'
+import { isGraduationTag } from './graduation-releases.js'
+import { repositoryPattern } from './github.js'
 import { icon } from './icons.js'
+import { keepDialogFocus } from './dialog-focus.js'
 import './graduation-house.css'
 
 function recordRow(record, strings, mergedTime) {
   const row = document.createElement('li')
   const link = document.createElement('a')
-  link.className = 'result-link'
+  link.className = 'house-record'
   link.href = record.url
   link.target = '_blank'
   link.rel = 'noopener noreferrer'
   link.dataset.number = String(record.number)
   const number = document.createElement('span')
-  number.className = 'result-identity'
+  number.className = 'house-record-number'
   number.textContent = '#' + record.number
-  link.append(number, ' ', record.title)
-  const meta = document.createElement('div')
-  meta.className = 'share-help'
+  const detail = document.createElement('span')
+  detail.className = 'house-record-detail'
+  const title = document.createElement('strong')
+  title.textContent = record.title
+  const meta = document.createElement('span')
+  meta.className = 'house-record-meta'
   const time = document.createElement('time')
   time.dateTime = record.mergedAt
   time.textContent = mergedTime.format(new Date(record.mergedAt)) + ' UTC'
   meta.append(record.author ? '@' + record.author + ' · ' : '', strings.mergedAt, time)
-  row.append(link, meta)
+  detail.append(title, meta)
+  const arrow = document.createElement('span')
+  arrow.className = 'house-record-arrow'
+  arrow.innerHTML = icon('right', 16)
+  link.append(number, detail, arrow)
+  row.append(link)
   return row
 }
 
@@ -32,42 +43,70 @@ export function createGraduationHouse(trigger, language = 'zh-CN') {
   dialog.id = 'graduation-house'
   dialog.className = 'share-dialog graduation-house'
   dialog.setAttribute('aria-labelledby', 'house-title')
+  dialog.setAttribute('aria-describedby', 'house-release')
   dialog.innerHTML = `
     <div class="share-dialog-heading">
-      <div><h2 id="house-title">${strings.title}</h2><p class="lookup-help" id="house-release"></p></div>
+      <div class="house-heading-copy">
+        <span class="house-mark">${icon('house', 20)}</span>
+        <div><h2 id="house-title">${strings.title}</h2><p id="house-release"></p></div>
+      </div>
       <form method="dialog"><button type="submit" class="soft share-close" aria-label="${strings.close}" autofocus>${icon('close')}</button></form>
     </div>
-    <label class="handle-field" hidden>
-      <span aria-hidden="true">#</span>
-      <input type="search" aria-label="${strings.search}" placeholder="${strings.placeholder}" autocomplete="off">
-    </label>
-    <p class="lookup-help" role="status" aria-live="polite"></p>
-    <button type="button" class="text-button" hidden>${strings.retry}</button>
-    <ol class="house-records" aria-label="${strings.list}"></ol>
-    <p class="lookup-help house-source">${strings.source}</p>`
+    <div class="house-search" hidden>
+      <label>${icon('search', 17)}
+        <input type="search" aria-label="${strings.search}" aria-controls="house-records" placeholder="${strings.placeholder}" autocomplete="off">
+      </label>
+      <button type="button" class="house-clear" aria-label="${strings.clear}" hidden>${icon('close', 17)}</button>
+    </div>
+    <div class="house-status-row" data-state="empty">
+      <p id="house-status" role="status"></p>
+      <button type="button" class="soft house-retry" hidden>${strings.retry}</button>
+    </div>
+    <ol id="house-records" class="house-records" role="list" aria-label="${strings.list}" hidden></ol>
+    <div class="house-footer">
+      <p class="house-source">${strings.source}</p>
+      <a class="text-link" id="house-notes" target="_blank" rel="noopener noreferrer" hidden>${icon('github', 17)}${strings.notes}</a>
+    </div>`
   document.body.append(dialog)
   const caption = dialog.querySelector('#house-release')
-  const field = dialog.querySelector('label')
+  const closeButton = dialog.querySelector('.share-close')
+  const field = dialog.querySelector('.house-search')
   const search = field.querySelector('input')
-  const status = dialog.querySelector('[role="status"]')
-  const retry = dialog.querySelector('.text-button')
-  const list = dialog.querySelector('ol')
+  const clear = field.querySelector('.house-clear')
+  const status = dialog.querySelector('#house-status')
+  const retry = dialog.querySelector('.house-retry')
+  const notes = dialog.querySelector('#house-notes')
+  const list = dialog.querySelector('#house-records')
   let release
   let job
   let timer
   let records = []
   let message = ''
+  let state = 'empty'
+  let drawnRecords
+  let drawnQuery
 
   function render() {
+    if (!records.length) search.value = ''
     const query = search.value.trim().toLowerCase()
     const matches = records.filter(record =>
       (`#${record.number} ${record.title} @${record.author || ''}`).toLowerCase().includes(query))
-    const focused = list.contains(document.activeElement) ? document.activeElement.dataset.number : null
-    list.replaceChildren(...matches.map(record => recordRow(record, strings, mergedTime)))
-    if (focused) list.querySelector(`a[data-number="${focused}"]`)?.focus({ preventScroll: true })
     field.hidden = !records.length
+    clear.hidden = !search.value
+    list.hidden = !matches.length
+    if (drawnRecords !== records || drawnQuery !== query) {
+      const focused = list.contains(document.activeElement) ? document.activeElement.dataset.number : null
+      list.replaceChildren(...matches.map(record => recordRow(record, strings, mergedTime)))
+      if (focused) (list.querySelector(`a[data-number="${focused}"]`) || search).focus({ preventScroll: true })
+      drawnRecords = records
+      drawnQuery = query
+    }
     const count = query ? strings.matches(matches.length, records.length) : strings.total(records.length)
-    status.textContent = records.length ? [count, message].filter(Boolean).join(' · ') : message || strings.empty
+    const summary = query && !matches.length ? strings.noMatches : count
+    const text = records.length ? [summary, message].filter(Boolean).join(' · ') : message || strings.empty
+    if (status.textContent !== text) status.textContent = text
+    status.parentElement.dataset.state = state === 'ready' && !matches.length ? 'empty' : state
+    retry.hidden = state !== 'error'
   }
 
   function stop() {
@@ -81,20 +120,20 @@ export function createGraduationHouse(trigger, language = 'zh-CN') {
     if (!release || !dialog.open) return
     const request = new AbortController()
     job = request
-    retry.hidden = true
-    if (!records.length) status.textContent = strings.loading
+    const retrying = document.activeElement === retry
+    if (retrying || (!records.length && state !== 'pending')) {
+      state = 'pending'
+      message = records.length ? strings.preparingMore : strings.loading
+      render()
+    }
     try {
       const response = await fetch('/api/graduation/releases/' + encodeURIComponent(release.tag) + '/merges', {
         cache: 'no-store', signal: AbortSignal.any([request.signal, AbortSignal.timeout(75000)])
       })
       if (request.signal.aborted) return
       const wait = Number(response.headers.get('Retry-After'))
-      let pending
-      if (response.status === 503 && Number.isFinite(wait) && wait > 0) {
-        message = strings.cooldown(Math.ceil(wait / 60))
-        retry.hidden = false
-        pending = true
-      } else {
+      let pending = response.status === 503 && Number.isFinite(wait) && wait > 0
+      if (!pending) {
         if (!response.ok) throw new Error('Missing merge records')
         const data = await response.json()
         if (request.signal.aborted) return
@@ -104,18 +143,30 @@ export function createGraduationHouse(trigger, language = 'zh-CN') {
               typeof item.title !== 'string' || !Number.isFinite(Date.parse(item.mergedAt)))) {
           throw new Error('Invalid merge records')
         }
-        records = data.records.sort((a, b) => Date.parse(b.mergedAt) - Date.parse(a.mergedAt) || b.number - a.number)
         pending = data.status === 'pending'
-        message = pending ? strings.checking : ''
-        if (pending && wait >= 60) message = strings.resume(Math.ceil(wait / 60))
+        if (!pending || data.records.length) {
+          const verified = new Map((pending ? records : []).map(record => [record.number, record]))
+          for (const record of data.records) verified.set(record.number, record)
+          records = [...verified.values()].sort((a, b) => Date.parse(b.mergedAt) - Date.parse(a.mergedAt) || b.number - a.number)
+        }
       }
+      state = pending ? 'pending' : records.length ? 'ready' : 'empty'
+      message = pending ? (records.length ? strings.preparingMore : strings.preparing) : ''
       render()
-      if (pending) timer = setTimeout(load, Math.max(1, Math.min(3600, wait || 3)) * 1000)
+      if (pending) {
+        const delay = Number.isFinite(wait) && wait > 0 ? wait : 3
+        timer = setTimeout(load, Math.max(1, Math.min(3600, delay)) * 1000)
+      }
     } catch {
       if (request.signal.aborted) return
-      message = strings.unavailable
-      retry.hidden = false
+      state = 'error'
+      message = records.length ? strings.refreshFailed : strings.unavailable
       render()
+    } finally {
+      if (retrying && !request.signal.aborted && dialog.open && !dialog.contains(document.activeElement)) {
+        const next = [retry, search, closeButton].find(control => control.getClientRects().length)
+        next?.focus({ preventScroll: true })
+      }
     }
   }
 
@@ -137,8 +188,12 @@ export function createGraduationHouse(trigger, language = 'zh-CN') {
     close()
     release = next
     trigger.disabled = !next
+    notes.hidden = !(isGraduationTag(next?.tag) && repositoryPattern.test(next?.repository))
+    if (notes.hidden) notes.removeAttribute('href')
+    else notes.href = `https://github.com/${next.repository}/releases/tag/${encodeURIComponent(next.tag)}`
     records = []
     message = ''
+    state = 'empty'
     search.value = ''
     render()
   }
@@ -146,24 +201,19 @@ export function createGraduationHouse(trigger, language = 'zh-CN') {
   trigger.disabled = true
   trigger.setAttribute('aria-haspopup', 'dialog')
   trigger.setAttribute('aria-controls', dialog.id)
+  keepDialogFocus(dialog)
   trigger.addEventListener('click', open)
   search.addEventListener('input', render)
+  clear.addEventListener('click', () => {
+    search.value = ''
+    search.focus()
+    render()
+  })
   retry.addEventListener('click', load)
   dialog.addEventListener('keydown', event => {
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      close()
-    }
-    if (event.key !== 'Tab') return
-    const controls = [...dialog.querySelectorAll('button:enabled, input:enabled, a[href]')]
-      .filter(control => control.getClientRects().length)
-    const first = controls[0]
-    const last = controls.at(-1)
-    if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
-      event.preventDefault()
-      const next = event.shiftKey ? last : first
-      next.focus()
-    }
+    if (event.key !== 'Escape') return
+    event.preventDefault()
+    close()
   })
   dialog.addEventListener('close', () => {
     if (dialog.open) return

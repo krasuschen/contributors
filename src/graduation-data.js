@@ -31,13 +31,19 @@ function validRelease(entry) {
 export async function loadGraduationManifest() {
   const url = new URL(releaseApi, document.baseURI)
   const response = await fetch(url, { cache: 'no-cache', signal: AbortSignal.timeout(60000) })
-  if (response.headers.get('Content-Type')?.includes('text/html')) {
+  const cooldown = cooldownSeconds(response)
+  if (!cooldown && response.headers.get('Content-Type')?.includes('text/html')) {
     throw Object.assign(new Error('The release API returned a web page'), { missingApi: true })
   }
-  if (!response.ok) throw Object.assign(new Error('Missing release directory'), { retryAfter: cooldownSeconds(response) })
+  if (!response.ok) throw Object.assign(new Error('Missing release directory'), { retryAfter: cooldown })
   const data = await response.json()
   if (!repositoryPattern.test(data?.repository) || !Array.isArray(data.releases) || !data.releases.every(validRelease)) {
     throw new Error('Invalid release directory')
+  }
+  if (response.status === 202 || data.complete === false) {
+    data.complete = false
+    const retryAfter = Number(response.headers.get('Retry-After'))
+    if (Number.isFinite(retryAfter) && retryAfter > 0) data.retryAfter = retryAfter
   }
   data.releases.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
   return data
@@ -89,7 +95,7 @@ export async function loadGraduationSnapshot(entry, repository, signal, onPendin
     })
     const cooldown = cooldownSeconds(response)
     if (!response.ok && !cooldown) throw new Error('Could not load release photo')
-    const result = await response.json()
+    const result = cooldown ? null : await response.json()
     if (response.ok && response.status !== 202) {
       if (!validPhoto(result, entry, repository)) throw new Error('Invalid release photo')
       return result

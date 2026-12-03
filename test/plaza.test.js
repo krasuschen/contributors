@@ -1,11 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Box3, PerspectiveCamera, Vector3 } from 'three'
+import { Box3, OrthographicCamera, Vector3 } from 'three'
 import { framePlazaCamera } from '../src/plaza.js'
 
-function assertFiguresInFrame(camera, bounds, width, height, bottomInset = 0) {
-  framePlazaCamera(camera, bounds, width, height, bottomInset)
+function plazaCamera() {
+  const camera = new OrthographicCamera(-3, 3, 3, -3, 0.1, 500)
+  camera.position.set(0.8, 8.6, 12)
+  camera.lookAt(0, 0, 0)
   camera.updateMatrixWorld()
+  return camera
+}
+
+function assertFiguresInFrame(camera, bounds, width, height, bottomInset = 0) {
+  const viewBounds = new Box3()
+  for (const box of bounds) viewBounds.union(box.clone().applyMatrix4(camera.matrixWorldInverse))
+  framePlazaCamera(camera, viewBounds, width, height, bottomInset)
 
   bounds.forEach(({ min, max }, index) => {
     for (const x of [min.x, max.x]) {
@@ -24,12 +33,14 @@ function assertFiguresInFrame(camera, bounds, width, height, bottomInset = 0) {
   })
 }
 
-test('the plaza frames every figure in a wide row when the panel is resized', () => {
-  const camera = new PerspectiveCamera(41, 1, 0.1, 100)
+test('the plaza frames every figure in staggered rows when the panel is resized', () => {
+  const camera = plazaCamera()
   const bounds = Array.from({ length: 10 }, (_, i) => {
-    const x = (i - 4.5) * 2.34
-    const scale = i === 9 ? 1.26 : 1
-    return new Box3(new Vector3(x - scale, 0, 7 - scale), new Vector3(x + scale, 3.6 * scale, 7 + scale))
+    const row = Math.floor(i / 4)
+    const x = (i % 4 - 1.5) * 2.62 + (row % 2 ? 0.32 : 0)
+    const z = -row * 6.4
+    const scale = i === 9 ? 1.18 : 1
+    return new Box3(new Vector3(x - scale, 0, z - scale), new Vector3(x + scale, 3.6 * scale, z + scale))
   })
 
   assertFiguresInFrame(camera, bounds, 680, 558)
@@ -40,12 +51,12 @@ test('the plaza frames every figure in a wide row when the panel is resized', ()
 })
 
 test('the plaza refits as the crowd changes between one figure and full capacity', () => {
-  const camera = new PerspectiveCamera(41, 1, 0.1, 100)
+  const camera = plazaCamera()
   const single = new Box3(new Vector3(-1, 0, -1), new Vector3(1, 3.6, 1))
   const crowd = Array.from({ length: 126 }, (_, i) => {
     const row = Math.floor(i / 14)
-    const x = (i % 14 - 6.5) * 2.34 + (row % 2 ? 1.12 : 0)
-    const z = 7 - row * 2.7
+    const x = (i % 14 - 6.5) * 2.62 + (row % 2 ? 0.32 : 0)
+    const z = -row * 6.4
     return single.clone().translate(new Vector3(x, 0, z))
   })
 

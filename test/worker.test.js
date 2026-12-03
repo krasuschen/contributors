@@ -71,6 +71,30 @@ test('static assets and missing API paths are handled separately', async () => {
   assert.equal((await worker.fetch(request('/api/unknown'), env)).status, 404)
 })
 
+test('public navigation failures keep their HTTP status and localized recovery links', async t => {
+  t.mock.method(console, 'error', () => {})
+  const env = { ASSETS: { fetch: request => {
+    if (new URL(request.url).pathname === '/busy') throw new Error('Storage unavailable')
+    return new Response('asset missing', { status: 404 })
+  } } }
+  const headers = { Accept: 'text/html', 'Accept-Language': 'fr-FR,ja;q=0.9,en;q=0.7' }
+  const get = (path, method = 'GET') => worker.fetch(new Request('https://plaza.example' + path, { method, headers }), env)
+  const missing = await get('/an-old-link')
+  assert.equal(missing.status, 404)
+  assert.equal(missing.headers.get('Content-Language'), 'ja')
+  assert.equal(missing.headers.get('X-Robots-Tag'), 'noindex')
+  assert.match(await missing.text(), /href="\/\?lang=ja#plaza"/)
+  const unavailable = await get('/busy?lang=zh-CN')
+  assert.equal(unavailable.status, 503)
+  assert.equal(unavailable.headers.get('Content-Language'), 'zh-CN')
+  assert.match(await unavailable.text(), /页面暂时打不开/)
+  const head = await get('/an-old-link', 'HEAD')
+  assert.equal(head.status, 404)
+  assert.equal(await head.text(), '')
+  assert.equal(await (await get('/brand/unavailable.jpg')).text(), 'asset missing')
+  assert.equal(await (await get('/api/unknown')).text(), '')
+})
+
 test('HTML gets browser security headers without losing the asset response metadata', async () => {
   const env = { ASSETS: { fetch: request => new URL(request.url).pathname === '/index.html'
     ? Response.redirect('https://plaza.example/')

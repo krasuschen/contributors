@@ -20,7 +20,6 @@ export function stablePhotoReleases(releases) {
   ).sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at) || a.tag_name.localeCompare(b.tag_name))
 }
 
-// Shortlist used only by the optional static export CLI.
 export function photoReleases(releases, featured = featuredTags) {
   const stable = stablePhotoReleases(releases)
   const selected = new Set(stable.slice(0, 3).map(item => item.tag_name))
@@ -29,6 +28,19 @@ export function photoReleases(releases, featured = featuredTags) {
     if (historical) selected.add(historical.tag_name)
   }
   return stable.filter(item => selected.has(item.tag_name))
+}
+
+export function graduationDirectory(repository, releases) {
+  const stable = stablePhotoReleases(releases)
+  return {
+    repository,
+    releases: stable.map(item => ({
+      tag: item.tag_name,
+      base: item.base || releaseBase(repository, item, stable, { allowInitial: true }),
+      publishedAt: item.published_at,
+      updatedAt: item.updated_at || item.published_at
+    }))
+  }
 }
 
 function githubPath(value, repository) {

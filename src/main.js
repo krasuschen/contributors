@@ -18,6 +18,9 @@ const app = document.querySelector('#app')
 const pageUrl = new URL(location.href)
 const publishReturn = pageUrl.searchParams.get('publish')
 const restored = readShareUrl(location.hash)
+const draftParams = new URLSearchParams(location.hash.slice(1))
+const invalidDraft = !restored && !publishReturn && draftParams.has('figure')
+const draftLanguage = draftParams.get('lang')
 let shared = publishReturn ? null : restored
 const heroTitle = shared ? 'h2' : 'h1'
 const attribution = launchAttribution(new URL(location.href), shared)
@@ -50,6 +53,7 @@ app.innerHTML = `
       <div class="intro">
         <${heroTitle} class="hero-title"><span data-text="heroLine1"></span> <em data-text="heroLine2"></em></${heroTitle}>
         <p class="hero-intro" data-text="intro"></p>
+        <p class="draft-warning" role="status" data-text="draftUnavailable"${invalidDraft ? '' : ' hidden'}></p>
         <section class="lookup-section" aria-labelledby="lookup-heading">
           <div class="lookup-context">${icon('github', 20)}<h2 id="lookup-heading" data-text="first"></h2></div>
           <div class="lookup-body">
@@ -80,6 +84,7 @@ app.innerHTML = `
       <div class="studio-grid">
         <div class="studio-stage">
           <div id="preview" class="preview" role="group" data-label="preview">
+            <p id="preview-loading" class="preview-message" role="status" data-text="previewLoading" hidden></p>
             <p class="preview-failure" data-text="webgl" hidden></p>
             <div class="preview-tools">
               <button type="button" data-action="left" data-label="left" data-title="left">${icon('left', 18)}</button>
@@ -107,8 +112,12 @@ app.innerHTML = `
           <div class="shared-actions">
             <a class="primary" id="find-own" href="#lookup">${text('findOwn')}${icon('right', 17)}</a>
             <a class="soft" id="remix-figure" href="#studio" data-text="remixFigure"></a>
-            ${button('share-x', 'share', 'brandX')}
           </div>
+          <div class="shared-sharing">
+            ${button('share-x', 'share', 'brandX')}
+            ${button('copy', 'copy', 'link')}
+          </div>
+          <p id="shared-feedback" role="status" hidden></p>
         </div>
         <div class="workbench">
           <div class="workbench-header">
@@ -148,7 +157,11 @@ app.innerHTML = `
       <div class="plaza-grid">
         <div class="hero-scene" id="hero-scene">
           <span id="scene-description" role="img" class="sr-only" data-label="crowdImage" hidden></span>
-          <p id="scene-status" class="scene-status" hidden></p>
+          <div class="scene-notice" id="scene-notice" hidden>
+            <p id="scene-status" role="status"></p>
+            <a id="scene-start" class="soft" href="#studio" data-text="tryStudio" hidden></a>
+            <button id="scene-retry" class="soft" type="button" data-text="retryRoster" hidden></button>
+          </div>
           <div class="featured-label" id="featured-label" tabindex="-1" aria-labelledby="featured-handle" hidden>
             <div><span data-text="plazaFocus"></span><strong id="featured-handle" aria-live="polite"></strong></div>
             <a id="featured-public" target="_blank" rel="noopener noreferrer" data-title="viewPublished" hidden>${icon('link', 18)}${text('viewPublished')}</a>
@@ -159,6 +172,7 @@ app.innerHTML = `
         </div>
         <section class="roster" id="roster" aria-labelledby="roster-heading" tabindex="-1">
           <h3 id="roster-heading" data-text="roster"></h3><p id="roster-intro" data-text="rosterIntro" hidden></p>
+          <div id="roster-feedback" class="roster-notice" hidden><p role="status"></p><button id="roster-retry" class="text-button" type="button" data-text="retryRoster"></button></div>
           <div class="roster-filter" hidden>${icon('search', 17)}<input id="roster-filter" type="search" data-label="rosterSearch" data-placeholder="rosterSearch" aria-controls="roster-entries" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
           <p id="roster-no-match" class="roster-notice" role="status" data-text="rosterNoMatch" hidden></p>
           <div id="roster-entries"></div>
@@ -174,20 +188,34 @@ app.innerHTML = `
       <a href="https://github.com/${repository}/contribute" data-text="firstIssues"></a>
     </div>
   </footer>
-  <dialog id="share-dialog" class="share-dialog" aria-labelledby="share-heading">
+  <dialog id="share-dialog" class="share-dialog figure-share" aria-labelledby="share-heading">
     <div class="share-dialog-heading">
-      <h2 id="share-heading" data-text="share"></h2>
-      <form method="dialog"><button class="soft share-close" data-label="shareClose" autofocus>${icon('close')}</button></form>
+      <div class="figure-share-title">
+        <span class="figure-share-mark">${icon('brandX', 19)}</span>
+        <h2 id="share-heading" data-text="share"></h2>
+      </div>
+      <form method="dialog"><button type="submit" class="soft share-close" data-label="shareClose" autofocus>${icon('close')}</button></form>
     </div>
-    <img id="share-figure-image" width="1200" height="630" data-label="shareImage" alt="" hidden>
-    <p id="share-caption" class="share-caption"></p>
-    <p id="share-attach-help" class="share-help" data-text="shareAttach" hidden></p>
-    <div class="share-actions">
-      <a class="primary" id="share-composer" target="_blank" rel="noopener noreferrer" hidden>${icon('brandX', 16)}${text('shareOpen')}</a>
-      <button type="button" class="soft" id="share-download" hidden>${icon('download', 17)}${text('shareDownload')}</button>
-      <button type="button" class="soft" id="share-native" data-text="shareNative" hidden></button>
+    <div class="figure-share-layout">
+      <div class="figure-share-media" data-state="loading">
+        <img id="share-figure-image" width="1200" height="630" alt="" hidden>
+        <span class="figure-share-spinner" aria-hidden="true"></span>
+      </div>
+      <section class="figure-share-copy" aria-labelledby="share-caption-title">
+        <h3 id="share-caption-title" data-text="shareCaption"></h3>
+        <p id="share-caption" class="share-caption"></p>
+      </section>
     </div>
-    <p id="share-form-status" class="share-help" role="status"></p>
+    <div class="figure-share-footer">
+      <p id="share-attach-help" class="share-help" data-text="shareAttach" hidden></p>
+      <p id="share-form-status" class="share-help" role="status"></p>
+      <div class="share-actions">
+        <a class="primary" id="share-composer" target="_blank" rel="noopener noreferrer" hidden>${icon('brandX', 16)}<span></span></a>
+        <button type="button" class="soft" id="share-download" hidden>${icon('download', 17)}${text('shareDownload')}</button>
+        <button type="button" class="soft" id="share-native" data-text="shareNative" hidden></button>
+        <button type="button" class="soft" id="share-retry" data-text="shareRetry" hidden></button>
+      </div>
+    </div>
   </dialog>`
 
 const form = document.querySelector('#lookup')
@@ -203,6 +231,8 @@ const sectionAnchors = new Map([['#studio', studio], ['#plaza', plaza], ['#hero-
 const sharedStory = document.querySelector('#shared-story')
 const sharedTitle = document.querySelector('#shared-title')
 const sharedRecord = document.querySelector('#shared-record')
+const sharedFeedback = document.querySelector('#shared-feedback')
+const draftWarning = document.querySelector('.draft-warning')
 const pickerTabs = document.querySelector('#picker-tabs')
 const pickerPanel = document.querySelector('#picker-panel')
 const partGrid = document.querySelector('#part-grid')
@@ -218,6 +248,7 @@ const locateButton = document.querySelector('[data-action="locate"]')
 const rosterNode = document.querySelector('#roster-entries')
 const rosterFilter = document.querySelector('#roster-filter')
 const rosterNoMatch = document.querySelector('#roster-no-match')
+const rosterFeedback = document.querySelector('#roster-feedback')
 const languageField = document.querySelector('#language')
 const shareDialog = document.querySelector('#share-dialog')
 const openShare = createShareDialog(shareDialog, language => trackLaunch('xIntent', language))
@@ -226,11 +257,14 @@ const featureLabel = document.querySelector('#featured-label')
 const featuredPublic = document.querySelector('#featured-public')
 const clearFeature = document.querySelector('#clear-feature')
 const sceneDescription = document.querySelector('#scene-description')
+const sceneNotice = document.querySelector('#scene-notice')
 const sceneStatus = document.querySelector('#scene-status')
+const sceneStart = document.querySelector('#scene-start')
+const sceneRetry = document.querySelector('#scene-retry')
 const sceneFailure = document.querySelector('.scene-failure')
 const claimCaption = document.querySelector('#claim-caption')
 const claimCount = document.querySelector('#claim-count')
-let language = restored?.language || pageLanguage(pageUrl, 'en')
+let language = restored?.language || (invalidDraft && languages.includes(draftLanguage) ? draftLanguage : pageLanguage(pageUrl, 'en'))
 let strings = messages[language]
 let contribution
 let viewingShare = Boolean(shared)
@@ -244,6 +278,7 @@ let featuredLogin
 let spotlightReturn
 let publicEntries = []
 let rosterStatus = 'rosterLoading'
+let rosterRequest
 let lookupState
 let studioState
 let generation
@@ -293,6 +328,7 @@ function renderResult() {
   result.replaceChildren()
   result.classList.toggle('has-contribution', Boolean(contribution))
   const busy = lookupState?.[0] === 'looking'
+  result.classList.toggle('is-pending', busy)
   form.setAttribute('aria-busy', String(busy))
   lookupSubmit.disabled = busy
   lookupSubmit.textContent = busy ? strings.searching : strings.find
@@ -320,6 +356,7 @@ function renderSharedStory() {
   sharedTitle.textContent = shared.login ? strings.sharedBy(shared.login) : strings.sharedFigure
   sharedTitle.classList.toggle('long-handle', (shared.login?.length ?? 0) > 22)
   sharedRecord.replaceChildren()
+  sharedRecord.classList.toggle('is-pending', sharedStatus === 'looking')
   if (sharedContribution) {
     const label = Object.assign(document.createElement('p'), { className: 'result-identity', textContent: strings.first })
     sharedRecord.append(label, ...contributionDetails(sharedContribution))
@@ -339,7 +376,9 @@ function status(key) {
   studioState = key
   const publishing = key?.startsWith('publish') || ['signInError', 'signInRequired', 'indexUnavailable'].includes(key)
   studioStatus.textContent = publishing ? strings[key] : ''
-  exportStatus.textContent = key && !publishing ? strings[key] : ''
+  exportStatus.textContent = key && !publishing && !viewingShare ? strings[key] : ''
+  sharedFeedback.hidden = !viewingShare || key !== 'copied'
+  sharedFeedback.textContent = sharedFeedback.hidden ? '' : strings.copied
 }
 
 function draftLink() {
@@ -491,14 +530,23 @@ function partSignature(selection) {
 }
 
 function openStudio() {
-  studioJob ??= import('./studio.js').then(({ createStudio }) => {
-    preview = createStudio(document.querySelector('#preview'), logoSource)
+  if (studioJob) return studioJob
+  const stage = document.querySelector('#preview')
+  const loading = document.querySelector('#preview-loading')
+  loading.hidden = false
+  stage.setAttribute('aria-busy', 'true')
+  studioJob = import('./studio.js').then(({ createStudio }) => {
+    preview = createStudio(stage, logoSource)
     preview.setFigure(figure)
     return preview
   }).catch(() => {
-    document.querySelector('.preview-failure').hidden = false
+    stage.querySelector('.preview-failure').hidden = false
+    stage.querySelector('.preview-tools').hidden = true
     document.querySelector('[data-action="png"]').disabled = true
     return null
+  }).finally(() => {
+    stage.removeAttribute('aria-busy')
+    loading.hidden = true
   })
   return studioJob
 }
@@ -708,13 +756,14 @@ rosterFilter.addEventListener('input', filterRoster)
 
 function refreshRoster(entries = rosterEntries()) {
   rosterNode.replaceChildren()
+  roster.hidden = !entries.length
   document.querySelector('#roster-intro').hidden = !entries.length
   rosterFilter.parentElement.hidden = entries.length < 6
   if (rosterFilter.parentElement.hidden) rosterFilter.value = ''
   const notice = rosterStatus || (!publicEntries.length ? 'emptyRoster' : '')
-  if (notice) {
-    rosterNode.append(Object.assign(document.createElement('p'), { className: 'roster-notice', textContent: strings[notice] }))
-  }
+  const unavailable = rosterStatus === 'rosterUnavailable'
+  rosterFeedback.hidden = !unavailable || !entries.length
+  rosterFeedback.querySelector('p').textContent = rosterFeedback.hidden ? '' : strings.rosterUnavailable
   for (const entry of entries) {
     const item = Object.assign(document.createElement('button'), { type: 'button', className: 'roster-figure' })
     item.dataset.login = entry.login
@@ -726,7 +775,9 @@ function refreshRoster(entries = rosterEntries()) {
   }
   filterRoster()
   sceneDescription.hidden = !entries.length
-  sceneStatus.hidden = Boolean(entries.length)
+  sceneNotice.hidden = Boolean(entries.length)
+  sceneStart.hidden = Boolean(rosterStatus)
+  sceneRetry.hidden = !unavailable
   sceneFailure.hidden = !entries.length || !plazaUnavailable
   sceneStatus.textContent = notice ? strings[notice] : ''
   claimCaption.hidden = !publicEntries.length
@@ -761,6 +812,7 @@ function showSharedFigure(selection) {
   sharedStatus = selection.login ? 'looking' : undefined
   sharedStory.hidden = false
   studio.classList.add('shared-view')
+  status(undefined)
   document.querySelector('.hero').before(studio)
   setHeroHeading('h2')
   applyLanguage(selection.language)
@@ -774,6 +826,7 @@ function showEditor(keepFigure) {
   viewingShare = false
   sharedStory.hidden = true
   studio.classList.remove('shared-view')
+  status(undefined)
   plaza.before(studio)
   setHeroHeading('h1')
   preview?.reset()
@@ -789,15 +842,25 @@ function setHeroHeading(tag) {
 }
 
 function scrollToSection(behavior = 'auto') {
-  sectionAnchors.get(location.hash)?.scrollIntoView({ block: 'start', behavior })
+  const target = sectionAnchors.get(location.hash)
+  const section = target === roster && roster.hidden ? plaza : target
+  section?.scrollIntoView({ block: 'start', behavior })
 }
 
 window.addEventListener('hashchange', () => {
   if (shareDialog.open) shareDialog.close()
   const selection = readShareUrl(location.hash)
+  const params = new URLSearchParams(location.hash.slice(1))
+  draftWarning.hidden = Boolean(selection) || !params.has('figure')
   if (selection) {
     showSharedFigure(selection)
     studio.scrollIntoView({ behavior: 'instant' })
+    return
+  }
+  if (!draftWarning.hidden) {
+    showEditor(true)
+    if (languages.includes(params.get('lang'))) applyLanguage(params.get('lang'))
+    document.querySelector('.hero').scrollIntoView({ block: 'start' })
     return
   }
   if (location.hash === '#studio') showEditor(history.state?.remix === true)
@@ -968,17 +1031,27 @@ else {
 }
 if (attribution.source !== 'direct' || attribution.campaign) trackLaunch('view', language)
 
-async function loadRoster() {
-  try {
-    publicEntries = await loadPublicClaims(new URL('api/claims', absoluteBase))
+function loadRoster() {
+  if (rosterRequest) return rosterRequest
+  rosterStatus = 'rosterLoading'
+  refreshRoster()
+  rosterRequest = loadPublicClaims(new URL('api/claims', absoluteBase)).then(entries => {
+    publicEntries = entries
     rosterStatus = ''
     focusFigure(featuredLogin)
-  } catch {
+  }).catch(() => {
     rosterStatus = 'rosterUnavailable'
     refreshRoster()
-  }
+  }).finally(() => { rosterRequest = undefined })
+  return rosterRequest
 }
 
+for (const retry of [sceneRetry, document.querySelector('#roster-retry')]) {
+  retry.addEventListener('click', async () => {
+    await loadRoster()
+    if (document.activeElement === document.body) (retry.offsetParent ? retry : plaza).focus()
+  })
+}
 loadRoster()
 onVisible(document.querySelector('#preview'), renderPreview, 0.33)
 onVisible(styleList, () => styleList.style.setProperty('--part-previews', `url('${previewsSource}')`))

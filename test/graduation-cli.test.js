@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 const script = fileURLToPath(new URL('../scripts/release-photo.mjs', import.meta.url))
 
 // Executed in the CLI child process via --import. Every fetch is recorded, even failures.
-function installGitHubFixture(appendFileSync) {
+function installGitHubFixture(appendFileSync, readFileSync) {
   const repo = 'langgenius/dify'
   const tags = ['0.9.9', '1.0.0', '1.0.1', '1.0.2']
   const refs = Object.fromEntries(tags.map((tag, i) => [tag, String(i + 1).repeat(40)]))
@@ -21,13 +21,21 @@ function installGitHubFixture(appendFileSync) {
   }))
   globalThis.fetch = async input => {
     const url = new URL(input)
+    if (url.origin === 'https://contributor.langgenius.app') {
+      appendFileSync('requests.txt', url.pathname + '\n')
+      if (!process.env.RESTORE_DIR) return new Response(null, { status: 404 })
+      return Response.json(JSON.parse(readFileSync(process.env.RESTORE_DIR + url.pathname, 'utf8')))
+    }
     const base = '/repos/' + repo + '/'
     assertEndpoint(url.origin === 'https://api.github.com' && url.pathname.startsWith(base))
     const endpoint = url.pathname.slice(base.length)
     appendFileSync('requests.txt', endpoint + '\n')
     if (process.env.OFFLINE) throw new Error('Offline test made an HTTP request')
     if (process.env.FAIL_FETCH === endpoint) return new Response(null, { status: 503 })
-    if (endpoint === 'releases') return Response.json(releases)
+    if (endpoint === 'releases') return Response.json([
+      ...releases,
+      { tag_name: '0.9.9', published_at: '2025-02-01T00:00:00Z', draft: false, prerelease: false }
+    ])
     if (endpoint.startsWith('releases/tags/')) {
       const release = releases.find(item => item.tag_name === endpoint.slice('releases/tags/'.length))
       if (release) return Response.json(release)
@@ -54,7 +62,7 @@ function makeWorkspace(t) {
   const dir = mkdtempSync(join(tmpdir(), 'plaza-cli-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const preload = join(dir, 'github.mjs')
-  writeFileSync(preload, "import { appendFileSync } from 'node:fs'\n(" + installGitHubFixture.toString() + ')(appendFileSync)\n')
+  writeFileSync(preload, "import { appendFileSync, readFileSync } from 'node:fs'\n(" + installGitHubFixture.toString() + ')(appendFileSync, readFileSync)\n')
   const publicDir = join(dir, 'public')
   const data = join(publicDir, 'data')
   const manifest = () => JSON.parse(readFileSync(join(data, 'release-photos.json'), 'utf8'))
@@ -70,8 +78,24 @@ function makeWorkspace(t) {
   function fileFor(entry) {
     return join(publicDir, entry.snapshot || 'data/release-photo-' + entry.tag + '.json')
   }
-  return { run, data, manifest, fileFor }
+  return { run, publicDir, data, manifest, fileFor }
 }
+
+test('deployment packages a full directory and restores verified photos from the previous deployment', t => {
+  const original = makeWorkspace(t)
+  original.run(['--deploy'])
+  const directory = workspace => JSON.parse(readFileSync(join(workspace.data, 'release-directory.json'), 'utf8'))
+  const fresh = directory(original)
+  assert.deepEqual(fresh.releases.map(entry => entry.tag), ['1.0.2', '1.0.1', '1.0.0', '0.9.9'])
+  assert.equal(fresh.releases.at(-1).base, null)
+  assert.ok(original.manifest().releases.every(entry => entry.snapshot && readFileSync(original.fileFor(entry))))
+  const next = makeWorkspace(t)
+  const requests = next.run(['--deploy'], { FAIL_FETCH: 'releases', RESTORE_DIR: original.publicDir })
+  assert.ok(requests.includes('/data/release-directory.json'))
+  assert.deepEqual(directory(next), fresh)
+  assert.deepEqual(next.manifest(), original.manifest())
+  assert.deepEqual(next.run(['--check'], { OFFLINE: '1' }), [])
+})
 
 test('empty caches seed through the CLI and a complete cache satisfies ensure and check offline', t => {
   const { run, manifest } = makeWorkspace(t)

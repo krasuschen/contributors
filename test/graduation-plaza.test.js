@@ -123,3 +123,29 @@ test('ranked seats and the exported PNG use the same published and default sprit
   assert.equal(png.type, 'image/png')
   assert.deepEqual(draws, expected)
 })
+
+test('class photo keeps each contributor individually visible and selectable as the class grows', () => {
+  const placements = []
+  const ctx = new Proxy({
+    createLinearGradient: () => ({ addColorStop() {} }),
+    createRadialGradient: () => ({ addColorStop() {} }),
+    drawImage(image, sx, sy, sw, sh, x, y, w, h) {
+      placements.push({ index: image.index, x, y, w, h })
+    }
+  }, { get: (obj, key) => obj[key] ?? (() => {}) })
+  const canvas = { getContext: () => ctx }
+  const atlas = { spriteFor: (login, index) => ({ sheet: { index }, tile: 0 }) }
+  const stage = createPhotoStage(canvas, atlas, { tag: 'v1.0.0', compareUrl: 'https://example.com/compare' })
+  for (const count of [8, 12, 14, 20, 180]) {
+    placements.length = 0
+    stage.draw(Array.from({ length: count }, (_, index) => ({ login: `octocat-${index}`, count: count - index })))
+    assert.equal(placements.length, count)
+    for (const [i, { index, x, y, w, h }] of placements.entries()) {
+      assert.ok(x >= 0 && x + w <= canvas.width && y >= 190 && y + h <= canvas.height - 67, `${count} contributors`)
+      assert.equal(stage.hit((x + w / 2) / canvas.width, (y + h / 2) / canvas.height), index)
+      for (const other of placements.slice(i + 1)) {
+        assert.ok(x + w <= other.x || x >= other.x + other.w || y + h <= other.y || y >= other.y + other.h, `${count} contributors`)
+      }
+    }
+  }
+})

@@ -110,6 +110,11 @@ test('recognizes a static preview that serves HTML instead of the release API', 
   await assert.rejects(loadGraduationManifest(), { missingApi: true })
 })
 
+test('keeps partial release history navigable under a server cooldown', async t => {
+  serve(t, () => Response.json({ repository, releases: [older, latest] }, { status: 202, headers: { 'Retry-After': '1080' } }))
+  assert.deepEqual(await loadGraduationManifest(), { repository, releases: [latest, older], complete: false, retryAfter: 1080 })
+})
+
 test('resumes pending work after Retry-After and rejects a mismatched photo', async t => {
   let read = 0
   const responses = [
@@ -139,7 +144,7 @@ test('switching away cancels pending polls immediately', async t => {
 })
 
 test('waits for the server cooldown on a GitHub rate limit and allows switching away', async t => {
-  serve(t, () => Response.json({ error: 'graduationUnavailable' }, { status: 503, headers: { 'Retry-After': '60' } }))
+  serve(t, () => new Response(null, { status: 503, headers: { 'Retry-After': '60' } }))
   const controller = new AbortController()
   let retry
   const job = loadGraduationSnapshot(older, repository, controller.signal, seconds => {

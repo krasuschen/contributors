@@ -36,32 +36,42 @@ document.querySelector('#app').innerHTML = `
             <select id="release" disabled></select><i aria-hidden="true"></i>
           </span>
         </div>
-        <button class="primary" type="button" id="download" aria-label="${view.download}" title="${view.download}" disabled>${icon('download', 17)}<span>${view.download}</span></button>
+        <button class="primary" type="button" id="download" aria-label="${view.download}" title="${view.download}" disabled hidden>${icon('download', 17)}<span>${view.download}</span></button>
       </div>
     </header>
     <div class="graduation-availability">
-      <p class="lookup-help" id="status" role="status"></p>
-      <nav class="graduation-sources" aria-label="${view.releases}">
-        <a class="text-link" id="release-link">${view.notes}</a>
+      <div class="graduation-state" id="release-state" hidden>
+        <span class="graduation-state-mark" aria-hidden="true"></span>
+        <p id="status" role="status" aria-atomic="true"></p>
+        <button class="soft" type="button" id="release-retry" hidden></button>
+      </div>
+      <nav class="graduation-sources" aria-label="${view.sources}">
+        <a class="text-link" id="release-link" hidden>${view.notes}</a>
         <a class="text-link" id="release-archive" href="https://github.com/${__SOURCE_REPOSITORY__}/releases">${view.archive}</a>
       </nav>
     </div>
     <div id="photo-panel" class="graduation-grid" hidden>
       <figure class="graduation-photo">
         <div class="workbench-header graduation-scene-tools">
-          <div id="scene-tabs" class="picker-tabs" role="tablist" aria-label="${view.views}">
+          <div id="scene-tabs" class="picker-tabs" role="tablist" aria-label="${view.views}" hidden>
             <button type="button" class="picker-tab" role="tab" id="wander-tab" aria-controls="wander-view" aria-selected="true">${view.plaza}</button>
             <button type="button" class="picker-tab" role="tab" id="photo-tab" aria-controls="photo-view" aria-selected="false" tabindex="-1">${view.photo}</button>
           </div>
           <button type="button" class="soft" id="open-house" disabled>${icon('house', 17)}${scene.house}</button>
         </div>
-        <div role="tabpanel" id="wander-view" aria-labelledby="wander-tab">
-          <canvas id="wander-stage" width="1200" height="700" aria-label="${view.plazaCanvas}">${view.plazaCanvas}</canvas>
+        <div class="graduation-visual-state" id="photo-visual-state" hidden>
+          <span class="graduation-frame" aria-hidden="true"></span>
+          <p id="photo-visual-message" role="status" aria-atomic="true"></p>
         </div>
-        <div role="tabpanel" id="photo-view" aria-labelledby="photo-tab" hidden>
-          <canvas id="stage" width="1800" height="1040" aria-label="${view.photoCanvas}">${view.photoCanvas}</canvas>
+        <div id="photo-scene" hidden>
+          <div role="tabpanel" id="wander-view" aria-labelledby="wander-tab">
+            <canvas id="wander-stage" width="1200" height="700" aria-label="${view.plazaCanvas}">${view.plazaCanvas}</canvas>
+          </div>
+          <div role="tabpanel" id="photo-view" aria-labelledby="photo-tab" hidden>
+            <canvas id="stage" width="1800" height="1040" aria-label="${view.photoCanvas}">${view.photoCanvas}</canvas>
+          </div>
         </div>
-        <figcaption class="graduation-caption">
+        <figcaption class="graduation-caption" id="scene-caption" hidden>
           <span id="scene-hint" class="lookup-help">${scene.plazaHint}</span>
           <button type="button" class="text-button" id="toggle-walk" disabled>${scene.pause}</button>
         </figcaption>
@@ -78,7 +88,7 @@ document.querySelector('#app').innerHTML = `
           <span aria-hidden="true">@</span>
           <input id="search" type="search" disabled aria-label="${view.search}" placeholder="${view.search}" autocomplete="off">
         </label>
-        <div class="workbench-header result-meta graduation-roster-columns"><span>${view.rank}</span><span>${view.commits}</span></div>
+        <div class="workbench-header result-meta graduation-roster-columns" id="roster-columns"><span>${view.rank}</span><span>${view.commits}</span></div>
         <div id="list" role="group" aria-label="${view.rosterLabel}"></div>
       </aside>
     </div>

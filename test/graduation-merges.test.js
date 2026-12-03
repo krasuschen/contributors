@@ -15,10 +15,13 @@ const pull = (number, n, extra) => ({
 function fixture(t, commits, notes = [], base = '0.9.0') {
   const sql = new DatabaseSync(':memory:')
   t.after(() => sql.close())
-  for (const name of ['0006_graduation_history', '0007_graduation_merges']) {
+  for (const name of ['0006_graduation_history', '0007_graduation_merges', '0008_graduation_github_cooldown']) {
     sql.exec(readFileSync(new URL('../migrations/' + name + '.sql', import.meta.url), 'utf8'))
   }
-  const DB = { prepare: query => ({ bind: (...args) => ({ first: () => sql.prepare(query).get(...args) || null }) }) }
+  const DB = { prepare: query => ({ bind: (...args) => ({
+    first: () => sql.prepare(query).get(...args) || null,
+    run: () => sql.prepare(query).run(...args)
+  }) }) }
   const entry = { tag: '1.0.0', base, updatedAt: '2025-02-01', publishedAt: '2025-01-01',
     prs: notes.map(number => ({ number })) }
   const snapshot = { tag: entry.tag, repository, baseSha: base ? sha(99) : null, headSha: sha(1000), totalCommits: commits.length }
@@ -107,7 +110,7 @@ test('partial verified rows survive rate limits and are sorted after resumption'
   const n = f.calls.length
   assert.deepEqual((await f.load()).records, partial.records)
   assert.equal(f.calls.length, n)
-  f.sql.exec('UPDATE graduation_merge_history SET locked_until=0')
+  f.sql.exec('UPDATE graduation_merge_history SET locked_until=0; DELETE FROM graduation_github_cooldown')
   f.setFailure(null)
   assert.deepEqual((await finish(f)).records.map(r => r.number), [2, 1])
 })

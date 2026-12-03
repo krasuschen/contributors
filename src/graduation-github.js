@@ -25,28 +25,102 @@ async function comparisonJson(response) {
   }
 }
 
-export async function graduationGithub(repository, path, token, request, media = 'application/vnd.github+json') {
+export const graduationBatchSignal = () => AbortSignal.timeout(18000)
+
+function retrySeconds(value) {
+  const numeric = Number(value)
+  if (Number.isFinite(numeric) && numeric > 0) return Math.ceil(numeric)
+  if (!value || /^\s*\d+(?:\.\d+)?\s*$/.test(value)) return 0
+  return Math.max(0, Math.ceil((Date.parse(value) - Date.now()) / 1000)) || 0
+}
+
+function unavailable(cause) {
+  return Object.assign(new Error('GitHub request did not finish', { cause }), { retryAfter: 15 })
+}
+
+async function secondaryLimit(response) {
+  const reader = response.body?.getReader()
+  if (!reader) return false
+  const decoder = new TextDecoder()
+  let text = ''
+  try {
+    while (text.length < 4096) {
+      const { value, done } = await reader.read()
+      if (done) break
+      text += decoder.decode(value.subarray(0, 4096 - text.length), { stream: true })
+    }
+    return /secondary rate limit|rate limit exceeded|abuse detection/i.test(text)
+  } finally {
+    await reader.cancel().catch(() => {})
+  }
+}
+
+export async function graduationGithub(repository, path, token, request, media = 'application/vnd.github+json', signal = AbortSignal.timeout(30000)) {
   const headers = { Accept: media, 'User-Agent': 'Dify-Contributor-Plaza', 'X-GitHub-Api-Version': '2022-11-28' }
   if (token) headers.Authorization = 'Bearer ' + token
-  const response = await request('https://api.github.com/repos/' + repository + '/' + path, {
-    headers, redirect: 'manual', signal: AbortSignal.timeout(30000)
-  })
+  let response
+  try {
+    signal.throwIfAborted()
+    response = await request('https://api.github.com/repos/' + repository + '/' + path, {
+      headers, redirect: 'manual', signal
+    })
+  } catch (error) {
+    throw unavailable(error)
+  }
   if (!response.ok) {
     const error = new Error('GitHub returned ' + response.status + ' for ' + path)
     error.status = response.status
-    const retrySeconds = Number(response.headers.get('Retry-After'))
-    const rateReset = Number(response.headers.get('X-RateLimit-Reset')) * 1000
-    if (retrySeconds > 0) error.retryAfter = retrySeconds
-    else if (response.headers.get('X-RateLimit-Remaining') === '0' && rateReset > Date.now()) {
-      error.retryAfter = Math.ceil((rateReset - Date.now()) / 1000)
+    const retry = retrySeconds(response.headers.get('Retry-After'))
+    const exhausted = response.headers.get('X-RateLimit-Remaining') === '0'
+    const reset = exhausted ? Math.max(0, Math.ceil((Number(response.headers.get('X-RateLimit-Reset')) * 1000 - Date.now()) / 1000)) : 0
+    try {
+      if (response.status === 429 || (response.status === 403 && (retry || exhausted || await secondaryLimit(response)))) {
+        error.rateLimited = true
+        error.retryAfter = Math.max(retry, reset || 0) || 60
+      } else if (response.status >= 500) {
+        error.retryAfter = retry || 15
+      }
+    } catch (cause) {
+      if (signal.aborted || cause.name === 'TimeoutError' || cause.name === 'AbortError') throw unavailable(cause)
+      throw cause
     }
     error.restart = response.status === 404 || response.status === 422
     throw error
   }
-  if (media === 'application/vnd.github.sha') {
-    const sha = (await response.text()).trim()
-    if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error('Invalid tag boundary from GitHub')
-    return sha
+  try {
+    if (media === 'application/vnd.github.sha') {
+      const sha = (await response.text()).trim()
+      if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error('Invalid tag boundary from GitHub')
+      return sha
+    }
+    return await (path.startsWith('compare/') ? comparisonJson(response) : response.json())
+  } catch (error) {
+    if (signal.aborted || error.name === 'TimeoutError' || error.name === 'AbortError') throw unavailable(error)
+    throw error
   }
-  return path.startsWith('compare/') ? comparisonJson(response) : response.json()
+}
+
+export async function graduationCooldown(env, repository) {
+  const row = await env.DB.prepare('SELECT retry_until FROM graduation_github_cooldown WHERE repository=?').bind(repository).first()
+  return Math.max(0, Math.ceil(((row?.retry_until || 0) - Date.now()) / 1000))
+}
+
+export function graduationRequest(env, repository, request, signal) {
+  let cooldown
+  let blocked
+  return async (path, media) => {
+    const delay = blocked || await (cooldown ??= graduationCooldown(env, repository))
+    if (delay) throw Object.assign(new Error('GitHub rate limit'), { rateLimited: true, retryAfter: delay })
+    try {
+      return await graduationGithub(repository, path, env.GITHUB_TOKEN, request, media, signal)
+    } catch (error) {
+      if (error.rateLimited) {
+        blocked = Math.max(blocked || 0, error.retryAfter)
+        await env.DB.prepare(`INSERT INTO graduation_github_cooldown(repository,retry_until) VALUES(?,?)
+          ON CONFLICT(repository) DO UPDATE SET retry_until=MAX(retry_until,excluded.retry_until)`)
+          .bind(repository, Date.now() + blocked * 1000).run()
+      }
+      throw error
+    }
+  }
 }
