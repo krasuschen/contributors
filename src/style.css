@@ -53,15 +53,12 @@ button:disabled { cursor: default; opacity: 0.64; }
 .brand { display: inline-flex; align-items: center; justify-self: start; gap: 12px; text-decoration: none; font-weight: 710; }
 .brand img { display: block; width: 47px; }
 .brand span { border-left: 1px solid var(--line); padding-left: 12px; font-size: 0.875rem; }
-.topbar nav { display: flex; gap: 4px; align-items: center; }
-.topbar nav a, .footer-links a {
+.footer-links a {
   color: var(--muted);
   text-decoration: none;
   font-size: 0.9375rem;
   font-weight: 680;
 }
-.topbar nav a { padding: 11px var(--space-3); border-radius: var(--radius-control); }
-.topbar nav a:hover { color: var(--blue); background: var(--accent); }
 .footer-links a:hover { color: var(--blue); text-decoration: underline; text-underline-offset: 4px; }
 .languages { position: relative; display: grid; align-items: center; color: var(--muted); }
 .languages select {
@@ -568,9 +565,6 @@ footer {
   .shared-view .preview { height: clamp(258px, 58vw, 431px); }
 }
 @media (max-width: 580px) {
-  .topbar-inner { grid-template-columns: minmax(0, 1fr) auto; min-height: 0; gap: 1px 10px; padding-top: 8px; }
-  .topbar nav { grid-column: 1 / -1; grid-row: 2; gap: 2px; min-height: 41px; margin-left: -10px; }
-  .topbar nav a { padding: 10px; }
   .brand { gap: 8px; font-size: 0.875rem; }
   .brand img { width: 39px; }
   .brand span { padding-left: 8px; }

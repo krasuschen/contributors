@@ -10,7 +10,12 @@ function links(options) {
 
 test('home navigation links to each release experience under the deployment directory', () => {
   const url = new URL('https://dify.example/community/index.html?release=old&scene=relay&utm_source=test#figure')
-  const nav = links({ url, language: 'zh-CN', current: 'studio' })
+  const options = { url, language: 'zh-CN', current: 'studio' }
+  const nav = links(options)
+  const [primary, releaseMenu] = siteNavigation(options).split('<details class="release-navigation">')
+  assert.deepEqual([...primary.matchAll(/data-destination="([^"]+)"/g)].map(match => match[1]), ['studio', 'plaza'])
+  assert.match(releaseMenu, /<summary>版本<\/summary>/)
+  assert.deepEqual([...releaseMenu.matchAll(/data-destination="([^"]+)"/g)].map(match => match[1]), ['roam', 'photo', 'premiere', 'relay', 'reviews'])
   assert.deepEqual(Object.keys(nav), ['studio', 'plaza', 'roam', 'photo', 'premiere', 'relay', 'reviews'])
   assert.deepEqual([nav.studio.href, nav.plaza.href], ['#studio', '#plaza'])
   assert.deepEqual(Object.values(nav).filter(entry => entry.current).map(entry => entry.text), ['捏人'])
@@ -66,15 +71,21 @@ test('an in-place switch refreshes labels, hrefs and current location on the ori
   for (const key of Object.keys(links(options))) {
     anchors.set(key, { setAttribute(name, value) { this[name] = value }, removeAttribute(name) { delete this[name] } })
   }
+  const summary = {}
   const nav = {
     setAttribute(name, value) { this[name] = value },
-    querySelector(selector) { return anchors.get(selector.match(/"([^"]+)"/)[1]) }
+    querySelector(selector) {
+      if (selector === '.release-navigation summary') return summary
+      return anchors.get(selector.match(/"([^"]+)"/)[1])
+    }
   }
   updateSiteNavigation(nav, options)
+  assert.equal(summary.textContent, 'Releases')
   assert.equal(anchors.get('premiere')['aria-current'], 'location')
   url.searchParams.delete('release')
   updateSiteNavigation(nav, { ...options, current: 'reviews', language: 'zh-CN' })
   assert.equal(nav['aria-label'], '主导航')
+  assert.equal(summary.textContent, '版本')
   assert.equal(anchors.get('premiere')['aria-current'], undefined)
   assert.equal(anchors.get('reviews')['aria-current'], 'location')
   assert.equal(anchors.get('reviews').textContent, 'PR 评审圆桌')

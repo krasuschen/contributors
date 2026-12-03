@@ -10,6 +10,7 @@ import { createMergeFeed } from './graduation-merge-feed.js'
 import { createRoundtable } from './graduation-roundtable.js'
 import { linkedReviewNumber, reviewLink } from './graduation-roundtable-data.js'
 import { updateSiteNavigation } from './site-navigation.js'
+import { bindSiteNavigation } from './site-navigation-controls.js'
 import { claimForMember, indexClaims, loadPublicClaims } from './public-claims.js'
 import { loadGraduationManifest, loadGraduationSnapshot, observeGraduationManifest, resolveGraduationRelease, versionLabel } from './graduation-data.js'
 import { isGraduationTag } from './graduation-releases.js'
@@ -34,6 +35,7 @@ chooseRelease.disabled = true
 archiveLink.textContent = messages.archive
 releaseRetry.textContent = messages.retry
 const nav = document.querySelector('nav[data-site-nav]')
+const releaseNavigation = bindSiteNavigation(nav)
 const heading = document.querySelector('.graduation-toolbar h1')
 const feed = createMergeFeed()
 let openedReview
@@ -166,7 +168,7 @@ function openLinkedReview(entry) {
   const locationUrl = new URL(location.href)
   if (!locationUrl.searchParams.has('review')) return
   if (locationUrl.searchParams.get('review') === 'list') {
-    house.open(nav.querySelector('[data-destination="reviews"]'))
+    house.open(releaseNavigation.toggle)
     return
   }
   const number = linkedReviewNumber(locationUrl)
@@ -452,6 +454,7 @@ nav.addEventListener('click', event => {
   const url = new URL(link.href)
   if (url.origin !== location.origin || url.pathname !== location.pathname) return
   event.preventDefault()
+  releaseNavigation.close()
   if (url.href !== location.href) history.pushState({ ...history.state, graduationPhotoView: false }, '', url)
   restoreLocation()
 })

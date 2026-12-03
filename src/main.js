@@ -5,6 +5,7 @@ import { contributionIndex, contributionUrl, contributorNumber, lookup, normaliz
 import { messages } from './locale.js'
 import { languagePicker, pageLanguage, rememberLanguage } from './language-picker.js'
 import { siteNavigation, updateSiteNavigation } from './site-navigation.js'
+import { bindSiteNavigation } from './site-navigation-controls.js'
 import { loadPublicClaims } from './public-claims.js'
 import { colorFamilies, partColorFields, pickerGroups } from './options.js'
 import { languages, makeShareUrl, readShareUrl, saveFile } from './share.js'
@@ -250,6 +251,7 @@ const rosterNoMatch = document.querySelector('#roster-no-match')
 const rosterFeedback = document.querySelector('#roster-feedback')
 const languageField = document.querySelector('#language')
 const siteNav = document.querySelector('[data-site-nav]')
+bindSiteNavigation(siteNav)
 const shareDialog = document.querySelector('#share-dialog')
 const openShare = createShareDialog(shareDialog, language => trackLaunch('xIntent', language))
 const publishedLink = document.querySelector('#published-link')

@@ -3,9 +3,9 @@ import { sceneMessages } from './graduation-scene-messages.js'
 
 const scenes = ['plaza', 'photo', 'premiere', 'relay']
 const labels = {
-  en: { roam: 'Free roam', reviews: 'PR review roundtable' },
-  'zh-CN': { roam: '自由广场', reviews: 'PR 评审圆桌' },
-  ja: { roam: '自由広場', reviews: 'PR レビュー円卓' }
+  en: { releases: 'Releases', roam: 'Free roam', reviews: 'PR review roundtable' },
+  'zh-CN': { releases: '版本', roam: '自由广场', reviews: 'PR 评审圆桌' },
+  ja: { releases: 'リリース', roam: '自由広場', reviews: 'PR レビュー円卓' }
 }
 
 function navigation({ language, url, releasePage = false, hubUrl, current }) {
@@ -35,6 +35,7 @@ function navigation({ language, url, releasePage = false, hubUrl, current }) {
   ]
   return {
     label: site.nav,
+    releases: labels[lang].releases,
     links: links.map(([key, text, href]) => ({ key, text, href: hubUrl ? new URL(href, hubUrl).href : href }))
   }
 }
@@ -43,15 +44,23 @@ const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '
 const html = value => value.replace(/[&<>"']/g, character => entities[character])
 
 export function siteNavigation(options) {
-  const { label, links } = navigation(options)
-  const anchors = links.map(({ key, text, href }) =>
-    `<a data-destination="${key}" href="${html(href)}"${key === options.current ? ' aria-current="location"' : ''}>${html(text)}</a>`)
-  return `<nav data-site-nav aria-label="${html(label)}">${anchors.join('')}</nav>`
+  const { label, releases, links } = navigation(options)
+  const anchor = ({ key, text, href }) =>
+    `<a data-destination="${key}" href="${html(href)}"${key === options.current ? ' aria-current="location"' : ''}>${html(text)}</a>`
+  const [studio, plaza, ...releaseLinks] = links
+  return `<nav data-site-nav aria-label="${html(label)}">
+    ${anchor(studio)}${anchor(plaza)}
+    <details class="release-navigation">
+      <summary>${html(releases)}</summary>
+      <div class="release-navigation-links">${releaseLinks.map(anchor).join('')}</div>
+    </details>
+  </nav>`
 }
 
 export function updateSiteNavigation(nav, options) {
-  const { label, links } = navigation(options)
+  const { label, releases, links } = navigation(options)
   nav.setAttribute('aria-label', label)
+  nav.querySelector('.release-navigation summary').textContent = releases
   for (const { key, text, href } of links) {
     const anchor = nav.querySelector(`[data-destination="${key}"]`)
     anchor.textContent = text

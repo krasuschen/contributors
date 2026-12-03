@@ -34,10 +34,12 @@ export default defineConfig(({ mode }) => {
   return {
     base: './',
     plugins: [graduationDevelopmentApi(), {
-      name: 'public-design-tokens',
+      name: 'public-profile-styles',
       apply: 'build',
       buildStart() {
-        this.emitFile({ type: 'asset', fileName: 'brand/tokens.css', source: readFileSync(new URL('./src/tokens.css', import.meta.url), 'utf8') })
+        for (const file of ['tokens.css', 'site-navigation.css']) {
+          this.emitFile({ type: 'asset', fileName: `brand/${file}`, source: readFileSync(new URL(`./src/${file}`, import.meta.url), 'utf8') })
+        }
       }
     }],
     build: {

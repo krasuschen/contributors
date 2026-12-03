@@ -1,5 +1,8 @@
 import { readShareUrl } from './share.js'
+import { bindSiteNavigation } from './site-navigation-controls.js'
 
+const nav = document.querySelector('[data-site-nav]')
+if (nav) bindSiteNavigation(nav)
 const node = document.querySelector('[data-figure]')
 const selection = node && readShareUrl(node.dataset.figure)
 const assets = new URL(new URL(import.meta.url).origin)
