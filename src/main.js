@@ -157,16 +157,53 @@ app.innerHTML = `
       <div class="plaza-grid">
         <div class="hero-scene" id="hero-scene">
           <span id="scene-description" role="img" class="sr-only" data-label="crowdImage" hidden></span>
+          <div class="scene-topbar" id="scene-topbar" hidden>
+            <span id="formation-badge" class="formation-badge"></span>
+            <span id="snake-caption-hint" class="snake-caption-hint"></span>
+          </div>
           <div class="scene-notice" id="scene-notice" hidden>
             <p id="scene-status" role="status"></p>
             <a id="scene-start" class="soft" href="#studio" data-text="tryStudio" hidden></a>
             <button id="scene-retry" class="soft" type="button" data-text="retryRoster" hidden></button>
           </div>
           <div class="featured-label" id="featured-label" tabindex="-1" aria-labelledby="featured-handle" hidden>
-            <div><span data-text="plazaFocus"></span><strong id="featured-handle" aria-live="polite"></strong></div>
+            <div><span id="featured-role" data-text="plazaFocus"></span><strong id="featured-handle" aria-live="polite"></strong></div>
+            <button id="snake-start-btn" type="button" class="snake-chip" data-text="snakeStart"></button>
             <a id="featured-public" target="_blank" rel="noopener noreferrer" data-title="viewPublished" hidden>${icon('link', 18)}${text('viewPublished')}</a>
             <a id="featured-profile" target="_blank" rel="noopener noreferrer" data-label="profile" data-title="profile">${icon('github', 18)}</a>
             <button id="clear-feature" type="button" data-label="clearFocus" data-title="clearFocus">${icon('close', 18)}</button>
+          </div>
+          <div class="snake-hud" id="snake-hud" hidden>
+            <div class="snake-stats">
+              <span><em data-text="snakeTime"></em> <strong id="snake-time">0.0s</strong></span>
+              <span><em data-text="snakeTeam"></em> <strong id="snake-length">1</strong></span>
+              <span id="snake-roam-badge" class="snake-roam-badge" data-text="snakeRoaming" hidden></span>
+            </div>
+            <div class="snake-hud-actions">
+              <span id="snake-feed" class="snake-feed" aria-live="polite"></span>
+              <button id="snake-reset-btn" type="button" class="snake-chip" data-text="snakeReset"></button>
+            </div>
+          </div>
+          <div class="snake-pad" id="snake-pad" hidden>
+            <button type="button" data-dir="up" aria-label="Up">▲</button>
+            <div class="snake-pad-row">
+              <button type="button" data-dir="left" aria-label="Left">◀</button>
+              <button type="button" data-dir="down" aria-label="Down">▼</button>
+              <button type="button" data-dir="right" aria-label="Right">▶</button>
+            </div>
+          </div>
+          <div class="snake-gameover" id="snake-gameover" hidden>
+            <p id="snake-over-reason" class="snake-over-reason"></p>
+            <p id="snake-victory-teaser" class="snake-victory-teaser" data-text="snakeVictoryTeaser" hidden></p>
+            <div class="snake-over-metrics">
+              <div><span data-text="snakeTime"></span><strong id="snake-over-time">0.0s</strong></div>
+              <div><span data-text="snakeTeam"></span><strong id="snake-over-length">1</strong></div>
+            </div>
+            <div class="snake-over-actions">
+              <a id="snake-cocreate-link" class="snake-chip" href="https://github.com/langgenius/contributors" target="_blank" rel="noopener noreferrer" hidden>${icon('github', 16)}${text('snakeCoCreate')}</a>
+              <button id="snake-again-btn" type="button" class="primary" data-text="snakeAgain"></button>
+              <button id="snake-over-reset-btn" type="button" class="soft" data-text="snakeReset"></button>
+            </div>
           </div>
           <p class="scene-failure" data-text="webgl" hidden></p>
         </div>
@@ -256,8 +293,29 @@ const shareDialog = document.querySelector('#share-dialog')
 const openShare = createShareDialog(shareDialog, language => trackLaunch('xIntent', language))
 const publishedLink = document.querySelector('#published-link')
 const featureLabel = document.querySelector('#featured-label')
+const featuredRole = document.querySelector('#featured-role')
+const featuredProfile = document.querySelector('#featured-profile')
 const featuredPublic = document.querySelector('#featured-public')
 const clearFeature = document.querySelector('#clear-feature')
+const sceneTopbar = document.querySelector('#scene-topbar')
+const formationBadge = document.querySelector('#formation-badge')
+const snakeCaptionHint = document.querySelector('#snake-caption-hint')
+const snakeStartBtn = document.querySelector('#snake-start-btn')
+const snakeHud = document.querySelector('#snake-hud')
+const snakeTime = document.querySelector('#snake-time')
+const snakeLength = document.querySelector('#snake-length')
+const snakeRoamBadge = document.querySelector('#snake-roam-badge')
+const snakeFeed = document.querySelector('#snake-feed')
+const snakeResetBtn = document.querySelector('#snake-reset-btn')
+const snakePad = document.querySelector('#snake-pad')
+const snakeGameOver = document.querySelector('#snake-gameover')
+const snakeOverReason = document.querySelector('#snake-over-reason')
+const snakeVictoryTeaser = document.querySelector('#snake-victory-teaser')
+const snakeCoCreateLink = document.querySelector('#snake-cocreate-link')
+const snakeOverTime = document.querySelector('#snake-over-time')
+const snakeOverLength = document.querySelector('#snake-over-length')
+const snakeAgainBtn = document.querySelector('#snake-again-btn')
+const snakeOverResetBtn = document.querySelector('#snake-over-reset-btn')
 const sceneDescription = document.querySelector('#scene-description')
 const sceneNotice = document.querySelector('#scene-notice')
 const sceneStatus = document.querySelector('#scene-status')
@@ -288,10 +346,12 @@ let preview
 let studioJob
 let previewParts
 let plazaJob
+let plazaController
 let plazaVersion = 0
 let plazaParts
 let plazaVisible = false
 let plazaUnavailable = false
+let plazaState = { letter: 'D', mode: 'formation', elapsed: 0, length: 0, caughtCount: 0, roamingActive: false, endReason: null, lastCaughtLogin: '' }
 let publication
 
 function contributionMetadata(record) {
@@ -578,6 +638,44 @@ async function exportImage(selection, options) {
   }
 }
 
+function renderPlazaHud() {
+  const hasEntries = rosterEntries().length > 0
+  const inGame = ['scattering', 'playing', 'gameover', 'victory'].includes(plazaState.mode)
+  const ended = plazaState.mode === 'gameover' || plazaState.mode === 'victory'
+  const victory = plazaState.mode === 'victory'
+  scene.classList.toggle('is-snake-active', inGame)
+  sceneTopbar.hidden = !plazaController || !hasEntries || inGame
+  if (plazaController) formationBadge.textContent = strings.formationTag(plazaState.letter)
+
+  snakeHud.hidden = !inGame
+  snakePad.hidden = !['scattering', 'playing'].includes(plazaState.mode)
+  snakeGameOver.hidden = !ended
+  snakeGameOver.classList.toggle('is-victory', victory)
+  snakeVictoryTeaser.hidden = !victory
+  snakeCoCreateLink.hidden = !victory
+  featureLabel.hidden = !featuredLogin || inGame
+
+  const formattedTime = `${plazaState.elapsed.toFixed(1)}s`
+  snakeTime.textContent = formattedTime
+  snakeLength.textContent = String(plazaState.length || 1)
+  snakeRoamBadge.hidden = !plazaState.roamingActive || ended || plazaState.hasGoal
+  if (plazaState.hasGoal && !ended) {
+    snakeFeed.textContent = strings.snakeGoalSpawned
+  } else {
+    snakeFeed.textContent = plazaState.caughtCount > 0 ? strings.snakeCaught(plazaState.lastCaughtLogin) : ''
+  }
+
+  if (ended) {
+    snakeOverReason.textContent = victory
+      ? strings.snakeVictoryTitle
+      : plazaState.endReason === 'self' ? strings.snakeOverSelf : strings.snakeOverWall
+    snakeOverTime.textContent = formattedTime
+    snakeOverLength.textContent = String(plazaState.length || 1)
+  }
+
+  snakeCaptionHint.textContent = featuredLogin ? strings.snakeHint : strings.snakePickHint
+}
+
 async function renderPlaza(entries = rosterEntries(), focused = featuredLogin) {
   const version = ++plazaVersion
   if (!entries.length) {
@@ -585,9 +683,20 @@ async function renderPlaza(entries = rosterEntries(), focused = featuredLogin) {
     if (version === plazaVersion) stage?.update(entries, focused)
     return
   }
-  plazaJob ??= import('./plaza.js').then(({ createPlaza, visiblePlazaEntries }) => ({
-    update: createPlaza(scene), visiblePlazaEntries
-  })).catch(() => {
+  plazaJob ??= import('./plaza.js').then(({ createPlaza }) => {
+    const controller = createPlaza(scene, {
+      onPick(picked) {
+        focusFigure(picked.login)
+      },
+      onStateChange(next) {
+        plazaState = next
+        renderPlazaHud()
+      }
+    })
+    plazaController = controller
+    plazaState = { ...plazaState, letter: controller.letter }
+    return controller
+  }).catch(() => {
     plazaUnavailable = true
     refreshRoster()
     return null
@@ -595,13 +704,14 @@ async function renderPlaza(entries = rosterEntries(), focused = featuredLogin) {
   const stage = await plazaJob
   if (!stage || version !== plazaVersion) return
   stage.update(entries, focused)
-  const models = stage.visiblePlazaEntries(entries, focused).map(entry => entry.figure)
+  refreshRoster(entries)
+  const models = stage.getDisplayEntries().map(entry => entry.figure)
   const signature = [...new Set(models.map(partSignature))].sort().join(';')
   if (plazaParts === signature) return
   await modelParts(models)
   if (version !== plazaVersion) return
   plazaParts = signature
-  stage.update(entries, focused)
+  if (plazaState.mode === 'formation') stage.update(entries, focused)
 }
 
 function onVisible(node, show, threshold = 0.15) {
@@ -716,14 +826,16 @@ function focusFigure(login, returnFocus, reveal = false) {
   const focused = login ? entries.find(entry => entry.login.toLowerCase() === login.toLowerCase()) : null
   if (featuredLogin !== focused?.login) spotlightReturn = undefined
   featuredLogin = focused?.login
-  featureLabel.hidden = !focused
   if (focused) {
+    featuredRole.textContent = strings.plazaFocus
     document.querySelector('#featured-handle').textContent = `@${focused.login}`
-    document.querySelector('#featured-profile').href = `https://github.com/${focused.login}`
+    featuredProfile.hidden = false
+    featuredProfile.href = `https://github.com/${focused.login}`
     featuredPublic.hidden = !focused.url
     if (focused.url) featuredPublic.href = focused.url
   }
   refreshRoster(entries)
+  renderPlazaHud()
   if (plazaVisible || plazaJob || (focused && returnFocus)) void renderPlaza(entries, featuredLogin)
   if (returnFocus && focused) {
     spotlightReturn = returnFocus
@@ -741,6 +853,69 @@ clearFeature.addEventListener('click', () => {
   focusFigure(null)
   const returnTarget = restoreFocus?.() || plaza
   returnTarget.focus()
+})
+
+function triggerSnake(direction = 'right') {
+  if (!plazaController || !featuredLogin) return
+  if (plazaController.startGame(direction)) {
+    scene.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }
+}
+
+snakeStartBtn.addEventListener('click', () => triggerSnake('right'))
+snakeResetBtn.addEventListener('click', () => plazaController?.resetToFormation())
+snakeOverResetBtn.addEventListener('click', () => plazaController?.resetToFormation())
+snakeAgainBtn.addEventListener('click', () => plazaController?.restartGame('right'))
+snakePad.addEventListener('click', event => {
+  const dir = event.target.closest('button')?.dataset.dir
+  if (dir) plazaController?.setDirection(dir)
+})
+
+const snakeKeyMap = {
+  ArrowUp: 'up', KeyW: 'up',
+  ArrowDown: 'down', KeyS: 'down',
+  ArrowLeft: 'left', KeyA: 'left',
+  ArrowRight: 'right', KeyD: 'right'
+}
+
+window.addEventListener('keydown', event => {
+  if (!plazaController || shareDialog.open || event.metaKey || event.ctrlKey || event.altKey) return
+  const active = document.activeElement
+  if (active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName)) return
+
+  const dir = snakeKeyMap[event.code] || snakeKeyMap[event.key]
+  const mode = plazaState.mode
+
+  if (mode === 'formation' && featuredLogin) {
+    if (dir || event.code === 'Space') {
+      event.preventDefault()
+      triggerSnake(dir || 'right')
+    }
+    return
+  }
+
+  if (mode === 'scattering' || mode === 'playing') {
+    if (dir) {
+      event.preventDefault()
+      plazaController.setDirection(dir)
+    } else if (event.code === 'Escape' || event.code === 'KeyR') {
+      event.preventDefault()
+      plazaController.resetToFormation()
+    } else if (event.code === 'Space') {
+      event.preventDefault()
+    }
+    return
+  }
+
+  if (mode === 'gameover' || mode === 'victory') {
+    if (event.code === 'Space' || event.code === 'Enter') {
+      event.preventDefault()
+      plazaController.restartGame('right')
+    } else if (event.code === 'Escape' || event.code === 'KeyR') {
+      event.preventDefault()
+      plazaController.resetToFormation()
+    }
+  }
 })
 
 function filterRoster() {
@@ -783,6 +958,7 @@ function refreshRoster(entries = rosterEntries()) {
   sceneStatus.textContent = notice ? strings[notice] : ''
   claimCaption.hidden = !publicEntries.length
   claimCount.textContent = publicEntries.length ? strings.claims(publicEntries.length) : ''
+  renderPlazaHud()
 }
 
 function homeDestination() {
@@ -811,6 +987,7 @@ function applyLanguage(next) {
   renderSharedStory()
   renderJoin()
   refreshRoster()
+  renderPlazaHud()
   status(studioState)
   syncShare()
 }
@@ -1045,6 +1222,21 @@ else {
 if (attribution.source !== 'direct' || attribution.campaign) trackLaunch('view', language)
 
 function loadRoster() {
+  if (import.meta.env.DEV) {
+    const rawDemo = pageUrl.searchParams.get('demo')
+    if (rawDemo !== null && /^\d+$/.test(rawDemo)) {
+      const count = Math.min(200, Number(rawDemo))
+      let seed = 20261203
+      const rand = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296)
+      publicEntries = Array.from({ length: count }, (_, i) => ({
+        login: `dev-${String(i + 1).padStart(3, '0')}`,
+        figure: { ...randomFigure(rand), outfit: i % 8 }
+      }))
+      rosterStatus = ''
+      focusFigure(featuredLogin)
+      return Promise.resolve()
+    }
+  }
   if (rosterRequest) return rosterRequest
   rosterStatus = 'rosterLoading'
   refreshRoster()

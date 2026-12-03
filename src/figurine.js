@@ -83,8 +83,32 @@ function material(color) {
   return materials.get(color)
 }
 
-export function makeFigure(fig, { primitiveOnly = false, painted = true } = {}) {
+export const figurePoses = ['stand', 'base', 'stack', 'wing-left', 'wing-right', 'cheer']
+
+function poseArm(pose, side) {
+  switch (pose) {
+    case 'base': return { angle: 2.36, z: 0.05, legSpread: 0.055 }
+    case 'stack': return { angle: 1.46, z: 0.02, legSpread: 0.02 }
+    case 'wing-left': return side < 0 ? { angle: 2.58, z: 0.05, legSpread: 0.03 } : { angle: 0.62, z: 0.08, legSpread: 0.03 }
+    case 'wing-right': return side > 0 ? { angle: 2.58, z: 0.05, legSpread: 0.03 } : { angle: 0.62, z: 0.08, legSpread: 0.03 }
+    case 'cheer': return { angle: 2.66, z: 0.06, legSpread: 0.015 }
+    default: return null
+  }
+}
+
+export function makeFigure(fig, { primitiveOnly = false, painted = true, pose = 'stand', headPitch = 0 } = {}) {
   const figure = new T.Group()
+  let currentParent = figure
+  let headContainer = figure
+  if (headPitch) {
+    const headPivot = new T.Group()
+    headPivot.position.set(0, 2.08, 0)
+    headPivot.rotation.x = headPitch
+    headContainer = new T.Group()
+    headContainer.position.set(0, -2.08, 0)
+    headPivot.add(headContainer)
+    figure.add(headPivot)
+  }
   const skin = partColor(fig, 'skin')
   const dye = partColor(fig, 'hair')
   const outfit = partColor(fig, 'body')
@@ -101,7 +125,7 @@ export function makeFigure(fig, { primitiveOnly = false, painted = true } = {}) 
     part.position.set(...position)
     part.scale.set(...scale)
     part.rotation.set(...turn)
-    figure.add(part)
+    currentParent.add(part)
     return part
   }
   function blob(color, x, y, z, a, b, c, tilt = 0) {
@@ -115,11 +139,13 @@ export function makeFigure(fig, { primitiveOnly = false, painted = true } = {}) 
     if (!asset) return false
     return mesh(side < 0 ? asset.mirrored : asset.geometry, color, position, scale, turn)
   }
+  currentParent = headContainer
   blob(skin, 0, faceY, 0, ...faceRadii)
   if (painted) {
     const blush = new T.Color(skin).lerp(new T.Color('#e87a91'), 0.42).getStyle()
     for (const cheek of cheeks) mesh(cheek, blush, [0, 0, 0], [1, 1, 1])
   }
+  currentParent = figure
   blob(skin, 0, 1.93, 0, 0.27, 0.35, 0.26)
   const bodySizes = [[0.56, 0.58, 0.43], [0.55, 0.68, 0.41], [0.61, 0.59, 0.45], [0.47, 0.65, 0.41], [0.65, 0.58, 0.43], [0.60, 0.64, 0.44], [0.60, 0.61, 0.43]]
   const bodySize = bodySizes[fig.body]
@@ -170,16 +196,35 @@ export function makeFigure(fig, { primitiveOnly = false, painted = true } = {}) 
 
   const eyeSizes = [[0.095, 0.128, 0.085], [0.119, 0.137, 0.09], [0.119, 0.054, 0.08], [0.115, 0.06, 0.081], [0.11, 0.148, 0.087], [0.141, 0.141, 0.083]]
   for (const s of sides) {
-    const armPoses = [[0.57, 1.36, 0.00, 0.27], [0.67, 1.50, 0.04, 0.58], [0.56, 1.39, 0.19, -0.22], [0.59, 1.46, 0.07, 0.35], [0.60, 1.41, -0.10, 0.48]]
-    const [ax, ay, az, angle] = armPoses[fig.arms]
-    const handX = ax + Math.sin(angle) * 0.28
-    blob(dark, s * 0.246, legBottom + legHeight, 0, 0.243, legHeight, 0.255, s * 0.06)
-    blob(dark, s * 0.271, 0.45, -0.028, 0.115, 0.27, 0.13)
-    blob(arms, s * (ax + 0.26) / 2, ay + 0.12, az * 0.60, (ax - 0.26) / 2 + 0.12, 0.153, 0.158, s * angle * 0.18)
-    const fittedArm = external('arms', arms, [s * ax, ay + 0.067, az], [0.21, 0.35, 0.23], [0, 0, s * angle], s)
-    blob(arms, s * ax, ay + 0.10, az, ...(fittedArm ? [0.166, 0.305, 0.175] : [0.22, 0.39, 0.24]), s * angle)
-    blob(skin, s * handX, ay - (fig.arms === 4 && fittedArm ? 0.30 : 0.25), az + 0.012, 0.145, 0.17, 0.147, s * angle)
-    const foot = [s * 0.282, shoeFloor + sy, 0.12]
+    currentParent = figure
+    const custom = poseArm(pose, s)
+    const spread = custom?.legSpread || 0
+    blob(dark, s * (0.246 + spread * 0.5), legBottom + legHeight, 0, 0.243, legHeight, 0.255, s * (0.06 + spread * 1.4))
+    blob(dark, s * (0.271 + spread), 0.45, -0.028, 0.115, 0.27, 0.13)
+    if (custom) {
+      const { angle, z: az } = custom
+      const sin = Math.sin(angle)
+      const cos = Math.cos(angle)
+      const shoulderX = 0.45
+      const shoulderY = 1.56
+      const ax = shoulderX + sin * 0.22
+      const ay = shoulderY - cos * 0.22
+      const handX = shoulderX + sin * 0.52
+      const handY = shoulderY - cos * 0.52
+      blob(arms, s * (shoulderX + ax) / 2, (shoulderY + ay) / 2, az * 0.5, 0.175, 0.165, 0.165, s * angle * 0.35)
+      const fittedArm = external('arms', arms, [s * ax, ay - 0.03, az], [0.21, 0.35, 0.23], [0, 0, s * angle], s)
+      blob(arms, s * ax, ay, az, ...(fittedArm ? [0.166, 0.305, 0.175] : [0.22, 0.39, 0.24]), s * angle)
+      blob(skin, s * handX, handY, az + 0.012, 0.145, 0.17, 0.147, s * angle)
+    } else {
+      const armPoses = [[0.57, 1.36, 0.00, 0.27], [0.67, 1.50, 0.04, 0.58], [0.56, 1.39, 0.19, -0.22], [0.59, 1.46, 0.07, 0.35], [0.60, 1.41, -0.10, 0.48]]
+      const [ax, ay, az, angle] = armPoses[fig.arms]
+      const handX = ax + Math.sin(angle) * 0.28
+      blob(arms, s * (ax + 0.26) / 2, ay + 0.12, az * 0.60, (ax - 0.26) / 2 + 0.12, 0.153, 0.158, s * angle * 0.18)
+      const fittedArm = external('arms', arms, [s * ax, ay + 0.067, az], [0.21, 0.35, 0.23], [0, 0, s * angle], s)
+      blob(arms, s * ax, ay + 0.10, az, ...(fittedArm ? [0.166, 0.305, 0.175] : [0.22, 0.39, 0.24]), s * angle)
+      blob(skin, s * handX, ay - (fig.arms === 4 && fittedArm ? 0.30 : 0.25), az + 0.012, 0.145, 0.17, 0.147, s * angle)
+    }
+    const foot = [s * (0.282 + spread), shoeFloor + sy, 0.12]
     if (!external('shoes', shoeColor, foot, [sx, sy, sz], [0, s * 0.095, 0], s)) {
       blob(shoeColor, ...foot, sx, sy, sz)
       blob(fig.shoes === 0 ? '#c3bdf4' : rubber, foot[0], shoeFloor + 0.053, 0.14, sx, 0.053, sz * 0.93)
@@ -187,6 +232,7 @@ export function makeFigure(fig, { primitiveOnly = false, painted = true } = {}) 
       if (fig.shoes === 5) blob(dark, s * 0.27, 0.42, 0.07, 0.254, 0.058, 0.26)
     }
 
+    currentParent = headContainer
     const earSizes = [[0.16, 0.23, 0.15], [0.20, 0.17, 0.16], [0.14, 0.28, 0.15], [0.20, 0.22, 0.15], [0.14, 0.17, 0.14], [0.24, 0.24, 0.15]]
     if (!external('ears', ears, [s * 0.69, 2.52, 0.012], earSizes[fig.ears], [0, 0, s * -0.13], s)) {
       blob(ears, s * 0.69, 2.52, 0.012, ...earSizes[fig.ears], s * -0.18)
@@ -224,6 +270,7 @@ export function makeFigure(fig, { primitiveOnly = false, painted = true } = {}) 
     if (fig.eyes === 4) blob(eyes, s * 0.29, 2.748, 0.535, 0.128, 0.041, 0.045, s * 0.26)
   }
 
+  currentParent = headContainer
   const noseSizes = [[0.085, 0.066, 0.103], [0.112, 0.080, 0.115], [0.072, 0.114, 0.113], [0.118, 0.056, 0.092], [0.082, 0.093, 0.127]]
   const noseColor = partColor(fig, 'nose')
   if (!external('nose', noseColor, [0, 2.423, 0.583], noseSizes[fig.nose])) blob(noseColor, 0, 2.423, 0.583, ...noseSizes[fig.nose])
@@ -284,6 +331,7 @@ export function makeFigure(fig, { primitiveOnly = false, painted = true } = {}) 
   }
 
   if (fig.extras) {
+    currentParent = fig.extras === 5 ? figure : headContainer
     const placements = [
       null, [[0, 2.55, 0.60], [0.575, 0.21, 0.105]], [[0, 2.91, 0.31], [0.77, 0.14, 0.36]],
       [[0.51, 3.07, 0.38], [0.22, 0.16, 0.13]], [[0, 2.77, -0.04], [0.83, 0.61, 0.47]],
