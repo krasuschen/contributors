@@ -5,12 +5,14 @@ import { icon } from './icons.js'
 import { contributionIndex, contributionUrl, contributorNumber, lookup, normalizeLogin } from './github.js'
 import { messages } from './locale.js'
 import { languagePicker, pageLanguage, rememberLanguage } from './language-picker.js'
+import { siteNavigation, updateSiteNavigation } from './site-navigation.js'
 import { loadPublicClaims } from './public-claims.js'
 import { colorFamilies, partColorFields, pickerGroups } from './options.js'
 import { languages, makeShareUrl, readShareUrl, saveFile } from './share.js'
 import { createShareDialog } from './share-dialog.js'
 import { launchAttribution, launchCampaign, launchTracker } from './launch.js'
 import './style.css'
+import './site-navigation.css'
 
 const base = import.meta.env.BASE_URL
 const absoluteBase = new URL(base, location.href).href
@@ -19,6 +21,7 @@ const app = document.querySelector('#app')
 const pageUrl = new URL(location.href)
 const publishReturn = pageUrl.searchParams.get('publish')
 const restored = readShareUrl(location.hash)
+let language = restored?.language || pageLanguage(pageUrl, 'en')
 let shared = publishReturn ? null : restored
 const heroTitle = shared ? 'h2' : 'h1'
 const studioTitle = shared ? 'h1' : 'h2'
@@ -39,11 +42,7 @@ app.innerHTML = `
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="./">${wordmark}</a>
-      <nav data-label="nav">
-        <a href="#studio">${text('studioNav')}</a>
-        <a href="#plaza">${text('plazaNav')}</a>
-        <a id="class-photo-link" href="${base}graduation.html">${text('classPhoto')}</a>
-      </nav>
+      ${siteNavigation({ language, url: pageUrl, current: homeDestination() })}
       ${languagePicker()}
     </div>
   </header>
@@ -208,6 +207,7 @@ const joinNote = document.querySelector('#join-note')
 const locateButton = document.querySelector('[data-action="locate"]')
 const rosterNode = document.querySelector('#roster-entries')
 const languageField = document.querySelector('#language')
+const siteNav = document.querySelector('[data-site-nav]')
 const shareDialog = document.querySelector('#share-dialog')
 const openShare = createShareDialog(shareDialog, language => trackLaunch('xIntent', language))
 const publishedLink = document.querySelector('#published-link')
@@ -219,7 +219,6 @@ const sceneStatus = document.querySelector('#scene-status')
 const sceneFailure = document.querySelector('.scene-failure')
 const claimCaption = document.querySelector('#claim-caption')
 const claimCount = document.querySelector('#claim-count')
-let language = restored?.language || pageLanguage(pageUrl, 'en')
 let strings = messages[language]
 let contribution
 let viewingShare = Boolean(shared)
@@ -627,6 +626,14 @@ function refreshRoster(entries = rosterEntries()) {
   claimCount.textContent = publicEntries.length ? strings.claims(publicEntries.length) : ''
 }
 
+function homeDestination() {
+  return location.hash === '#studio' || readShareUrl(location.hash) ? 'studio' : 'plaza'
+}
+
+function syncNavigation() {
+  updateSiteNavigation(siteNav, { language, url: new URL(location.href), current: homeDestination() })
+}
+
 function applyLanguage(next) {
   if (!languages.includes(next)) return
   language = next
@@ -634,7 +641,8 @@ function applyLanguage(next) {
   document.documentElement.lang = language
   document.title = `Dify · ${strings.brand}`
   languageField.value = language
-  document.querySelector('#class-photo-link').href = `${base}graduation.html?lang=${language}`
+  for (const link of document.querySelectorAll('a.brand')) link.href = `${base}?lang=${language}`
+  syncNavigation()
   document.querySelectorAll('[data-text]').forEach(node => { node.textContent = strings[node.dataset.text] })
   document.querySelectorAll('[data-label]').forEach(node => node.setAttribute('aria-label', strings[node.dataset.label]))
   document.querySelectorAll('[data-title]').forEach(node => { node.title = strings[node.dataset.title] })
@@ -677,6 +685,7 @@ function scrollToSection(behavior = 'auto') {
 }
 
 window.addEventListener('hashchange', () => {
+  syncNavigation()
   if (shareDialog.open) shareDialog.close()
   const selection = readShareUrl(location.hash)
   if (selection) {
@@ -732,6 +741,7 @@ app.addEventListener('click', event => {
   event.preventDefault()
   const remix = editorLink.id === 'remix-figure'
   history.pushState({ remix }, '', '#studio')
+  syncNavigation()
   showEditor(remix)
   studio.focus({ preventScroll: true })
   scrollToSection()
@@ -825,6 +835,7 @@ else {
   setFigure(figure)
   if (publishReturn) {
     history.replaceState(null, '', '#studio')
+    syncNavigation()
     status(publishReturn === 'ready' ? 'publishConfirm' : 'signInError')
     const publishButton = document.querySelector('[data-action="publish"]')
     publishButton.focus()

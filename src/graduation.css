@@ -1,9 +1,12 @@
 @import './graduation-premiere.css';
 @import './graduation-relay.css';
 @import './graduation-house.css';
+@import './site-navigation.css';
 
 .graduation-toolbar { flex-wrap: wrap; }
 .graduation-toolbar .studio-buttons { align-items: center; }
+.graduation-house #release-picker { align-items: center; margin-bottom: 10px; }
+#release-picker .languages, #release-picker select { max-width: 100%; }
 .graduation #status:empty { margin: 0; }
 
 .graduation-photo {

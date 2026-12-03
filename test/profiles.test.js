@@ -172,6 +172,10 @@ test('a verified contributor can publish and update a crawlable profile at one p
   assert.equal(moved.headers.get('Location'), 'https://crafter.contributor.langgenius.app/?lang=ja')
   const wildcardPage = await run(moved.headers.get('Location'), {}, settings)
   assert.equal(wildcardPage.status, 200)
+  for (const page of [markup, wildcardMarkup]) {
+    assert.ok(page.includes(`data-destination="premiere" href="${origin}/graduation.html?lang=ja&amp;scene=premiere"`))
+    assert.ok(page.includes(`data-destination="reviews" href="${origin}/graduation.html?lang=ja&amp;review=list"`))
+  }
   const policy = wildcardPage.headers.get('Content-Security-Policy').split('; ')
   for (const directive of ['script-src', 'style-src', 'connect-src']) {
     assert.ok(policy.includes(`${directive} 'self' ${origin}`), directive)

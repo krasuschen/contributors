@@ -3,6 +3,7 @@ import { messages } from './locale.js'
 import { languagePicker, rememberLanguage } from './language-picker.js'
 import { graduationLanguage, viewStrings as view } from './graduation-language.js'
 import { sceneMessages } from './graduation-scene-messages.js'
+import { siteNavigation } from './site-navigation.js'
 
 const home = import.meta.env.BASE_URL + '?lang=' + graduationLanguage
 const site = messages[graduationLanguage]
@@ -15,11 +16,7 @@ document.querySelector('#app').innerHTML = `
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="${home}"><img src="${import.meta.env.BASE_URL}brand/dify.svg" alt="Dify"><span>${site.brand}</span></a>
-      <nav aria-label="${site.nav}">
-        <a href="${home}#studio">${site.studioNav}</a>
-        <a href="${home}#plaza">${site.plazaNav}</a>
-        <a href="graduation.html?lang=${graduationLanguage}" aria-current="page">${site.classPhoto}</a>
-      </nav>
+      ${siteNavigation({ language: graduationLanguage, releasePage: true, url: new URL(location.href) })}
       ${languagePicker()}
     </div>
   </header>
@@ -30,11 +27,13 @@ document.querySelector('#app').innerHTML = `
         <p id="summary"></p>
       </div>
       <div class="studio-buttons">
-        <label class="result-meta" for="release">${view.releases}</label>
-        <span class="languages">
-          ${icon('globe', 17)}
-          <select id="release" disabled></select><i aria-hidden="true"></i>
-        </span>
+        <div class="studio-buttons" id="release-picker">
+          <label class="result-meta" for="release">${view.releases}</label>
+          <span class="languages">
+            ${icon('globe', 17)}
+            <select id="release" disabled></select><i aria-hidden="true"></i>
+          </span>
+        </div>
         <button class="primary" type="button" id="download" disabled>${icon('download', 17)}${view.download}</button>
       </div>
     </div>

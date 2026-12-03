@@ -39,7 +39,7 @@ function recordRow(record, strings, mergedTime, onReview) {
   return row
 }
 
-export function createGraduationHouse(trigger, language, feed, onReview, onClose) {
+export function createGraduationHouse(trigger, language, feed, onReview, onClose, { onOpen, releasePicker } = {}) {
   const strings = houseMessages[language]
   const mergedTime = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
   const dialog = document.createElement('dialog')
@@ -68,6 +68,8 @@ export function createGraduationHouse(trigger, language, feed, onReview, onClose
   const retry = dialog.querySelector('.text-button')
   const noteSource = dialog.querySelector('.house-note-source')
   const list = dialog.querySelector('ol')
+  const pickerHome = releasePicker?.parentElement
+  const afterPicker = releasePicker?.nextElementSibling
   let release, opener, requested
   let unsubscribe
   let state = { status: 'loading', records: [] }
@@ -112,16 +114,20 @@ export function createGraduationHouse(trigger, language, feed, onReview, onClose
   }
 
   function show(returnTo) {
+    onOpen?.(requested?.number || 'list')
     if (dialog.open) return render()
     opener = returnTo || trigger
+    if (releasePicker) field.before(releasePicker)
     caption.textContent = strings.release(versionLabel(release.tag))
     dialog.showModal()
     unsubscribe = feed.subscribe(receive)
   }
 
-  function open() {
+  function open(returnTo = trigger) {
     if (!release || dialog.open) return
-    show(trigger)
+    search.value = ''
+    requested = undefined
+    show(returnTo)
   }
 
   function openForPR(number, returnTo, sourceUrl) {
@@ -132,10 +138,15 @@ export function createGraduationHouse(trigger, language, feed, onReview, onClose
     show(returnTo)
   }
 
+  function restorePicker() {
+    if (releasePicker?.parentElement === dialog) pickerHome.insertBefore(releasePicker, afterPicker)
+  }
+
   function close() {
     requested = opener = undefined
     stop()
     if (dialog.open) dialog.close()
+    restorePicker()
   }
 
   function setRelease(next) {
@@ -152,7 +163,7 @@ export function createGraduationHouse(trigger, language, feed, onReview, onClose
   trigger.disabled = true
   trigger.setAttribute('aria-haspopup', 'dialog')
   trigger.setAttribute('aria-controls', dialog.id)
-  trigger.addEventListener('click', open)
+  trigger.addEventListener('click', () => open())
   search.addEventListener('input', () => {
     if (requested) {
       requested = undefined
@@ -167,7 +178,7 @@ export function createGraduationHouse(trigger, language, feed, onReview, onClose
       dialog.close()
     }
     if (event.key !== 'Tab') return
-    const controls = [...dialog.querySelectorAll('button:enabled, input:enabled, a[href]')]
+    const controls = [...dialog.querySelectorAll('button:enabled, input:enabled, select:enabled, a[href]')]
       .filter(control => control.getClientRects().length)
     const first = controls[0]
     const last = controls.at(-1)
@@ -179,6 +190,7 @@ export function createGraduationHouse(trigger, language, feed, onReview, onClose
   })
   dialog.addEventListener('close', () => {
     if (dialog.open) return
+    restorePicker()
     stop()
     requested = undefined
     if (opener) {
@@ -188,5 +200,5 @@ export function createGraduationHouse(trigger, language, feed, onReview, onClose
       onClose?.()
     }
   })
-  return { open, openForPR, setRelease, close }
+  return { open, openForPR, setRelease, close, get isOpen() { return dialog.open } }
 }

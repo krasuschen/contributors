@@ -1,6 +1,7 @@
 import { contributionUrl } from './github.js'
 import { imageHeight, imageWidth, profileHost, profileUrl, publicImage, publicProfile, readIndex, validSlug } from './profiles.js'
 import { languages, makeShareUrl, xIntent } from './share.js'
+import { siteNavigation } from './site-navigation.js'
 
 const copy = {
   en: {
@@ -75,7 +76,11 @@ ${[...languages, 'x-default'].map(lang => `<link rel="alternate" hreflang="${lan
 <script type="application/ld+json">${structured}</script>
 </head>
 <body>
-<header><a href="${hub}/"><img src="${hub}/brand/dify.svg" alt="Dify" width="51"> ${strings.plaza}</a><nav aria-label="${strings.language}">${languages.map(lang => `<a lang="${lang}" href="${html(href(lang))}"${lang === language ? ' aria-current="page"' : ''}>${labels[lang]}</a>`).join(' ')}</nav></header>
+<header>
+<a href="${hub}/?lang=${language}"><img src="${hub}/brand/dify.svg" alt="Dify" width="51"> ${strings.plaza}</a>
+${siteNavigation({ language, url: new URL(request.url), hubUrl: new URL('/', origin) })}
+<nav aria-label="${strings.language}">${languages.map(lang => `<a lang="${lang}" href="${html(href(lang))}"${lang === language ? ' aria-current="page"' : ''}>${labels[lang]}</a>`).join(' ')}</nav>
+</header>
 <main>
 <div class="profile-info"><h1>${html(title)}</h1>
 ${contribution.number ? `<p class="number">${strings.contributor} #${new Intl.NumberFormat(language).format(contribution.number)}</p>` : ''}

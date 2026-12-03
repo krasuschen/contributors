@@ -9,6 +9,7 @@ import { createClaimedAtlas, createGraduationAtlas, drawPortrait } from './gradu
 import { createMergeFeed } from './graduation-merge-feed.js'
 import { createRoundtable } from './graduation-roundtable.js'
 import { linkedReviewNumber, reviewLink } from './graduation-roundtable-data.js'
+import { updateSiteNavigation } from './site-navigation.js'
 import { claimForMember, indexClaims, loadPublicClaims } from './public-claims.js'
 import { loadGraduationManifest, loadGraduationSnapshot, observeGraduationManifest, resolveGraduationRelease, versionLabel } from './graduation-data.js'
 
@@ -20,15 +21,31 @@ const list = get('list')
 const search = get('search')
 const release = get('release')
 const status = get('status')
+const nav = document.querySelector('nav[data-site-nav]')
+const heading = document.querySelector('.graduation-toolbar h1')
 const feed = createMergeFeed()
 let openedReview
 
-function dismissReview() {
-  openedReview = null
+function updateNavigation() {
   const url = new URL(location.href)
-  if (!url.searchParams.has('review')) return
-  url.searchParams.delete('review')
-  history.replaceState(history.state, '', url)
+  const reviewing = url.searchParams.get('review') === 'list' || linkedReviewNumber(url)
+  const current = reviewing ? 'reviews' : scenes.current === 'plaza' ? 'roam' : scenes.current
+  updateSiteNavigation(nav, { language: graduationLanguage, releasePage: true, url, current })
+  heading.textContent = nav.querySelector(`[data-destination="${current}"]`).textContent
+  document.title = 'Dify · ' + heading.textContent
+}
+
+function setReviewRoute(value) {
+  openedReview = value
+  const url = new URL(location.href)
+  if (value) url.searchParams.set('review', String(value))
+  else url.searchParams.delete('review')
+  if (url.href !== location.href) history.replaceState(history.state, '', url)
+  updateNavigation()
+}
+
+function dismissReview() {
+  setReviewRoute(house.isOpen ? 'list' : null)
 }
 
 const roundtable = createRoundtable({
@@ -42,14 +59,14 @@ const roundtable = createRoundtable({
 })
 function onReview(record, trigger) {
   if (!snapshot) return
-  openedReview = record.number
-  // Keep a pinned release shareable, and preserve "follow latest" on unpinned visits.
-  if (release.value) history.replaceState(history.state, '', reviewLink(location.href, snapshot.tag, record.number))
+  setReviewRoute(record.number)
   roundtable.open(record, snapshot, trigger)
 }
-const house = createGraduationHouse(get('open-house'), graduationLanguage, feed, onReview, dismissReview)
+const house = createGraduationHouse(get('open-house'), graduationLanguage, feed, onReview, dismissReview, {
+  onOpen: setReviewRoute, releasePicker: get('release-picker')
+})
 const scenes = createGraduationScenes({
-  onMember: index => selectMember(index, true), onHouse: house.open, onReview,
+  onMember: index => selectMember(index, true), onHouse: house.open, onReview, onSceneChange: updateNavigation,
   onExportError: message => { status.textContent = message },
   subscribeMerges: feed.subscribe, loadSnapshot: loadGraduationSnapshot, language: graduationLanguage
 })
@@ -130,6 +147,10 @@ function releaseHeading(entry) {
 function openLinkedReview(entry) {
   const locationUrl = new URL(location.href)
   if (!locationUrl.searchParams.has('review')) return
+  if (locationUrl.searchParams.get('review') === 'list') {
+    house.open(nav.querySelector('[data-destination="reviews"]'))
+    return
+  }
   const number = linkedReviewNumber(locationUrl)
   if (!number) return dismissReview()
   if (openedReview === number) return
@@ -283,7 +304,7 @@ function clearPhoto() {
   get('release-notes').hidden = true
 }
 
-async function selectFromUrl() {
+async function selectFromUrl({ reuseSnapshot = false } = {}) {
   if (!directory) return
   const url = new URL(location.href)
   const requested = url.searchParams.get('release')
@@ -301,11 +322,13 @@ async function selectFromUrl() {
   if (requested && requested !== entry.tag) {
     url.searchParams.set('release', entry.tag)
     history.replaceState(null, '', url)
+    updateNavigation()
   }
   release.value = requested ? entry.tag : ''
   const key = JSON.stringify([repository, entry.tag, entry.base, entry.updatedAt])
-  if (pending?.key === key) {
-    if (displayedEntry?.tag === entry.tag && snapshot?.repository === repository) openLinkedReview(displayedEntry)
+  const displayed = displayedEntry?.tag === entry.tag && snapshot?.repository === repository
+  if (pending?.key === key || (reuseSnapshot && displayed)) {
+    if (displayed) openLinkedReview(displayedEntry)
     return
   }
   pending?.controller.abort()
@@ -354,20 +377,33 @@ async function selectFromUrl() {
   }
 }
 
-release.addEventListener('change', () => {
-  const url = new URL(location.href)
-  url.searchParams.delete('review')
-  if (release.value) url.searchParams.set('release', release.value)
-  else url.searchParams.delete('release')
-  history.pushState(null, '', url)
-  selectFromUrl()
-})
-window.addEventListener('popstate', () => {
+function restoreLocation() {
   openedReview = null
   roundtable.close()
   house.close()
-  selectFromUrl()
+  scenes.restoreLocation()
+  selectFromUrl({ reuseSnapshot: true })
+}
+
+nav.addEventListener('click', event => {
+  const link = event.target.closest('a[data-destination]')
+  if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  const url = new URL(link.href)
+  if (url.origin !== location.origin || url.pathname !== location.pathname) return
+  event.preventDefault()
+  if (url.href !== location.href) history.pushState({ ...history.state, graduationPhotoView: false }, '', url)
+  restoreLocation()
 })
+
+release.addEventListener('change', () => {
+  const url = new URL(location.href)
+  if (url.searchParams.has('review')) url.searchParams.set('review', 'list')
+  if (release.value) url.searchParams.set('release', release.value)
+  else url.searchParams.delete('release')
+  history.pushState(null, '', url)
+  restoreLocation()
+})
+window.addEventListener('popstate', restoreLocation)
 search.addEventListener('input', () => { if (snapshot) renderRows() })
 list.addEventListener('click', event => {
   const row = event.target.closest('.member')
@@ -400,4 +436,5 @@ async function loadDirectory() {
 }
 
 const refreshDirectory = observeGraduationManifest(loadDirectory, document, window)
+scenes.restoreLocation()
 refreshDirectory()

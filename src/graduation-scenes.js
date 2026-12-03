@@ -6,7 +6,7 @@ import { createPremiere } from './graduation-premiere.js'
 import { createRelay } from './graduation-relay.js'
 import { saveFile } from './share.js'
 
-export function createGraduationScenes({ onMember, onHouse, onReview, onExportError, subscribeMerges, loadSnapshot, language }) {
+export function createGraduationScenes({ onMember, onHouse, onReview, onSceneChange, onExportError, subscribeMerges, loadSnapshot, language }) {
   const copy = sceneMessages[language]
   const get = id => document.getElementById(id)
   const photoCanvas = get('stage'), plazaCanvas = get('wander-stage')
@@ -50,14 +50,22 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onExportEr
     for (const [name, story] of stories) story.setActive(name === activeScene)
   }
 
+  function restoreLocation() {
+    activeScene = readScene()
+    updateView()
+    onSceneChange?.()
+  }
+
   for (const [index, tab] of tabs.entries()) {
     tab.addEventListener('click', () => {
       activeScene = tab.dataset.scene
       const url = new URL(location.href)
+      url.searchParams.delete('review')
       if (activeScene === 'plaza') url.searchParams.delete('scene')
       else url.searchParams.set('scene', activeScene)
       history.replaceState({ ...history.state, graduationPhotoView: false }, '', url)
       updateView()
+      onSceneChange?.()
     })
     tab.addEventListener('keydown', event => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
@@ -68,7 +76,6 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onExportEr
       tabs[next].click()
     })
   }
-  window.addEventListener('popstate', () => { activeScene = readScene(); updateView() })
   motion.addEventListener('click', () => {
     paused = !paused
     updateView()
@@ -107,6 +114,8 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onExportEr
   }
   return {
     clear,
+    restoreLocation,
+    get current() { return activeScene },
     show(next, index) {
       const { snapshot: data, atlas, logo } = next
       const same = snapshot === data

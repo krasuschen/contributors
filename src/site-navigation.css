@@ -1,0 +1,22 @@
+.topbar [data-site-nav] {
+  flex-wrap: wrap;
+  gap: 0 clamp(12px, 1.35vw, 22px);
+}
+
+.topbar [data-site-nav] a { white-space: nowrap; }
+.topbar [data-site-nav] [aria-current] {
+  color: var(--blue);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+}
+
+@media (max-width: 70rem) {
+  .topbar-inner {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 12px;
+    padding-block-start: 8px;
+  }
+  .topbar [data-site-nav] { grid-column: 1 / -1; grid-row: 2; }
+  .topbar [data-site-nav] a { display: inline-flex; align-items: center; min-height: 40px; }
+}
