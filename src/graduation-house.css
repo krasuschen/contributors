@@ -144,7 +144,7 @@
   line-height: 1.45;
 }
 .house-source { max-inline-size: 45ch; }
-#house-notes { display: inline-flex; align-items: center; gap: var(--space-2); min-block-size: var(--control-size); }
+.house-all { min-height: var(--control-size); }
 
 @media (max-width: 23rem) {
   .house-heading-copy { gap: var(--space-2); }

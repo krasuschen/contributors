@@ -51,10 +51,12 @@ export async function getGraduationPhoto(env, release, { cacheOnly = false, fetc
   }
   if (cacheOnly) {
     const cooldown = await graduationCooldown(env, repository)
-    if (compatible) return { ...ready(cached), verifiedAt: row.checked_at, needsRefresh: row.locked_until <= now && !cooldown }
+    if (compatible) return { ...ready(cached), verifiedAt: row.checked_at, stale: true,
+      needsRefresh: row.locked_until <= now && !cooldown }
     const localDelay = row?.owner ? 0 : Math.ceil(((row?.locked_until || 0) - now) / 1000)
     const retryAfter = Math.max(2, localDelay, cooldown)
-    return { status: 'pending', retryAfter }
+    const active = row?.owner && row.locked_until > now
+    return { status: 'pending', retryAfter, ...(active && { active: true }) }
   }
   if (row?.locked_until > now) {
     if (compatible) return ready(cached)
@@ -92,7 +94,8 @@ export async function getGraduationPhoto(env, release, { cacheOnly = false, fetc
 
   try {
     progress = lease.progress && JSON.parse(lease.progress)
-    if (!sameRelease(progress?.entry, release)) {
+    const resumed = sameRelease(progress?.entry, release)
+    if (!resumed) {
       progress = null
       const resolve = ref => get('commits/' + encodeURIComponent(ref), 'application/vnd.github.sha')
       const [baseSha, headSha, notes] = await Promise.all([
@@ -126,9 +129,16 @@ export async function getGraduationPhoto(env, release, { cacheOnly = false, fetc
       progress.page++
     }
     if (complete) {
+      // Finished photos only need to verify new SHAs against the checkpoint.
+      // Inserting and deleting the final batch would bill two writes per SHA.
+      const repeated = new Set(shas).size !== shas.length || (resumed && shas.length && await db.prepare(
+        `SELECT 1 FROM json_each(?) AS page
+         JOIN graduation_history_seen AS seen ON seen.repository=? AND seen.tag=? AND seen.sha=page.value LIMIT 1`
+      ).bind(JSON.stringify(shas), repository, tag).first())
+      if (repeated) throw Object.assign(new Error('Repeated release commit'), { restart: true })
       const snapshot = snapshotFromTally(repository, { ...progress.entry, baseSha: progress.baseSha, headSha: progress.headSha }, tally)
       const result = { entry: progress.entry, snapshot }
-      await db.batch([save(null, result), ...writes, ...seenWrites(), clearSeen()])
+      await db.batch([save(null, result), clearSeen()])
       return ready(result)
     }
     await checkpoint()

@@ -1,9 +1,9 @@
 import { versionLabel } from './graduation-data.js'
 import { houseMessages } from './graduation-house-messages.js'
-import { isGraduationTag } from './graduation-releases.js'
-import { repositoryPattern } from './github.js'
 import { icon } from './icons.js'
 import { keepDialogFocus } from './dialog-focus.js'
+
+const rowsPerPage = 36
 
 function recordRow(record, strings, mergedTime, onReview) {
   const row = document.createElement('li')
@@ -56,7 +56,7 @@ export function createGraduationHouse(trigger, language, feed, onReview, onClose
   dialog.innerHTML = `
     <div class="share-dialog-heading">
       <div class="house-heading-copy">
-        <span class="house-mark">${icon('house', 20)}</span>
+        <span class="house-mark">${icon('pull', 20)}</span>
         <div><h2 id="house-title">${strings.title}</h2><p id="house-release"></p></div>
       </div>
       <form method="dialog"><button type="submit" class="soft share-close" aria-label="${strings.close}" autofocus>${icon('close')}</button></form>
@@ -69,13 +69,14 @@ export function createGraduationHouse(trigger, language, feed, onReview, onClose
     </div>
     <div class="house-status-row" data-state="empty">
       <p id="house-status" role="status"></p>
+      <button type="button" class="text-button house-all" hidden>${strings.all}</button>
       <button type="button" class="soft house-retry" hidden>${strings.retry}</button>
     </div>
     <a class="text-link house-note-source" target="_blank" rel="noopener noreferrer" hidden>${strings.github}</a>
     <ol id="house-records" class="house-records" role="list" aria-label="${strings.list}" hidden></ol>
     <div class="house-footer">
+      <button type="button" class="soft house-more" aria-controls="house-records" hidden></button>
       <p class="house-source">${strings.source}</p>
-      <a class="text-link" id="house-notes" target="_blank" rel="noopener noreferrer" hidden>${icon('github', 17)}${strings.notes}</a>
     </div>`
   document.body.append(dialog)
   const caption = dialog.querySelector('#house-release')
@@ -85,26 +86,29 @@ export function createGraduationHouse(trigger, language, feed, onReview, onClose
   const clear = field.querySelector('.house-clear')
   const status = dialog.querySelector('#house-status')
   const retry = dialog.querySelector('.house-retry')
-  const notes = dialog.querySelector('#house-notes')
+  const showAll = dialog.querySelector('.house-all')
+  const showMore = dialog.querySelector('.house-more')
   const noteSource = dialog.querySelector('.house-note-source')
   const list = dialog.querySelector('#house-records')
   const pickerHome = releasePicker?.parentElement
   const afterPicker = releasePicker?.nextElementSibling
-  let release, opener, requested
+  let release, opener, requested, scope
   let unsubscribe
   let state = { status: 'loading', records: [] }
 
-  let drawnRecords, drawnQuery, drawnRequest
+  let drawnRecords, drawnQuery, drawnRequest, drawnScope, drawnLimit
+  let rowLimit = rowsPerPage
 
   function render() {
     const { records } = state
     const query = search.value.trim().toLowerCase()
+    const scoped = scope ? records.filter(record => scope.has(record.number)) : records
     const matches = requested
       ? records.filter(record => record.number === requested.number)
-      : records.filter(record => (`#${record.number} ${record.title} @${record.author || ''}`).toLowerCase().includes(query))
-    if (drawnRecords !== records || drawnQuery !== query || drawnRequest !== requested) {
+      : scoped.filter(record => (`#${record.number} ${record.title} @${record.author || ''}`).toLowerCase().includes(query))
+    if (drawnRecords !== records || drawnQuery !== query || drawnRequest !== requested || drawnScope !== scope || drawnLimit !== rowLimit) {
       const focused = list.contains(document.activeElement) ? document.activeElement : null
-      list.replaceChildren(...matches.map(record => recordRow(record, strings, mergedTime, onReview)))
+      list.replaceChildren(...matches.slice(0, rowLimit).map(record => recordRow(record, strings, mergedTime, onReview)))
       if (focused?.dataset.number) {
         const selector = `${focused.tagName}[data-number="${focused.dataset.number}"]`
         const replacement = list.querySelector(selector) || search
@@ -113,11 +117,16 @@ export function createGraduationHouse(trigger, language, feed, onReview, onClose
       drawnRecords = records
       drawnQuery = query
       drawnRequest = requested
+      drawnScope = scope
+      drawnLimit = rowLimit
     }
     field.hidden = !records.length && !query
     clear.hidden = !search.value
     list.hidden = !matches.length
     retry.hidden = state.status !== 'error'
+    showAll.hidden = !scope
+    showMore.hidden = matches.length <= rowLimit
+    if (!showMore.hidden) showMore.textContent = strings.more(Math.min(rowsPerPage, matches.length - rowLimit))
     const missing = requested && state.status === 'ready' && !matches.length
     noteSource.hidden = !(missing && requested.url)
     if (noteSource.hidden) noteSource.removeAttribute('href')
@@ -129,7 +138,7 @@ export function createGraduationHouse(trigger, language, feed, onReview, onClose
     else if (state.status === 'loading') message = strings.loading
     else if (state.status === 'pending') message = state.retryAfter >= 60 ? strings.resume(Math.ceil(state.retryAfter / 60))
       : records.length ? strings.preparingMore : strings.preparing
-    const count = query ? strings.matches(matches.length, records.length) : strings.total(records.length)
+    const count = query ? strings.matches(matches.length, scoped.length) : scope ? strings.chapter(scoped.length) : strings.total(records.length)
     const summary = query && !matches.length ? strings.noMatches : count
     const text = records.length && !missing ? [summary, message].filter(Boolean).join(' · ') : message || strings.empty
     if (status.textContent !== text) status.textContent = text
@@ -164,15 +173,19 @@ export function createGraduationHouse(trigger, language, feed, onReview, onClose
     unsubscribe = feed.subscribe(receive)
   }
 
-  function open(returnTo = trigger) {
+  function open(returnTo = trigger, numbers) {
     if (!release || dialog.open) return
     search.value = ''
+    rowLimit = rowsPerPage
     requested = undefined
+    scope = numbers ? new Set(numbers) : undefined
     show(returnTo)
   }
 
   function openForPR(number, returnTo, sourceUrl) {
     if (!release || !Number.isSafeInteger(number) || number <= 0) return
+    scope = undefined
+    rowLimit = rowsPerPage
     const original = `https://github.com/${release.repository}/pull/${number}`
     requested = { number, url: sourceUrl === original ? original : null }
     search.value = '#' + number
@@ -184,7 +197,7 @@ export function createGraduationHouse(trigger, language, feed, onReview, onClose
   }
 
   function close() {
-    requested = opener = undefined
+    scope = requested = opener = undefined
     stop()
     if (dialog.open) dialog.close()
     restorePicker()
@@ -196,9 +209,6 @@ export function createGraduationHouse(trigger, language, feed, onReview, onClose
     close()
     release = next
     trigger.disabled = !next
-    notes.hidden = !(isGraduationTag(next?.tag) && repositoryPattern.test(next?.repository))
-    if (notes.hidden) notes.removeAttribute('href')
-    else notes.href = `https://github.com/${next.repository}/releases/tag/${encodeURIComponent(next.tag)}`
     state = { status: 'loading', records: [] }
     search.value = ''
     render()
@@ -210,6 +220,8 @@ export function createGraduationHouse(trigger, language, feed, onReview, onClose
   trigger.addEventListener('click', () => open())
   keepDialogFocus(dialog)
   function updateSearch() {
+    rowLimit = rowsPerPage
+    list.scrollTop = 0
     if (requested) {
       requested = undefined
       onClose?.()
@@ -222,6 +234,20 @@ export function createGraduationHouse(trigger, language, feed, onReview, onClose
     search.focus()
     updateSearch()
   })
+  showAll.addEventListener('click', () => {
+    scope = undefined
+    rowLimit = rowsPerPage
+    list.scrollTop = 0
+    render()
+    const target = field.hidden ? closeButton : search
+    target.focus()
+  })
+  showMore.addEventListener('click', () => {
+    const firstNew = rowLimit
+    rowLimit += rowsPerPage
+    render()
+    list.children[firstNew]?.querySelector('button')?.focus()
+  })
   retry.addEventListener('click', feed.retry)
   dialog.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
@@ -233,7 +259,7 @@ export function createGraduationHouse(trigger, language, feed, onReview, onClose
     if (dialog.open) return
     restorePicker()
     stop()
-    requested = undefined
+    scope = requested = undefined
     if (opener) {
       const target = opener.isConnected ? opener : trigger
       opener = undefined
@@ -241,5 +267,9 @@ export function createGraduationHouse(trigger, language, feed, onReview, onClose
       onClose?.()
     }
   })
-  return { open, openForPR, setRelease, close, get isOpen() { return dialog.open } }
+  return {
+    open, openForPR, setRelease, close,
+    showError(message) { status.textContent = message },
+    get isOpen() { return dialog.open }
+  }
 }

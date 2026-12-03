@@ -120,11 +120,11 @@ test('the montage groups all UTC merges into bounded chapters, sampling differen
   assert.deepEqual(premiereChapters(sameDay).map(g => g.featured.length), [1, 1, 1, 1])
 })
 
-test('a complete 169-PR film plays in 15 seconds and all PRs open the local roundtable', async t => {
+test('a complete 169-PR film plays in 15 seconds and chapter controls open the shared PR browser', async t => {
   const { canvas, draws } = drawingTest(t)
   let scheduled, listener, subscriptions = 0, stops = 0
   const opened = []
-  let cottageVisits = 0
+  const browserVisits = []
   installGlobals(t, {
     window: { matchMedia: () => Object.assign(new EventTarget(), { matches: false }) },
     requestAnimationFrame: fn => { scheduled = fn; return 1 },
@@ -151,11 +151,10 @@ test('a complete 169-PR film plays in 15 seconds and all PRs open the local roun
   surface.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1200, height: 700 })
   controls.set('canvas', surface)
   const title = get('.premiere-title'), cta = get('.premiere-reviews'), play = get('.premiere-play')
-  const slider = get('input[type="range"]'), library = get('details'), search = get('input[type="search"]')
-  const list = get('.premiere-records')
+  const slider = get('input[type="range"]')
   get('.premiere-speed').value = '1'
   const host = { querySelector: get, querySelectorAll: () => [get('prev'), get('next')], replaceChildren() {} }
-  const premiere = createPremiere(host, { language: 'en', onHouse: () => cottageVisits++, onReview: (...args) => opened.push(args),
+  const premiere = createPremiere(host, { language: 'en', onHouse: (...args) => browserVisits.push(args), onReview: (...args) => opened.push(args),
     subscribeMerges(fn) { subscriptions++; listener = fn; fn({ status: 'loading', records: [] }); return () => { stops++ } }
   })
   const snapshot = { repository: 'langgenius/dify', tag: '1.0.0', contributors: [{ login: 'dev', count: 1 }] }
@@ -169,7 +168,9 @@ test('a complete 169-PR film plays in 15 seconds and all PRs open the local roun
   assert.equal(get('.premiere-player').hidden, true)
   assert.equal(get('.premiere-feature').hidden, false)
   cta.dispatchEvent(new Event('click'))
-  assert.deepEqual(opened.at(-1), [prs[0], cta])
+  assert.deepEqual(browserVisits.pop(), [cta, undefined])
+  title.dispatchEvent(new Event('click'))
+  assert.deepEqual(opened.at(-1), [prs[0], title])
 
   listener({ status: 'ready', records: prs })
   assert.equal(slider.max, '15')
@@ -178,20 +179,8 @@ test('a complete 169-PR film plays in 15 seconds and all PRs open the local roun
   assert.equal(slider.value, '3')
   get('prev').dispatchEvent(new Event('click'))
   assert.equal(slider.value, '0')
-  library.open = true
-  library.dispatchEvent(new Event('toggle'))
-  assert.equal(list.children.length, 42)
-  search.value = '#106'
-  search.dispatchEvent(new Event('input'))
-  assert.equal(list.children.length, 1)
-  const button = list.children[0].children[0]
-  const clickRow = new Event('click')
-  Object.defineProperty(clickRow, 'target', { value: button })
-  list.dispatchEvent(clickRow)
-  assert.deepEqual(opened.at(-1), [prs[105], button])
-  search.value = 'no results'
-  search.dispatchEvent(new Event('input'))
-  assert.equal(get('.premiere-empty').hidden, false)
+  cta.dispatchEvent(new Event('click'))
+  assert.deepEqual(browserVisits.pop(), [cta, prs.slice(0, 42).map(pr => pr.number)])
 
   slider.value = '7'
   slider.dispatchEvent(new Event('input'))
@@ -207,10 +196,10 @@ test('a complete 169-PR film plays in 15 seconds and all PRs open the local roun
   // The middle shot zooms around the cottage. Its sign pauses playback and opens the cottage.
   const hitCottage = (x, y) => surface.dispatchEvent(Object.assign(new Event('click'), { clientX: x, clientY: y }))
   hitCottage(900, 175)
-  assert.equal(cottageVisits, 0)
+  assert.equal(browserVisits.length, 0)
   assert.equal(play.textContent, 'Pause')
   hitCottage(900.25 * 1.31 - 243, 175.25 * 1.31 - 42)
-  assert.equal(cottageVisits, 1)
+  assert.equal(browserVisits.length, 1)
   assert.equal(scheduled, null)
   assert.equal(controls.get('input[type="range"]').value, '7')
   title.dispatchEvent(new Event('click'))
@@ -230,10 +219,9 @@ test('a complete 169-PR film plays in 15 seconds and all PRs open the local roun
   assert.equal(play.textContent, 'Play again')
   assert.equal(get('.premiere-count').textContent, 'Class photo')
   hitCottage(900, 175)
-  assert.equal(cottageVisits, 1) // The cottage has left the frame.
+  assert.equal(browserVisits.length, 1) // The cottage has left the frame.
   cta.dispatchEvent(new Event('click'))
-  assert.deepEqual(opened.at(-1), [prs.at(-1), cta])
-  assert.equal(get('summary small').textContent, '169')
+  assert.deepEqual(browserVisits.at(-1), [cta, undefined])
 
   premiere.setActive(false)
   assert.equal(stops, 1)

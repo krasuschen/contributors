@@ -107,6 +107,30 @@ export async function loadGraduationSnapshot(entry, repository, signal, onPendin
   }
 }
 
+// Returning to a recently opened edition or using it in comparison can reuse the
+// validated result. A changed catalog revision always gets its own request.
+export function createGraduationSnapshotLoader() {
+  const recent = new Map()
+  const ttl = 30_000
+  return async (entry, repository, signal, onPending) => {
+    signal.throwIfAborted()
+    const key = JSON.stringify([repository, entry.tag, entry.base, entry.updatedAt])
+    const cached = recent.get(key)
+    recent.delete(key)
+    if (cached && Date.now() - cached.at < ttl) {
+      recent.set(key, cached)
+      return cached.result
+    }
+    const result = await loadGraduationSnapshot(entry, repository, signal, onPending)
+    signal.throwIfAborted()
+    if (result.entry.updatedAt === entry.updatedAt && result.entry.base === entry.base) {
+      recent.set(key, { result, at: Date.now() })
+      if (recent.size > 6) recent.delete(recent.keys().next().value)
+    }
+    return result
+  }
+}
+
 export function resolveGraduationRelease(releases, requested) {
   if (!requested) return releases[0]
   return releases.find(item => item.tag === requested)

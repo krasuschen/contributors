@@ -7,6 +7,7 @@
 [data-site-nav] :is(a, summary) {
   display: flex;
   align-items: center;
+  gap: var(--space-2);
   min-height: var(--control-size);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-control);
@@ -20,17 +21,18 @@
 .release-navigation[open] > summary { color: var(--brand); background: var(--accent); }
 [data-site-nav] [aria-current],
 .release-navigation:has([aria-current]) > summary { color: var(--brand); }
-[data-site-nav] [aria-current] {
+[data-site-nav] > [aria-current] {
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 5px;
 }
 
 .release-navigation { position: relative; }
-.release-navigation > summary { gap: var(--space-2); cursor: pointer; list-style: none; }
+.release-navigation > summary { cursor: pointer; list-style: none; }
 .release-navigation > summary::-webkit-details-marker { display: none; }
 .release-navigation > summary::after {
   content: '';
+  flex: none;
   width: 6px;
   height: 6px;
   border: solid currentColor;
@@ -40,16 +42,30 @@
 .release-navigation[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 .release-navigation-links {
   position: absolute;
-  z-index: 5;
+  z-index: 8;
   inset-block-start: calc(100% + var(--space-1));
   inset-inline-end: 0;
   width: max-content;
-  max-width: calc(100vw - var(--gutter) * 2);
+  min-width: min(13rem, calc(100vw - 2 * var(--gutter)));
+  max-width: min(21rem, calc(100vw - 2 * var(--gutter)));
   padding: var(--space-1);
   border: 1px solid var(--line);
-  border-radius: var(--radius-control);
+  border-radius: 14px;
   background: var(--panel);
   box-shadow: var(--shadow-panel);
+}
+.release-navigation-links a { gap: 10px; }
+.release-navigation-links a[aria-current] { background: var(--accent); }
+.release-navigation-links svg { flex: none; }
+.release-navigation-links a:last-child {
+  margin-top: 6px;
+  position: relative;
+}
+.release-navigation-links a:last-child::before {
+  content: '';
+  position: absolute;
+  inset: -4px 8px auto;
+  border-top: 1px solid var(--line);
 }
 
 @media (max-width: 46rem) {
@@ -61,4 +77,7 @@
   }
   .topbar [data-site-nav] { grid-column: 1 / -1; grid-row: 2; }
   [data-site-nav] > a, .release-navigation > summary { padding-inline: var(--space-2); }
+  [data-site-nav] { position: relative; }
+  .release-navigation { position: static; }
+  .release-navigation-links { inset-inline: 0 auto; }
 }

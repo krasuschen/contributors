@@ -84,3 +84,29 @@ test('pending batches retain earlier verified merges while a completed refresh r
   assert.equal(state.status, 'ready')
   stop()
 })
+
+test('unchanged merge progress retains the current rows without notifying the view again', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 })
+  const progress = 'test-progress'
+  const status = { status: 202, headers: { 'Retry-After': '2', 'X-Release-Progress': progress } }
+  const fetcher = t.mock.method(globalThis, 'fetch', async (_url, { headers }) => {
+    if (headers['If-Release-Progress']) {
+      assert.equal(headers['If-Release-Progress'], progress)
+      return Response.json({ status: 'pending', unchanged: true }, status)
+    }
+    return Response.json({ status: 'pending', records: [record] }, status)
+  })
+  const feed = createMergeFeed()
+  feed.setRelease(release, 'first')
+  const changes = []
+  const stop = feed.subscribe(state => changes.push(state))
+  await nextTurn()
+  t.mock.timers.tick(2000)
+  await nextTurn()
+  t.mock.timers.tick(2000)
+  await nextTurn()
+  assert.equal(fetcher.mock.callCount(), 3)
+  assert.deepEqual(changes.map(state => state.status), ['loading', 'pending'])
+  assert.deepEqual(changes.at(-1).records, [record])
+  stop()
+})

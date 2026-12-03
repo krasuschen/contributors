@@ -1,6 +1,7 @@
 import { chronologicalMerges, createPremiereStage } from './graduation-premiere-stage.js'
 import { icon } from './icons.js'
 import { claimForMember } from './public-claims.js'
+import { sceneMessages } from './graduation-scene-messages.js'
 import { premiereMessages } from './graduation-premiere-messages.js'
 import { chapterSeconds, premiereChapters } from './graduation-premiere-story.js'
 
@@ -9,14 +10,18 @@ export function createPremiere(host, { language = 'en', onHouse, onReview, subsc
   const day = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' })
   const time = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })
   host.innerHTML = `
-    <div class="premiere-feature" hidden>
-      <div><p class="result-meta premiere-meta"></p>
-        <button type="button" class="premiere-title result-link" aria-haspopup="dialog"></button></div>
-      <button type="button" class="soft premiere-reviews" aria-haspopup="dialog">${copy.reviews}${icon('right', 16)}</button>
+    <canvas class="premiere-stage" width="1200" height="700" role="img" tabindex="-1" aria-label="${sceneMessages[language].timeline}"></canvas>
+    <div class="premiere-side">
+      <div class="premiere-feature" hidden>
+        <p class="result-meta premiere-meta"></p>
+        <button type="button" class="premiere-title result-link" aria-haspopup="dialog" aria-controls="graduation-roundtable"></button>
+        <button type="button" class="soft premiere-reviews" aria-haspopup="dialog" aria-controls="graduation-house">${icon('pull', 16)}<span></span></button>
+      </div>
+      <div class="premiere-feedback">
+        <p class="premiere-status" role="status"></p>
+        <button type="button" class="text-button premiere-retry" hidden>${copy.retry}</button>
+      </div>
     </div>
-    <canvas class="premiere-stage" width="1200" height="700" role="img" tabindex="-1" aria-label="${copy.canvas}"></canvas>
-    <p class="lookup-help premiere-status" role="status"></p>
-    <button type="button" class="text-button premiere-retry" hidden>${copy.retry}</button>
     <div class="premiere-player" hidden>
       <div class="premiere-controls">
         <button type="button" class="primary premiere-play"></button>
@@ -30,21 +35,13 @@ export function createPremiere(host, { language = 'en', onHouse, onReview, subsc
           <option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option>
         </select>
       </div>
-    </div>
-    <details class="premiere-library" hidden>
-      <summary><span>${copy.browse}</span> <small class="result-meta"></small></summary>
-      <label class="handle-field"><span aria-hidden="true">#</span>
-        <input type="search" aria-label="${copy.search}" placeholder="${copy.search}" autocomplete="off"></label>
-      <ul class="premiere-records"></ul>
-      <p class="lookup-help premiere-empty" hidden>${copy.emptySearch}</p>
-    </details>`
+    </div>`
   const get = selector => host.querySelector(selector)
   const canvas = get('canvas'), status = get('[role="status"]'), retry = get('.premiere-retry')
   const play = get('.premiere-play'), slider = get('input[type="range"]'), player = get('.premiere-player')
   const count = get('.premiere-count'), feature = get('.premiere-feature'), title = get('.premiere-title')
   const meta = get('.premiere-meta'), reviews = get('.premiere-reviews'), speed = get('.premiere-speed')
-  const library = get('details'), search = get('input[type="search"]'), list = get('.premiere-records')
-  const libraryCount = get('summary small'), empty = get('.premiere-empty')
+  const reviewLabel = get('.premiere-reviews span')
   const [back, forward] = host.querySelectorAll('.premiere-steps button')
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const events = new AbortController(), options = { signal: events.signal }
@@ -68,37 +65,6 @@ export function createPremiere(host, { language = 'en', onHouse, onReview, subsc
     playLabel()
   }
 
-  function renderRecords() {
-    const chapter = chapters[currentIndex]
-    const scoped = chapter ? records.slice(chapter.start, chapter.end) : records
-    const query = library.open ? search.value.trim().toLowerCase() : ''
-    libraryCount.textContent = String(scoped.length)
-    if (!library.open) return
-    const matches = query ? records.filter(pr =>
-      (`#${pr.number} ${pr.title} @${pr.author || ''}`).toLowerCase().includes(query)) : scoped
-    libraryCount.textContent = String(matches.length)
-    const focusedNumber = list.contains(document.activeElement) && document.activeElement.dataset.number
-    const rows = matches.map(pr => {
-      const li = document.createElement('li')
-      const button = document.createElement('button')
-      button.type = 'button'
-      button.dataset.number = String(pr.number)
-      button.className = 'premiere-pr'
-      button.setAttribute('aria-haspopup', 'dialog')
-      button.setAttribute('aria-label', `${copy.reviews} · #${pr.number} ${pr.title}`)
-      button.textContent = `#${pr.number}  ${pr.title}`
-      const author = document.createElement('span')
-      author.className = 'result-meta'
-      author.textContent = pr.author ? '@' + pr.author : ''
-      button.append(author)
-      li.append(button)
-      return li
-    })
-    list.replaceChildren(...rows)
-    empty.hidden = Boolean(matches.length)
-    if (focusedNumber) list.querySelector(`[data-number="${focusedNumber}"]`)?.focus({ preventScroll: true })
-  }
-
   function updateChapter() {
     const chapter = chapters[currentIndex]
     chosen = chapter ? records[chapter.featured[0]] : ready ? records.at(-1) : records[0]
@@ -116,7 +82,7 @@ export function createPremiere(host, { language = 'en', onHouse, onReview, subsc
     slider.setAttribute('aria-valuetext', count.textContent)
     back.disabled = currentIndex <= 0
     forward.disabled = currentIndex >= chapters.length
-    renderRecords()
+    reviewLabel.textContent = chapter ? copy.chapterPRs : sceneMessages[language].house
   }
 
   function paint(advancing = false) {
@@ -178,7 +144,7 @@ export function createPremiere(host, { language = 'en', onHouse, onReview, subsc
     chapters = ready ? premiereChapters(records) : []
     retry.hidden = feed.status !== 'error'
     player.hidden = !(ready && records.length)
-    feature.hidden = library.hidden = !records.length
+    feature.hidden = !records.length
     stage.setRecords(ready ? records : [], chapters)
     currentIndex = -1
     if (ready) {
@@ -215,7 +181,6 @@ export function createPremiere(host, { language = 'en', onHouse, onReview, subsc
     if (!ready || !records.length) return
     if (playing) { pause(); return }
     if (cursor >= chapters.length + 1) cursor = 0
-    library.open = false
     playing = true
     playLabel()
     paint()
@@ -239,16 +204,13 @@ export function createPremiere(host, { language = 'en', onHouse, onReview, subsc
     pause()
     onReview(record, trigger)
   }
-  reviews.addEventListener('click', () => openReview(chosen, reviews), options)
+  reviews.addEventListener('click', () => {
+    pause()
+    const chapter = chapters[currentIndex]
+    const numbers = chapter && records.slice(chapter.start, chapter.end).map(pr => pr.number)
+    onHouse(reviews, numbers)
+  }, options)
   title.addEventListener('click', () => openReview(chosen, title), options)
-  library.addEventListener('toggle', () => {
-    if (library.open) { pause(); renderRecords() }
-  }, options)
-  search.addEventListener('input', renderRecords, options)
-  list.addEventListener('click', event => {
-    const button = event.target.closest('button[data-number]')
-    if (button) openReview(records.find(record => record.number === Number(button.dataset.number)), button)
-  }, options)
   function hit(event) {
     const bounds = canvas.getBoundingClientRect()
     const x = (event.clientX - bounds.left) / bounds.width * canvas.width
@@ -260,7 +222,7 @@ export function createPremiere(host, { language = 'en', onHouse, onReview, subsc
     const target = hit(event)
     if (target === 'house') {
       pause()
-      onHouse()
+      onHouse(canvas)
     } else if (ready) openReview(target, canvas)
   }, options)
   retry.addEventListener('click', () => { disconnect(); connect() }, options)
@@ -292,9 +254,7 @@ export function createPremiere(host, { language = 'en', onHouse, onReview, subsc
       cursor = 0
       chapters = []
       chosen = undefined
-      search.value = ''
-      library.open = false
-      feature.hidden = library.hidden = player.hidden = retry.hidden = true
+      feature.hidden = player.hidden = retry.hidden = true
       status.hidden = false
       status.textContent = copy.loading
       currentIndex = -1

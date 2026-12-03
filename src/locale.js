@@ -1,7 +1,7 @@
 import { colorDefaults, colors, paletteLabels, partLabels, styles } from './options.js'
 
 const english = {
-  classPhoto: 'Release class photo',
+  releasesNav: 'Releases',
   brand: 'Contributor Plaza', studioNav: 'Studio', plazaNav: 'Plaza', nav: 'Main navigation', language: 'Language', skip: 'Skip to content',
   heroLine1: 'Make your', heroLine2: 'Dify figure.',
   intro: 'Find your first Dify contribution, then make a 3D figure to share or print.',
@@ -52,7 +52,7 @@ const english = {
 }
 
 const chinese = {
-  classPhoto: '版本毕业照',
+  releasesNav: '版本',
   brand: '贡献者广场', studioNav: '捏人', plazaNav: '广场', nav: '主导航', language: '语言', skip: '跳到正文',
   heroLine1: '捏个自己的', heroLine2: 'Dify 小人',
   intro: '找到你给 Dify 的第一份贡献，捏个 3D 小人，分享或打印出来留个纪念。',
@@ -116,7 +116,7 @@ const chinese = {
 }
 
 const japanese = {
-  classPhoto: 'リリースの集合写真',
+  releasesNav: 'リリース',
   brand: 'コントリビューター広場', studioNav: 'スタジオ', plazaNav: '広場', nav: 'メインメニュー', language: '言語', skip: '本文へ移動',
   heroLine1: '自分だけの', heroLine2: 'Dify フィギュア',
   intro: 'Dify への最初の貢献を探して、記念の 3D フィギュアを作ってみませんか。シェアもプリントもできます。',

@@ -30,7 +30,7 @@ function cache(t, upstream) {
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
   for (const migration of ['0005_graduation_catalog', '0006_graduation_history', '0007_graduation_merges',
-    '0008_graduation_github_cooldown', '0009_graduation_reviews']) {
+    '0008_graduation_github_cooldown', '0009_graduation_reviews', '0010_graduation_merge_members']) {
     db.exec(readFileSync(new URL('../migrations/' + migration + '.sql', import.meta.url), 'utf8'))
   }
   db.prepare('INSERT INTO graduation_release_catalog(repository,body,refresh_after) VALUES(?,?,?)')
@@ -248,4 +248,15 @@ test('a numeric login and another account with that numeric ID have distinct sea
   const cast = roundtableCast({ author: '42' }, [{ id: 1, login: 'different', githubId: '42', submittedAt: '2025-02-02' }])
   assert.notEqual(cast.author.key, cast.reviews[0].person.key)
   assert.equal(roundtableSeats(cast, 0).length, 2)
+})
+
+test('indexed merge membership and a legacy unindexed release both authorize the same review', async t => {
+  const { db, load } = cache(t, () => Response.json([submitted(1)]))
+  assert.deepEqual(db.prepare('SELECT number FROM graduation_merge_members ORDER BY number').all().map(row => row.number), [0, 451])
+  const indexed = await (await load()).json()
+  db.exec('DELETE FROM graduation_merge_members')
+  assert.deepEqual(await (await load()).json(), indexed)
+  db.prepare('UPDATE graduation_merge_history SET records = ?').run(JSON.stringify([]))
+  assert.deepEqual(db.prepare('SELECT number FROM graduation_merge_members ORDER BY number').all().map(row => row.number), [0])
+  assert.equal((await load()).status, 404)
 })

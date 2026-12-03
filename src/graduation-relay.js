@@ -5,11 +5,19 @@ import { createRelayStage, pairRelayMembers, relayDefaultTag } from './graduatio
 export function createRelay(host, { language, loadSnapshot, onMember }) {
   const copy = relayMessages[language]
   host.innerHTML = `
-    <label class="relay-field result-meta">${copy.from}
-      <span class="languages"><select data-from></select><i aria-hidden="true"></i></span>
-    </label>
-    <p class="lookup-help" data-status role="status"></p>
-    <button type="button" class="text-button" data-retry hidden>${copy.retry}</button>
+    <div class="relay-options">
+      <label class="relay-field result-meta">${copy.from}
+        <span class="languages"><select data-from></select><i aria-hidden="true"></i></span>
+      </label>
+      <p class="lookup-help" data-status role="status"></p>
+      <button type="button" class="text-button" data-retry hidden>${copy.retry}</button>
+      <div class="relay-details" hidden>
+        <label class="relay-field result-meta">${copy.contributor}
+          <span class="languages"><select data-person></select><i aria-hidden="true"></i></span>
+        </label>
+        <output class="result-meta"></output>
+      </div>
+    </div>
     <div data-photo hidden>
       <canvas aria-label="${copy.canvas}">${copy.canvas}</canvas>
       <div class="relay-timeline">
@@ -18,15 +26,10 @@ export function createRelay(host, { language, loadSnapshot, onMember }) {
           <div class="relay-tags result-meta"><span></span><span></span></div>
         </div>
       </div>
-      <div class="relay-details">
-        <label class="relay-field result-meta">${copy.contributor}
-          <span class="languages"><select data-person></select><i aria-hidden="true"></i></span>
-        </label>
-        <output class="result-meta"></output>
-      </div>
     </div>`
   const get = selector => host.querySelector(selector)
   const origin = get('[data-from]'), people = get('[data-person]'), detail = get('output')
+  const details = get('.relay-details')
   const canvas = get('canvas'), photo = get('[data-photo]'), scrub = get('input'), play = get('[data-play]')
   const retry = get('[data-retry]'), status = get('[data-status]')
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -89,7 +92,7 @@ export function createRelay(host, { language, loadSnapshot, onMember }) {
     const { snapshot, releases, defaultAtlas, atlas, claims, assetBase, logo } = context
     const entry = releases.find(item => item.tag === origin.value)
     stage = undefined
-    photo.hidden = true
+    photo.hidden = details.hidden = true
     retry.hidden = true
     if (!entry) {
       status.textContent = copy.solo
@@ -135,7 +138,7 @@ export function createRelay(host, { language, loadSnapshot, onMember }) {
         : stage.pairs.findIndex(pair => pair.to?.index === rosterIndex)
       if (matches.length) selectPair(Math.max(index, 0))
       else paint(0)
-      get('.relay-details').hidden = !matches.length
+      details.hidden = !matches.length
       scrub.disabled = play.disabled = !matches.length
       photo.hidden = false
       if (restore?.playing && !document.hidden && !reduced.matches) togglePlayback()

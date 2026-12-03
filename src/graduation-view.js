@@ -9,92 +9,100 @@ const home = import.meta.env.BASE_URL + '?lang=' + graduationLanguage
 const site = messages[graduationLanguage]
 const scene = sceneMessages[graduationLanguage]
 document.documentElement.lang = graduationLanguage
-document.title = 'Dify · ' + site.classPhoto
+
+const tabs = [
+  ['community', 'people', view.community], ['premiere', 'history', scene.timeline], ['relay', 'compare', scene.comparePhotos]
+].map(([key, glyph, label], index) =>
+  `<button type="button" role="tab" id="${key}-tab" data-view="${key}" aria-controls="${key}-view" aria-selected="${index === 0}" tabindex="${index === 0 ? 0 : -1}">${icon(glyph, 18)}<span>${label}</span></button>`
+).join('')
 
 document.querySelector('#app').innerHTML = `
   <a class="skip-link" href="#main">${site.skip}</a>
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="${home}"><img src="${import.meta.env.BASE_URL}brand/dify.svg" alt="Dify"><span>${site.brand}</span></a>
-      ${siteNavigation({ language: graduationLanguage, releasePage: true, url: new URL(location.href) })}
+      ${siteNavigation({ language: graduationLanguage, releaseUrl: location.href, legacyPhoto: history.state?.graduationPhotoView })}
       ${languagePicker()}
     </div>
   </header>
   <main class="page graduation" id="main" tabindex="-1">
-    <header class="graduation-toolbar">
-      <div class="section-heading">
-        <h1>${site.classPhoto}</h1>
-        <p id="summary"></p>
+    <header class="graduation-hero">
+      <div class="graduation-edition-heading">
+        <h1><span id="heading-fallback">${site.releasesNav}</span><span id="heading-release" hidden>Dify <em id="release-version"></em></span></h1>
+        <div class="graduation-meta">
+          <span id="release-date" hidden>${icon('calendar', 16)}<time></time></span>
+          <span id="release-commits" hidden></span>
+        </div>
       </div>
       <div class="graduation-actions">
         <div class="graduation-edition" id="release-picker">
-          <label class="result-meta" for="release">${view.releases}</label>
-          <span class="languages">
-            <select id="release" disabled></select><i aria-hidden="true"></i>
-          </span>
+          <label for="release">${view.version}</label>
+          <div class="graduation-version-controls">
+            <span class="languages"><select id="release" disabled></select><i aria-hidden="true"></i></span>
+            <button type="button" class="soft edition-step" id="release-newer" aria-label="${view.newer}" title="${view.newer}" disabled>${icon('left', 18)}</button>
+            <button type="button" class="soft edition-step" id="release-older" aria-label="${view.older}" title="${view.older}" disabled>${icon('right', 18)}</button>
+          </div>
         </div>
-        <button class="primary" type="button" id="download" aria-label="${view.download}" title="${view.download}" disabled hidden>${icon('download', 17)}<span>${view.download}</span></button>
+        <div class="graduation-sources">
+          <a id="release-link" class="soft" hidden>${view.notes}${icon('external', 15)}</a>
+          <button type="button" class="soft" id="open-house" disabled>${icon('pull', 17)}${scene.house}</button>
+        </div>
       </div>
     </header>
-    <div class="graduation-availability">
-      <div class="graduation-state" id="release-state" hidden>
-        <span class="graduation-state-mark" aria-hidden="true"></span>
-        <p id="status" role="status" aria-atomic="true"></p>
-        <button class="soft" type="button" id="release-retry" hidden></button>
-      </div>
-      <nav class="graduation-sources" aria-label="${view.sources}">
-        <a class="text-link" id="release-link" hidden>${view.notes}</a>
-        <a class="text-link" id="release-archive" href="https://github.com/${__SOURCE_REPOSITORY__}/releases">${view.archive}</a>
-      </nav>
+    <div class="graduation-state" id="release-state" hidden>
+      <span class="graduation-state-mark" aria-hidden="true"></span>
+      <p id="status" role="status" aria-atomic="true"></p>
+      <button class="soft" type="button" id="release-retry" hidden></button>
     </div>
-    <div id="photo-panel" class="graduation-grid" hidden>
-      <figure class="graduation-photo">
-        <div class="workbench-header graduation-scene-tools">
-          <div id="scene-tabs" class="picker-tabs" role="tablist" aria-label="${view.views}" hidden>
-            <button type="button" class="picker-tab" role="tab" data-scene="plaza" id="wander-tab" aria-controls="wander-view" aria-selected="true">${view.plaza}</button>
-            <button type="button" class="picker-tab" role="tab" data-scene="photo" id="photo-tab" aria-controls="photo-view" aria-selected="false" tabindex="-1">${view.photo}</button>
-            <button type="button" class="picker-tab" role="tab" data-scene="premiere" id="premiere-tab" aria-controls="premiere-view" aria-selected="false" tabindex="-1">${scene.premiere}</button>
-            <button type="button" class="picker-tab" role="tab" data-scene="relay" id="relay-tab" aria-controls="relay-view" aria-selected="false" tabindex="-1">${scene.relay}</button>
+    <div id="photo-panel" hidden>
+      <div id="scene-tabs" class="graduation-tabs" role="tablist" aria-label="${view.views}">${tabs}</div>
+      <section role="tabpanel" id="community-view" aria-labelledby="community-tab" tabindex="0" class="graduation-grid">
+        <figure class="graduation-stage">
+          <div class="graduation-stage-tools">
+            <div id="scene-modes" class="graduation-modes" role="group" aria-label="${view.modes}">
+              <button type="button" data-mode="plaza" aria-controls="wander-view" aria-pressed="true">${icon('house', 16)}${view.plaza}</button>
+              <button type="button" data-mode="photo" aria-controls="photo-view" aria-pressed="false">${icon('image', 16)}${scene.classPhoto}</button>
+            </div>
+            <div class="graduation-stage-actions">
+              <button type="button" class="soft" id="toggle-walk" disabled>
+                <span id="walk-pause">${icon('pause', 16)}<span>${scene.pause}</span></span>
+                <span id="walk-resume" hidden>${icon('play', 16)}<span>${scene.resume}</span></span>
+              </button>
+              <button type="button" class="soft" id="download" aria-label="${view.download}" disabled hidden>${icon('download', 16)}<span class="download-label">${view.download}</span><span class="download-format" aria-hidden="true">PNG</span></button>
+            </div>
           </div>
-          <button type="button" class="soft" id="open-house" disabled>${icon('house', 17)}${view.reviewPicker}</button>
-        </div>
-        <div class="graduation-visual-state" id="photo-visual-state" hidden>
-          <span class="graduation-frame" aria-hidden="true"></span>
-          <p id="photo-visual-message" role="status" aria-atomic="true"></p>
-        </div>
-        <div id="photo-scene" hidden>
-          <div role="tabpanel" id="wander-view" aria-labelledby="wander-tab">
-            <canvas id="wander-stage" width="1200" height="700" aria-label="${view.plazaCanvas}">${view.plazaCanvas}</canvas>
+          <div class="graduation-visual-state" id="stage-state" hidden>
+            ${icon('image', 32)}<p id="stage-message" role="status" aria-atomic="true"></p>
+            <button id="stage-retry" class="soft" type="button" hidden>${scene.retry}</button>
           </div>
-          <div role="tabpanel" id="photo-view" aria-labelledby="photo-tab" hidden>
-            <canvas id="stage" width="1800" height="1040" aria-label="${view.photoCanvas}">${view.photoCanvas}</canvas>
+          <div id="wander-view"><canvas id="wander-stage" width="1200" height="700" aria-label="${view.plazaCanvas}">${view.plazaCanvas}</canvas></div>
+          <div id="photo-view" hidden><canvas id="stage" width="1800" height="1040" aria-label="${view.photoCanvas}">${view.photoCanvas}</canvas></div>
+          <figcaption class="graduation-caption" id="scene-hint" hidden></figcaption>
+        </figure>
+        <aside class="graduation-roster" aria-labelledby="roster-title" hidden>
+          <div class="graduation-roster-heading"><h2 id="roster-title">${view.roster}</h2><span id="total"></span></div>
+          <div class="graduation-selection" aria-live="polite" hidden>
+            <canvas class="portrait" width="144" height="168" aria-hidden="true"></canvas>
+            <div><strong id="name"></strong><p class="result-meta" id="position"></p><a class="text-link" id="commit">${view.commit}</a></div>
           </div>
-          <div role="tabpanel" id="premiere-view" aria-labelledby="premiere-tab" hidden></div>
-          <div role="tabpanel" id="relay-view" aria-labelledby="relay-tab" hidden></div>
-        </div>
-        <figcaption class="graduation-caption" id="scene-caption" hidden>
-          <span id="scene-hint" class="lookup-help">${scene.plazaHint}</span>
-          <button type="button" class="text-button" id="toggle-walk" disabled>${scene.pause}</button>
-        </figcaption>
-      </figure>
-      <aside class="graduation-roster" aria-labelledby="roster-title">
-        <div class="workbench-header">
-          <h2 id="roster-title">${view.roster}</h2><span id="total" class="result-meta"></span>
-        </div>
-        <div class="graduation-selection" aria-live="polite" hidden>
-          <canvas class="portrait" width="144" height="168" aria-hidden="true"></canvas>
-          <div><strong id="name"></strong><p class="result-meta" id="position"></p><a class="text-link" id="commit">${view.commit}</a></div>
-        </div>
-        <label class="handle-field">
-          <span aria-hidden="true">@</span>
-          <input id="search" type="search" disabled aria-label="${view.search}" placeholder="${view.search}" autocomplete="off">
-        </label>
-        <div class="workbench-header result-meta graduation-roster-columns" id="roster-columns"><span>${view.rank}</span><span>${view.commits}</span></div>
-        <div id="list" role="group" aria-label="${view.rosterLabel}"></div>
-      </aside>
+          <label class="roster-filter">
+            ${icon('search', 17)}
+            <input id="search" type="search" disabled aria-label="${view.search}" placeholder="${view.search}" aria-controls="list" autocomplete="off" autocapitalize="none" spellcheck="false">
+          </label>
+          <p id="roster-results" class="sr-only" role="status"></p>
+          <div class="graduation-roster-columns" id="roster-columns"><span>${view.rank}</span><span>${view.commits}</span></div>
+          <div id="list" role="group" aria-label="${view.rosterLabel}"></div>
+        </aside>
+      </section>
+      <section role="tabpanel" id="premiere-view" class="graduation-stage graduation-story" aria-labelledby="premiere-tab" tabindex="0" hidden>
+        <div data-story></div>
+      </section>
+      <section role="tabpanel" id="relay-view" class="graduation-stage graduation-story" aria-labelledby="relay-tab" tabindex="0" hidden>
+        <div data-story></div>
+      </section>
     </div>
-    <div id="release-notes" class="graduation-documentation" hidden>
-      <details>
+    <div class="graduation-documentation">
+      <details id="release-credit" hidden>
         <summary>${view.seating}</summary>
         <p class="lookup-help" id="method"></p>
         <p class="lookup-help">${view.attribution}</p>
@@ -103,7 +111,8 @@ document.querySelector('#app').innerHTML = `
         <summary id="release-pr-count"></summary>
         <p class="lookup-help" id="release-pr-links"></p>
       </details>
-      <a class="text-link" id="compare">${view.compare}</a>
+      <a class="text-link" id="compare" hidden></a>
+      <a class="text-link" id="release-archive" href="https://github.com/${__SOURCE_REPOSITORY__}/releases">${view.archive}</a>
     </div>
   </main>`
 
@@ -114,6 +123,5 @@ languageField.addEventListener('change', () => {
   const url = new URL(location.href)
   url.searchParams.set('lang', languageField.value)
   rememberLanguage(languageField.value)
-  history.replaceState(history.state, '', url)
-  location.reload()
+  location.replace(url)
 })

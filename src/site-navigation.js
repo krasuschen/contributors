@@ -1,42 +1,46 @@
 import { messages } from './locale.js'
+import { icon } from './icons.js'
 import { sceneMessages } from './graduation-scene-messages.js'
+import { releaseScene, setReleaseDestination } from './graduation-navigation.js'
+import { linkedReviewNumber } from './graduation-roundtable-data.js'
 
-const scenes = ['plaza', 'photo', 'premiere', 'relay']
-const labels = {
-  en: { releases: 'Releases', roam: 'Free roam', reviews: 'PR review roundtable' },
-  'zh-CN': { releases: '版本', roam: '自由广场', reviews: 'PR 评审圆桌' },
-  ja: { releases: 'リリース', roam: '自由広場', reviews: 'PR レビュー円卓' }
-}
+function navigation({ language, releaseUrl, legacyPhoto, hubUrl, current }) {
+  const lang = Object.hasOwn(messages, language) ? language : 'en'
+  const site = messages[lang], copy = sceneMessages[lang]
+  const languageQuery = new URLSearchParams({ lang })
+  const home = releaseUrl || hubUrl ? './?' + languageQuery : ''
+  const url = releaseUrl && new URL(releaseUrl)
+  const scene = url ? releaseScene(url.searchParams, legacyPhoto) : 'plaza'
+  const tag = url?.searchParams.get('release')
+  if (url) current = url.searchParams.get('review') === 'list' || linkedReviewNumber(url) ? 'reviews' : `release-${scene}`
 
-function navigation({ language, url, releasePage = false, hubUrl, current }) {
-  const lang = Object.hasOwn(labels, language) ? language : 'en'
-  const site = messages[lang], scene = sceneMessages[lang]
-  const query = new URL(url).searchParams
-  const tag = releasePage && query.get('release')
-  const underlyingScene = [query.get('scene'), current].find(key => scenes.includes(key))
-  const home = releasePage || hubUrl ? './?lang=' + lang : ''
-
-  function releaseLink(destination, reviews = false) {
-    const params = new URLSearchParams({ lang })
-    if (tag) params.set('release', tag)
-    if (destination) params.set('scene', destination)
-    if (reviews) params.set('review', 'list')
-    return (releasePage ? '?' : 'graduation.html?') + params
+  function link(key, text, href, glyph) {
+    return { key, text, href: hubUrl ? new URL(href, hubUrl).href : href, glyph }
+  }
+  function releaseLink(destination, text, glyph) {
+    const query = new URLSearchParams(languageQuery)
+    if (tag) query.set('release', tag)
+    setReleaseDestination(query, destination === 'reviews' ? scene : destination)
+    if (destination === 'reviews') setReleaseDestination(query, destination)
+    const href = (url ? '' : 'graduation.html') + '?' + query
+    return link(destination === 'reviews' ? destination : `release-${destination}`, text, href, glyph)
   }
 
-  const links = [
-    ['studio', site.studioNav, home + '#studio'],
-    ['plaza', site.plazaNav, home + '#plaza'],
-    ['roam', labels[lang].roam, releaseLink('plaza')],
-    ['photo', site.classPhoto, releaseLink('photo')],
-    ['premiere', scene.premiere, releaseLink('premiere')],
-    ['relay', scene.relay, releaseLink('relay')],
-    ['reviews', labels[lang].reviews, releaseLink(releasePage ? underlyingScene : null, true)]
-  ]
   return {
     label: site.nav,
-    releases: labels[lang].releases,
-    links: links.map(([key, text, href]) => ({ key, text, href: hubUrl ? new URL(href, hubUrl).href : href }))
+    releaseLabel: site.releasesNav,
+    current,
+    primary: [
+      link('studio', site.studioNav, home + '#studio'),
+      link('plaza', site.plazaNav, home + '#plaza')
+    ],
+    releases: [
+      releaseLink('plaza', copy.roam, 'house'),
+      releaseLink('photo', copy.classPhoto, 'image'),
+      releaseLink('premiere', copy.timeline, 'history'),
+      releaseLink('relay', copy.comparePhotos, 'compare'),
+      releaseLink('reviews', copy.reviews, 'pull')
+    ]
   }
 }
 
@@ -44,28 +48,27 @@ const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '
 const html = value => value.replace(/[&<>"']/g, character => entities[character])
 
 export function siteNavigation(options) {
-  const { label, releases, links } = navigation(options)
-  const anchor = ({ key, text, href }) =>
-    `<a data-destination="${key}" href="${html(href)}"${key === options.current ? ' aria-current="location"' : ''}>${html(text)}</a>`
-  const [studio, plaza, ...releaseLinks] = links
+  const { label, releaseLabel, current, primary, releases } = navigation(options)
+  const anchor = ({ key, text, href, glyph }) =>
+    `<a data-destination="${key}" href="${html(href)}"${key === current ? ' aria-current="location"' : ''}>${glyph ? icon(glyph, 17) : ''}<span>${html(text)}</span></a>`
   return `<nav data-site-nav aria-label="${html(label)}">
-    ${anchor(studio)}${anchor(plaza)}
+    ${primary.map(anchor).join('')}
     <details class="release-navigation">
-      <summary>${html(releases)}</summary>
-      <div class="release-navigation-links">${releaseLinks.map(anchor).join('')}</div>
+      <summary><span>${html(releaseLabel)}</span></summary>
+      <div class="release-navigation-links">${releases.map(anchor).join('')}</div>
     </details>
   </nav>`
 }
 
 export function updateSiteNavigation(nav, options) {
-  const { label, releases, links } = navigation(options)
+  const { label, releaseLabel, current, primary, releases } = navigation(options)
   nav.setAttribute('aria-label', label)
-  nav.querySelector('.release-navigation summary').textContent = releases
-  for (const { key, text, href } of links) {
+  nav.querySelector('.release-navigation summary span').textContent = releaseLabel
+  for (const { key, text, href } of [...primary, ...releases]) {
     const anchor = nav.querySelector(`[data-destination="${key}"]`)
-    anchor.textContent = text
+    anchor.querySelector('span').textContent = text
     anchor.setAttribute('href', href)
-    if (key === options.current) anchor.setAttribute('aria-current', 'location')
+    if (key === current) anchor.setAttribute('aria-current', 'location')
     else anchor.removeAttribute('aria-current')
   }
 }

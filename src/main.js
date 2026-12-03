@@ -44,7 +44,7 @@ app.innerHTML = `
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="./">${wordmark}</a>
-      ${siteNavigation({ language, url: pageUrl, current: homeDestination() })}
+      ${siteNavigation({ language, current: homeDestination() })}
       ${languagePicker()}
     </div>
   </header>
@@ -966,7 +966,7 @@ function homeDestination() {
 }
 
 function syncNavigation() {
-  updateSiteNavigation(siteNav, { language, url: new URL(location.href), current: homeDestination() })
+  updateSiteNavigation(siteNav, { language, current: homeDestination() })
 }
 
 function applyLanguage(next) {

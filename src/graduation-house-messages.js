@@ -2,12 +2,13 @@ const minuteCount = n => `${n} ${n === 1 ? 'minute' : 'minutes'}`
 
 export const houseMessages = {
   en: {
-    title: 'Contribution cottage', roundtable: 'Review roundtable', github: 'View on GitHub', close: 'Close contribution cottage',
+    title: 'Merged PRs', roundtable: 'Review roundtable', github: 'View on GitHub', close: 'Close merged PRs',
     missing: n => `PR #${n} was not found among this release’s verified merges.`,
     search: 'Search merged pull requests', placeholder: 'PR #, title, or author', clear: 'Clear search',
-    retry: 'Try again', list: 'Pull requests by merge time', notes: 'GitHub release notes',
+    retry: 'Try again', list: 'Pull requests by merge time',
     source: 'Each PR is matched to the release by its merge commit.',
-    release: version => `Dify ${version} · Choose a merged PR to enter its review roundtable.`,
+    release: version => `Dify ${version}`,
+    all: 'Show all PRs', more: n => `Show ${n} more`, chapter: n => `${n} ${n === 1 ? 'PR' : 'PRs'} in this chapter`,
     mergedAt: 'Merged ', total: n => `${n} merged pull ${n === 1 ? 'request' : 'requests'}`,
     matches: (found, total) => `Showing ${found} of ${total}`,
     noMatches: 'No pull requests match that search.',
@@ -20,12 +21,13 @@ export const houseMessages = {
     resume: n => `Checking resumes in about ${minuteCount(n)}.`
   },
   'zh-CN': {
-    title: '贡献小屋', roundtable: '进入评审圆桌', github: '查看 GitHub 原文', close: '关闭贡献小屋',
+    title: '合并的 PR', roundtable: '进入评审圆桌', github: '查看 GitHub 原文', close: '关闭 PR 列表',
     missing: n => `本版已核实的合并记录中没有 PR #${n}。`,
     search: '搜索合并记录', placeholder: 'PR 编号、标题或作者', clear: '清除搜索',
-    retry: '重新加载', list: '按合并时间排序的 PR', notes: 'GitHub 发布说明',
+    retry: '重新加载', list: '按合并时间排序的 PR',
     source: '按 PR 的合并提交核对版本归属。',
-    release: version => `Dify ${version} · 选择一条已合并的 PR，进入评审圆桌。`,
+    release: version => `Dify ${version}`,
+    all: '查看全部 PR', more: n => `再显示 ${n} 条`, chapter: n => `本章 ${n} 条 PR`,
     mergedAt: '合并于 ', total: n => `${n} 条合并记录`,
     matches: (found, total) => `找到 ${found} 条，共 ${total} 条`,
     noMatches: '没找到符合搜索条件的 PR。',
@@ -38,12 +40,13 @@ export const houseMessages = {
     resume: n => `约 ${n} 分钟后继续核对。`
   },
   ja: {
-    title: '貢献の小屋', roundtable: 'レビュー円卓を開く', github: 'GitHub で見る', close: '貢献の小屋を閉じる',
+    title: 'マージ済み PR', roundtable: 'レビュー円卓を開く', github: 'GitHub で見る', close: 'PR 一覧を閉じる',
     missing: n => `このリリースの確認済みマージに PR #${n} は見つかりませんでした。`,
     search: 'マージ済み PR を検索', placeholder: '番号・件名・作成者', clear: '検索をクリア',
-    retry: '再読み込み', list: 'マージ日時順の PR', notes: 'GitHub リリースノート',
+    retry: '再読み込み', list: 'マージ日時順の PR',
     source: 'マージコミットを照合し、このリリースに含まれる PR を表示します。',
-    release: version => `Dify ${version} · マージ済みの PR を選ぶとレビュー円卓が開きます。`,
+    release: version => `Dify ${version}`,
+    all: 'すべての PR を表示', more: n => `さらに ${n} 件表示`, chapter: n => `この章の PR ${n} 件`,
     mergedAt: 'マージ日時 ', total: n => `マージ済み PR ${n} 件`,
     matches: (found, total) => `${total} 件中 ${found} 件を表示`,
     noMatches: '検索条件に一致する PR がありません。',

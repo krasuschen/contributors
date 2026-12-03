@@ -91,7 +91,7 @@ test('relay lazily loads only the chosen comparison and ignores a late result af
   requests[1].resolve(answer('v1', 2))
   await new Promise(setImmediate)
   assert.equal(fields.get('output').textContent, 'v1 · 2 commits  →  v3 · 9 commits')
-  assert.equal(fields.get('[data-status]').textContent, '1 in both photos · 1 only in the starting photo · 0 only in the ending photo')
+  assert.equal(fields.get('[data-status]').textContent, '1 in both photos · 1 only in the comparison release · 0 only in this release')
   const people = fields.get('[data-person]')
   people.value = '1'
   people.dispatchEvent(new Event('change'))

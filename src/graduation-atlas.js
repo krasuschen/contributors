@@ -1,11 +1,8 @@
+import { partColor } from './figure-colors.js'
 import { claimForMember } from './public-claims.js'
 import { githubId } from './github.js'
-import * as T from 'three'
 import { editions } from './editions.js'
-import { makeFigure, partColor } from './figurine.js'
 import { spriteIndex } from './graduation-stage.js'
-import { loadParts } from './meshy.js'
-import { lightScene } from './plaza.js'
 import { counts, initial } from './selection.js'
 
 export { drawPortrait } from './graduation-stage.js'
@@ -68,42 +65,6 @@ function copyFigure(source, target, index) {
   target.drawImage(source.canvas, left, top, w, h, x, y, drawnWidth, drawnHeight)
 }
 
-async function renderModels(targets, looks, base, signal) {
-  const renderer = new T.WebGLRenderer({ antialias: true, alpha: true })
-  try {
-    renderer.setSize(288, 356, false)
-    renderer.setClearColor(0, 0)
-    renderer.toneMapping = T.ACESFilmicToneMapping
-    renderer.toneMappingExposure = 1.06
-    // makeFigure also builds any part whose GLB did not load.
-    await loadParts(base, looks.map(({ figure }) => figure))
-    signal?.throwIfAborted()
-    const scene = new T.Scene()
-    lightScene(scene)
-    const group = new T.Group()
-    scene.add(group)
-    const half = 2.15, side = half * 288 / 356
-    const camera = new T.OrthographicCamera(-side, side, half, -half, 0.1, 20)
-    camera.position.set(0, 2.51, 8)
-    camera.lookAt(0, 1.97, 0)
-    const source = canvas(288, 356).getContext('2d', { willReadFrequently: true })
-    for (const [index, { figure, rotation }] of looks.entries()) {
-      signal?.throwIfAborted()
-      group.clear()
-      group.rotation.y = rotation
-      group.add(makeFigure(figure))
-      renderer.render(scene, camera)
-      source.clearRect(0, 0, 288, 356)
-      source.drawImage(renderer.domElement, 0, 0)
-      copyFigure(source, targets[Math.floor(index / pageSize)], index % pageSize)
-      if (index % 4 === 3) await new Promise(resolve => setTimeout(resolve, 0))
-    }
-  } finally {
-    renderer.dispose()
-    renderer.forceContextLoss()
-  }
-}
-
 // A Canvas-only class photo keeps selection and PNG export usable on devices
 // without WebGL. Resolve colors with the same rules as the studio.
 function renderIllustrations(ctx, looks) {
@@ -149,7 +110,10 @@ async function renderSprites(looks, base, simplified, signal) {
   }
   if (!simplified) {
     try {
-      await renderModels(targets, looks, base, signal)
+      const { renderModels } = await import('./graduation-atlas-renderer.js')
+      await renderModels(looks, base, signal, (source, index) => {
+        copyFigure(source, targets[Math.floor(index / pageSize)], index % pageSize)
+      })
     } catch {
       signal?.throwIfAborted()
       simplified = true
@@ -167,9 +131,25 @@ async function renderSprites(looks, base, simplified, signal) {
   return { sprites, simplified }
 }
 
-export async function createGraduationAtlas(base) {
+export async function renderGraduationAtlas(base) {
   const { sprites, simplified } = await renderSprites(classLooks(), base, false)
   return { simplified, spriteFor: (login, index) => sprites[spriteIndex(login, index)] }
+}
+
+export async function createGraduationAtlas(base) {
+  try {
+    const image = new Image()
+    image.src = new URL('./assets/release-class-atlas.webp', import.meta.url).href
+    await image.decode()
+    if (image.naturalWidth !== columns * tileWidth || image.naturalHeight !== rows * tileHeight) {
+      throw new Error('Invalid release figure sheet')
+    }
+    const sheet = canvas(image.naturalWidth, image.naturalHeight)
+    sheet.getContext('2d', { willReadFrequently: true }).drawImage(image, 0, 0)
+    return { simplified: false, spriteFor: (login, index) => ({ sheet, tile: spriteIndex(login, index) }) }
+  } catch {
+    return renderGraduationAtlas(base)
+  }
 }
 
 export async function createClaimedAtlas(base, fallback, contributors, claims, signal) {

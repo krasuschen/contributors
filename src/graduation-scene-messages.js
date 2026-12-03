@@ -2,30 +2,39 @@ import { houseMessages } from './graduation-house-messages.js'
 
 export const sceneMessages = {
   en: {
-    premiere: 'Release premiere', relay: 'Photo relay',
-    house: houseMessages.en.title, pause: 'Pause walking', resume: 'Resume walking',
-    plazaHint: 'Select a figure to see their contributions, or enter the cottage to see the PRs merged for this release.',
-    photoHint: 'The contributors with the most commits stand in the front center. Select a figure to find them in the roster.',
+    roam: 'Free roam', classPhoto: 'Class photo', reviews: 'PR reviews',
+    loadingView: 'Loading view…', viewUnavailable: 'Couldn’t load this view.', retry: 'Try again',
+    timeline: 'Merge timeline', comparePhotos: 'Compare photos',
+    house: houseMessages.en.title, pause: 'Pause', resume: 'Resume',
+    plazaHint: 'Select a figure to find them in the roster.',
+    photoHint: 'Select a figure to find them in the roster. The highest commit counts are in front.',
     photoTitle: tag => `Class of ${tag}`,
     totals: (authors, commits) => `${authors.toLocaleString('en')} ${authors === 1 ? 'author' : 'authors'}   /   ${commits.toLocaleString('en')} ${commits === 1 ? 'commit' : 'commits'}`,
+    empty: 'No commits were attributed to contributors for this version.',
     exportError: 'Couldn’t download the class photo. Please try again.'
   },
   'zh-CN': {
-    premiere: '版本首映', relay: '双版本接力照',
+    roam: '自由广场', classPhoto: '版本合影', reviews: 'PR 评审',
+    loadingView: '正在加载视图…', viewUnavailable: '未能加载此视图。', retry: '重试',
+    timeline: '合并时间线', comparePhotos: '合影对比',
     house: houseMessages['zh-CN'].title, pause: '暂停游走', resume: '继续游走',
-    plazaHint: '点击公仔查看贡献，点击小屋查看本版合并的 PR。',
-    photoHint: '按提交数从前排中央向外排列。点击公仔可在名册中定位。',
+    plazaHint: '点击公仔，在名单中定位贡献者。',
+    photoHint: '点击公仔可定位贡献者。提交最多的人站在前排中央。',
     photoTitle: tag => `${tag} 版本毕业照`,
     totals: (authors, commits) => `${authors.toLocaleString('zh-CN')} 位作者   /   ${commits.toLocaleString('zh-CN')} 次提交`,
+    empty: '这个版本没有可归属给贡献者的提交。',
     exportError: '合影导出失败，请重试。'
   },
   ja: {
-    premiere: 'リリース上映会', relay: '集合写真リレー',
-    house: houseMessages.ja.title, pause: '散歩を一時停止', resume: '散歩を再開',
-    plazaHint: 'フィギュアを選ぶと、その人の貢献を確認できます。小屋に入ると、このリリースでマージされた PR が表示されます。',
-    photoHint: 'コミット数の多い人から最前列の中央を起点に並んでいます。フィギュアを選ぶと、名簿でその人を確認できます。',
+    roam: '自由広場', classPhoto: '集合写真', reviews: 'PR レビュー',
+    loadingView: '表示を読み込み中…', viewUnavailable: 'この表示を読み込めませんでした。', retry: '再試行',
+    timeline: 'マージ履歴', comparePhotos: '写真を比較',
+    house: houseMessages.ja.title, pause: '動きを停止', resume: '動きを再開',
+    plazaHint: 'フィギュアを選ぶと、名簿からその人を探せます。',
+    photoHint: 'フィギュアを選ぶと名簿に移動します。コミット数の多い人が前列に並びます。',
     photoTitle: tag => `バージョン ${tag} の集合写真`,
     totals: (authors, commits) => `コミットしたユーザー${authors.toLocaleString('ja')}人   /   コミット${commits.toLocaleString('ja')}件`,
+    empty: 'このリリースにはコントリビューターに紐づくコミットがありません。',
     exportError: '集合写真をダウンロードできませんでした。もう一度お試しください。'
   }
 }

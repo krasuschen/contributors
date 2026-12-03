@@ -2,23 +2,29 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createGraduationScenes } from '../src/graduation-scenes.js'
 
-test('release navigation and scene tabs share the active scene before the roster is ready', t => {
+test('older scene links select the grouped views, and mode changes preserve release context', t => {
   const nodes = new Map()
   function node(id) {
-    if (!nodes.has(id)) nodes.set(id, new EventTarget())
+    if (!nodes.has(id)) {
+      nodes.set(id, Object.assign(new EventTarget(), { dataset: {}, contains: () => false, prepend() {}, before() {} }))
+    }
     return nodes.get(id)
   }
-  const tabs = ['plaza', 'photo', 'premiere', 'relay'].map(scene => {
-    const tab = node(scene + '-tab')
-    tab.dataset = { scene }
-    const attributes = new Map([['aria-controls', scene + '-view']])
-    tab.getAttribute = key => attributes.get(key)
-    tab.setAttribute = (key, value) => attributes.set(key, value)
-    return tab
-  })
+  function control(key, id, panel, value) {
+    const button = node(id)
+    button.dataset[key] = value
+    const attributes = new Map([['aria-controls', panel]])
+    button.getAttribute = name => attributes.get(name)
+    button.setAttribute = (name, val) => attributes.set(name, val)
+    return button
+  }
+  const tabs = ['community', 'premiere', 'relay'].map(view => control('view', view + '-tab', view + '-view', view))
+  const [plaza, photo] = [control('mode', 'plaza-mode', 'wander-view', 'plaza'), control('mode', 'photo-mode', 'photo-view', 'photo')]
   node('scene-tabs').querySelectorAll = () => tabs
+  node('scene-modes').querySelectorAll = () => [plaza, photo]
+
   const url = new URL('https://example.org/graduation.html?release=1.0.0&lang=ja&scene=premiere')
-  const history = { state: null, replaceState(state, _, next) { this.state = state; url.href = next.href } }
+  const history = { state: null, pushState(state, _, next) { this.state = state; url.href = next.href } }
   for (const [key, value] of Object.entries({
     document: { getElementById: node }, location: url, history,
     matchMedia: () => Object.assign(new EventTarget(), { matches: false })
@@ -28,23 +34,30 @@ test('release navigation and scene tabs share the active scene before the roster
     t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key])
   }
 
-  const changes = []
-  const scenes = createGraduationScenes({ language: 'ja', onSceneChange: () => changes.push(scenes.current) })
+  const scenes = createGraduationScenes({ language: 'ja' })
   scenes.restoreLocation()
   assert.equal(node('premiere-view').hidden, false)
-  // In-page navigation keeps release and language, and leaves an unresolved review route.
   url.searchParams.set('review', 'list')
   node('relay-tab').dispatchEvent(new Event('click'))
   assert.equal(url.search, '?release=1.0.0&lang=ja&scene=relay')
   assert.equal(node('relay-tab').getAttribute('aria-selected'), 'true')
   assert.equal(node('premiere-view').hidden, true)
 
-  // Back/forward also supports older photo history entries with no scene parameter.
+  node('community-tab').dispatchEvent(new Event('click'))
+  assert.equal(plaza.getAttribute('aria-pressed'), 'true')
+  photo.dispatchEvent(new Event('click'))
+  assert.equal(node('community-tab').getAttribute('aria-selected'), 'true')
+  assert.equal(photo.getAttribute('aria-pressed'), 'true')
+  assert.equal(url.searchParams.get('scene'), 'photo')
+  node('premiere-tab').dispatchEvent(new Event('click'))
+  node('community-tab').dispatchEvent(new Event('click'))
+  assert.equal(url.searchParams.get('scene'), 'photo')
+
   url.searchParams.delete('scene')
   history.state.graduationPhotoView = true
   scenes.restoreLocation()
-  assert.equal(node('photo-view').hidden, false)
+  assert.equal(photo.getAttribute('aria-pressed'), 'true')
   history.state = null
   scenes.restoreLocation()
-  assert.deepEqual(changes, ['premiere', 'relay', 'photo', 'plaza'])
+  assert.equal(plaza.getAttribute('aria-pressed'), 'true')
 })

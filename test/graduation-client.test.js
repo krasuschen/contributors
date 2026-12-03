@@ -3,7 +3,7 @@ import test from 'node:test'
 import { loadPublicClaims } from '../src/public-claims.js'
 import { initial } from '../src/selection.js'
 import {
-  loadGraduationManifest, loadGraduationSnapshot, observeGraduationManifest, resolveGraduationRelease
+  createGraduationSnapshotLoader, loadGraduationManifest, loadGraduationSnapshot, observeGraduationManifest, resolveGraduationRelease
 } from '../src/graduation-data.js'
 
 const repository = 'example/project'
@@ -187,4 +187,29 @@ test('a busy cold catalog automatically retries and a manual refresh replaces th
   t.mock.timers.tick(2000)
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(requests, 4)
+})
+
+
+test('neighboring Release views reuse only recent snapshots of the same catalog revision', async t => {
+  let reads = 0, clock = 1_000
+  const revision = { ...latest, updatedAt: latest.publishedAt }
+  let entry = revision
+  t.mock.method(Date, 'now', () => clock)
+  serve(t, () => {
+    reads++
+    return Response.json(ready(entry))
+  })
+  const load = createGraduationSnapshotLoader()
+  const signal = new AbortController().signal
+  await load(revision, repository, signal)
+  await load(revision, repository, signal)
+  assert.equal(reads, 1)
+  entry = { ...revision, updatedAt: '2025-02-02' }
+  await load(entry, repository, signal)
+  assert.equal(reads, 2)
+  clock += 30_001
+  await load(entry, repository, signal)
+  assert.equal(reads, 3)
+  await assert.rejects(load(entry, repository, AbortSignal.abort()), { name: 'AbortError' })
+  assert.equal(reads, 3)
 })

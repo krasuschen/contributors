@@ -1,4 +1,13 @@
 const paths = {
+  people: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v2"/>',
+  history: '<path d="M3 12a9 9 0 1 1 3 6.7M3 5v7h7m2-5v5l3 2"/>',
+  compare: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16m-5-8h2m6 0h2"/>',
+  pull: '<circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/><path d="M6 8v8m12 0v-5a4 4 0 0 0-4-4h-2m2-2-2 2 2 2"/>',
+  external: '<path d="M13 5h6v6m0-6-8 8m8 1v5H5V5h5"/>',
+  calendar: '<rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 4v4m8-4v4M4 11h16"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="1"/><path d="m21 16-5-5-8 9"/>',
+  pause: '<path d="M9 5v14m6-14v14"/>',
+  play: '<path d="m8 5 11 7-11 7Z"/>',
   house: '<path d="m2.5 10.5 9.5-8 9.5 8M5 9v12h14V9M9.5 21v-7h5v7"/>',
   github: '<path d="M9 19c-4.3 1.3-4.3-2.1-6-2.6m12 5v-3.5a3 3 0 0 0-.8-2.4c2.7-.3 5.6-1.3 5.6-6a4.6 4.6 0 0 0-1.2-3.2 4.3 4.3 0 0 0-.1-3.2s-1-.3-3.5 1.2a12.2 12.2 0 0 0-6 0C6.5 2.8 5.5 3.1 5.5 3.1a4.3 4.3 0 0 0-.1 3.2 4.6 4.6 0 0 0-1.2 3.2c0 4.7 2.9 5.7 5.6 6a3 3 0 0 0-.8 2.4v3.5"/>',
   search: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/>',

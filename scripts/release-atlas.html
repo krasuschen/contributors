@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Generate the Release figure sheet</title>
+<button type="button">Generate figure sheet</button>
+<p role="status"></p>
+<script type="module">
+  import { renderGraduationAtlas } from '../src/graduation-atlas.js'
+  import { saveFile } from '../src/share.js'
+
+  const button = document.querySelector('button')
+  const status = document.querySelector('[role="status"]')
+  button.addEventListener('click', async () => {
+    button.disabled = true
+    status.textContent = 'Rendering figures…'
+    try {
+      const atlas = await renderGraduationAtlas(new URL('../', location.href))
+      if (atlas.simplified) throw new Error('WebGL rendering is unavailable.')
+      const { sheet } = atlas.spriteFor('preview')
+      const blob = await new Promise(resolve => sheet.toBlob(resolve, 'image/webp', .92))
+      if (blob?.type !== 'image/webp') throw new Error('WebP encoding is unavailable.')
+      saveFile(blob, 'release-class-atlas.webp')
+      status.textContent = 'Figure sheet downloaded.'
+    } catch (error) {
+      status.textContent = error.message
+    } finally {
+      button.disabled = false
+    }
+  })
+</script>
+</html>

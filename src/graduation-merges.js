@@ -131,24 +131,50 @@ async function nextBatch(get, work, repository, records) {
   if (failure) throw failure
 }
 
+function mergeRevision({ entry, snapshot }) {
+  return JSON.stringify([snapshot.baseSha, snapshot.headSha, entry.updatedAt])
+}
+
+export async function getGraduationMembership(env, release, number, options) {
+  const photo = options.photo ?? await getGraduationPhoto(env, release, options)
+  if (photo.status !== 'ready') return { status: 'pending', retryAfter: photo.retryAfter }
+  const { repository, tag } = photo.snapshot
+  const row = await env.DB.prepare(`SELECT work IS NULL AS complete, owner, locked_until,
+    CASE WHEN work IS NULL AND EXISTS (SELECT 1 FROM graduation_merge_members
+        WHERE repository=?1 AND tag=?2 AND number=0 AND revision=?3)
+      THEN EXISTS (SELECT 1 FROM graduation_merge_members
+        WHERE repository=?1 AND tag=?2 AND number=?4 AND revision=?3)
+      ELSE EXISTS (SELECT 1 FROM json_each(records) AS pr WHERE pr.value ->> '$.number' = ?4)
+    END AS member FROM graduation_merge_history WHERE repository=?1 AND tag=?2 AND revision=?3`)
+    .bind(repository, tag, mergeRevision(photo), number).first()
+  if (row?.member) return { status: 'ready' }
+  if (row?.complete) return { status: 'missing' }
+  const active = Boolean(row?.owner && row.locked_until > Date.now())
+  const localDelay = row?.owner ? 0 : Math.ceil(((row?.locked_until || 0) - Date.now()) / 1000)
+  const cooldown = await graduationCooldown(env, repository)
+  return { status: 'pending', retryAfter: Math.max(2, localDelay, cooldown), active }
+}
+
 export async function getGraduationMerges(env, release, options = {}) {
   // The photo and room must share exactly the same immutable SHA boundaries.
   const signal = options.signal ?? graduationBatchSignal()
   const photo = options.photo ?? await getGraduationPhoto(env, release, { ...options, signal })
   if (photo.status !== 'ready') return response('pending', [], photo.retryAfter)
   const { entry, snapshot } = photo
-  const { repository, tag, baseSha, headSha } = snapshot
-  const revision = JSON.stringify([baseSha, headSha, entry.updatedAt])
+  const { repository, tag } = snapshot
+  const revision = mergeRevision(photo)
   const db = env.DB
-  const read = db.prepare('SELECT * FROM graduation_merge_history WHERE repository=? AND tag=?').bind(repository, tag)
+  const read = db.prepare(`SELECT revision, work IS NOT NULL AS unfinished, records, owner, locked_until
+     FROM graduation_merge_history WHERE repository=? AND tag=?`).bind(repository, tag)
   const cached = await read.first()
   const same = cached?.revision === revision
-  if (same && !cached.work) return response('ready', JSON.parse(cached.records))
+  if (same && !cached.unfinished) return response('ready', JSON.parse(cached.records))
   const now = Date.now()
   if (options.cacheOnly) {
     const localDelay = cached?.owner ? 0 : Math.ceil(((cached?.locked_until || 0) - now) / 1000)
     const delay = Math.max(2, localDelay, await graduationCooldown(env, repository))
-    return response('pending', same ? JSON.parse(cached.records) : [], delay)
+    const active = cached?.owner && cached.locked_until > now
+    return { ...response('pending', same ? JSON.parse(cached.records) : [], delay), ...(active && { active: true }) }
   }
   if (cached?.locked_until > now) {
     const delay = cached.owner ? 2 : Math.ceil((cached.locked_until - now) / 1000)
@@ -162,7 +188,7 @@ export async function getGraduationMerges(env, release, options = {}) {
   if (!row) {
     const other = await read.first()
     const same = other?.revision === revision
-    return response(same && !other.work ? 'ready' : 'pending', same ? JSON.parse(other.records) : [])
+    return response(same && !other.unfinished ? 'ready' : 'pending', same ? JSON.parse(other.records) : [])
   }
   const matches = row.revision === revision
   const work = matches && row.work ? JSON.parse(row.work) : newWork(entry)
@@ -173,10 +199,14 @@ export async function getGraduationMerges(env, release, options = {}) {
     for (let i = 0; work.page && i < 3; i++) await collectRange(get, work, snapshot)
     if (!work.shas.length && !work.page) complete = true
     else if (!work.page) {
-      await nextBatch(get, work, repository, records)
-      // Finish immediately when every SHA already has a verified merge.
-      if (!work.numbers.length) work.associations ??= unmatchedCommits(work, records)
-      complete = work.associations?.length === 0
+      // Publish the first partial batch quickly, then advance the slower association
+      // scan in larger checkpoints while keeping only three requests in flight.
+      const batches = work.associations ? 3 : 1
+      for (let i = 0; i < batches && !complete; i++) {
+        await nextBatch(get, work, repository, records)
+        if (!work.numbers.length) work.associations ??= unmatchedCommits(work, records)
+        complete = work.associations?.length === 0
+      }
     }
   } catch (error) {
     failure = error

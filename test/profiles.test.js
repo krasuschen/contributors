@@ -195,7 +195,10 @@ test('a verified contributor can publish and update a crawlable profile at one p
   const wildcardPage = await run(moved.headers.get('Location'), {}, settings)
   assert.equal(wildcardPage.status, 200)
   for (const page of [markup, wildcardMarkup]) {
-    assert.ok(page.includes(`data-destination="premiere" href="${origin}/graduation.html?lang=ja&amp;scene=premiere"`))
+    assert.ok(page.includes(`data-destination="release-plaza" href="${origin}/graduation.html?lang=ja"`))
+    assert.ok(page.includes(`data-destination="release-photo" href="${origin}/graduation.html?lang=ja&amp;scene=photo"`))
+    assert.ok(page.includes(`data-destination="release-premiere" href="${origin}/graduation.html?lang=ja&amp;scene=premiere"`))
+    assert.ok(page.includes(`data-destination="release-relay" href="${origin}/graduation.html?lang=ja&amp;scene=relay"`))
     assert.ok(page.includes(`data-destination="reviews" href="${origin}/graduation.html?lang=ja&amp;review=list"`))
   }
   const policy = wildcardPage.headers.get('Content-Security-Policy').split('; ')

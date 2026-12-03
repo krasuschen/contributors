@@ -87,7 +87,7 @@ ${[...languages, 'x-default'].map(lang => `<link rel="alternate" hreflang="${lan
 <header class="profile-header">
   <div class="profile-shell header-inner">
     <a class="brand" href="${hub}/?lang=${language}"><img src="${hub}/brand/dify.svg" alt="Dify" width="51"><span>${strings.plaza}</span></a>
-    ${siteNavigation({ language, url: new URL(request.url), hubUrl: new URL('/', origin) })}
+    ${siteNavigation({ language, hubUrl: new URL('/', origin) })}
     <nav class="profile-languages" aria-label="${strings.language}">${languages.map(lang => `<a lang="${lang}" href="${html(href(lang))}"${lang === language ? ' aria-current="page"' : ''}>${labels[lang]}</a>`).join(' ')}</nav>
   </div>
 </header>

@@ -34,11 +34,11 @@ function setup(t) {
     const number = selector.match(/BUTTON\[data-number="(\d+)"\]/)?.[1]
     return list.children.map(row => row.children[0]).find(button => button.dataset.number === number)
   }
-  const clear = new Element('button')
+  const clear = new Element('button'), showAll = new Element('button')
   field.querySelector = selector => selector === 'input' ? search : clear
   status.parentElement = new Element('div')
-  const controls = { '.house-search': field, '#house-status': status, '.house-retry': retry, '.house-note-source': note,
-    '#house-records': list, '#house-release': new Element('p'), '.share-close': new Element('button'), '#house-notes': new Element('a') }
+  const controls = { '.house-search': field, '#house-status': status, '.house-retry': retry, '.house-note-source': note, '.house-all': showAll, '.house-more': new Element('button'),
+    '#house-records': list, '#house-release': new Element('p'), '.share-close': new Element('button') }
   const doc = { body: new Element('body'), createElement(type) {
     const el = new Element(type)
     if (type === 'dialog') { dialog = el; el.querySelector = selector => controls[selector] }
@@ -53,7 +53,7 @@ function setup(t) {
   const trigger = new Element('button'), noteButton = new Element('button')
   const house = createGraduationHouse(trigger, 'zh-CN', feed, (record, opener) => reviews.push({ record, opener }), () => { closes++ })
   house.setRelease({ repository: 'org/app', tag: '1.0.0' })
-  return { house, dialog, reviews, trigger, noteButton, list, status, search, doc, retry, note,
+  return { house, dialog, reviews, trigger, noteButton, list, status, search, doc, retry, note, showAll,
     update(status, records = []) { state = { status, records }; listener?.(state) },
     get retries() { return retries }, get closes() { return closes } }
 }
@@ -113,4 +113,20 @@ test('an unverified note retains its explicit original and edits or release chan
   f.update('ready', [pr(88)])
   f.house.open()
   assert.equal(f.reviews.length, 0)
+})
+
+test('timeline chapters use the same PR browser and can expand to the full release', t => {
+  const f = setup(t)
+  f.update('ready', [pr(18), pr(17), pr(16)])
+  f.house.open(f.noteButton, [18, 16])
+  assert.equal(f.list.children.length, 2)
+  assert.equal(f.showAll.hidden, false)
+  f.search.value = '#17'
+  f.search.dispatchEvent(new Event('input'))
+  assert.equal(f.list.children.length, 0)
+  f.showAll.dispatchEvent(new Event('click'))
+  assert.equal(f.list.children.length, 1)
+  assert.equal(f.list.children[0].children[0].dataset.number, '17')
+  assert.equal(f.showAll.hidden, true)
+  assert.equal(f.doc.activeElement, f.search)
 })

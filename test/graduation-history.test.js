@@ -129,7 +129,7 @@ test('rate limits keep a resumable comparison and duplicate SHAs cannot double-c
   db.exec('UPDATE graduation_history_photos SET locked_until=0; DELETE FROM graduation_github_cooldown')
   upstream.error = false
   upstream.repeatAt = 304
-  await assert.rejects(photo(), /UNIQUE constraint/)
+  await assert.rejects(photo(), /Repeated release commit/)
   assert.equal(db.prepare('SELECT COUNT(*) AS c FROM graduation_history_seen').get().c, 0)
   assert.equal(db.prepare('SELECT result FROM graduation_history_photos').get().result, null)
   upstream.repeatAt = undefined
@@ -180,7 +180,7 @@ test('cache-only photo requests return stale same-range data and report refresh 
   db.exec('UPDATE graduation_history_photos SET checked_at=0')
   calls.length = 0
   const updated = { ...release, updatedAt: '2024-01-03' }
-  assert.deepEqual(await photo(updated, { cacheOnly: true }), { ...result, verifiedAt: 0, needsRefresh: true })
+  assert.deepEqual(await photo(updated, { cacheOnly: true }), { ...result, verifiedAt: 0, stale: true, needsRefresh: true })
   assert.deepEqual(await photo({ ...updated, base: '0.3.0' }, { cacheOnly: true }), { status: 'pending', retryAfter: 2 })
   assert.deepEqual(calls, [])
 })

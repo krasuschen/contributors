@@ -1,72 +1,148 @@
 import { createPhotoStage } from './graduation-stage.js'
 import { createGraduationPlaza } from './graduation-plaza.js'
 import { sceneMessages } from './graduation-scene-messages.js'
+import { releaseScene, setReleaseDestination } from './graduation-navigation.js'
 import { versionLabel } from './graduation-data.js'
-import { createPremiere } from './graduation-premiere.js'
-import { createRelay } from './graduation-relay.js'
 import { saveFile } from './share.js'
 
-export function createGraduationScenes({ onMember, onHouse, onReview, onSceneChange, onExportError, subscribeMerges, loadSnapshot, language }) {
+export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate, onExportError, subscribeMerges, loadSnapshot, language }) {
   const copy = sceneMessages[language]
   const get = id => document.getElementById(id)
   const photoCanvas = get('stage'), plazaCanvas = get('wander-stage')
   const download = get('download'), motion = get('toggle-walk')
   const tabs = [...get('scene-tabs').querySelectorAll('[role="tab"]')]
+  const modes = [...get('scene-modes').querySelectorAll('button')]
+  const community = get('community-view'), stageState = get('stage-state'), stageMessage = get('stage-message')
+  const stageRetry = get('stage-retry')
   const stories = new Map()
   const options = { language, onMember, onHouse, onReview, subscribeMerges, loadSnapshot }
-  const factories = { premiere: createPremiere, relay: createRelay }
+  const imports = {
+    premiere: () => import('./graduation-premiere.js').then(module => module.createPremiere),
+    relay: () => import('./graduation-relay.js').then(module => module.createRelay)
+  }
+  const factories = new Map()
+  const jobs = new Map()
+  const errors = new Set()
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   let paused = reducedMotion.matches
   let activeScene = readScene()
+  let communityScene = activeScene === 'photo' ? 'photo' : 'plaza'
   let plaza, photo, snapshot, context
   let selected = 0
+  let visualMessage = ''
+  let visualKind = 'loading'
+
+  function activeView() {
+    return Object.hasOwn(imports, activeScene) ? activeScene : 'community'
+  }
 
   function readScene() {
-    const requested = new URL(location.href).searchParams.get('scene')
-    return tabs.find(tab => tab.dataset.scene === requested)?.dataset.scene ||
-      (history.state?.graduationPhotoView ? 'photo' : 'plaza')
+    return releaseScene(new URL(location.href).searchParams, history.state?.graduationPhotoView)
+  }
+
+  function loadView(view) {
+    if (jobs.has(view) || errors.has(view)) return
+    const task = imports[view]().then(factory => {
+      factories.set(view, factory)
+    }).catch(() => {
+      errors.add(view)
+    }).finally(() => {
+      jobs.delete(view)
+      if (view === activeView() && context) updateView()
+    })
+    jobs.set(view, task)
+  }
+
+  function activateStory(view, panel, ready) {
+    for (const [name, story] of stories) if (!ready || name !== view) story.setActive(false)
+    if (!ready || !factories.has(view) || errors.has(view)) return
+    try {
+      if (!stories.has(view)) {
+        const story = factories.get(view)(panel.querySelector('[data-story]'), options)
+        stories.set(view, story)
+        story.show(context)
+        story.select?.(selected)
+      }
+      stories.get(view).setActive(true)
+    } catch {
+      stories.get(view)?.dispose()
+      stories.delete(view)
+      errors.add(view)
+    }
   }
 
   function updateView() {
+    const view = activeView()
+    const ready = Boolean(context) && !visualMessage
+    const canShowPeople = ready && snapshot.contributors.length > 0
+    const empty = ready && view === 'community' && !canShowPeople
     for (const tab of tabs) {
-      const active = tab.dataset.scene === activeScene
+      const active = tab.dataset.view === view
       tab.setAttribute('aria-selected', String(active))
       tab.tabIndex = active ? 0 : -1
       get(tab.getAttribute('aria-controls')).hidden = !active
     }
-    const wandering = activeScene === 'plaza'
-    motion.hidden = !wandering
-    motion.disabled = !plaza
-    motion.textContent = paused ? copy.resume : copy.pause
-    get('scene-hint').textContent = wandering ? copy.plazaHint : activeScene === 'photo' ? copy.photoHint : ''
-    plaza?.setPaused(!wandering || paused)
-    if (activeScene === 'photo' && photo) photo.draw(snapshot.contributors, selected)
-    if (context && Object.hasOwn(factories, activeScene) && !stories.has(activeScene)) {
-      const story = factories[activeScene](get(activeScene + '-view'), options)
-      stories.set(activeScene, story)
-      story.show(context)
-      story.select?.(selected)
+    for (const mode of modes) {
+      const active = mode.dataset.mode === activeScene
+      mode.setAttribute('aria-pressed', String(active))
+      get(mode.getAttribute('aria-controls')).hidden = !canShowPeople || !active
     }
-    for (const [name, story] of stories) story.setActive(name === activeScene)
+    const wandering = activeScene === 'plaza'
+    const takingPhoto = activeScene === 'photo'
+    motion.hidden = !wandering
+    motion.disabled = !canShowPeople
+    get('walk-pause').hidden = paused
+    get('walk-resume').hidden = !paused
+    download.hidden = !takingPhoto
+    if (canShowPeople && takingPhoto && !photo) {
+      photo = createPhotoStage(photoCanvas, context.atlas, snapshot, context.logo, language)
+      download.disabled = false
+    }
+    const hint = get('scene-hint')
+    hint.hidden = !canShowPeople || view !== 'community'
+    const hintText = takingPhoto ? copy.photoHint : copy.plazaHint
+    if (hint.textContent !== hintText) hint.textContent = hintText
+    if (canShowPeople && wandering && !plaza) {
+      plaza = createGraduationPlaza(plazaCanvas, context.atlas, snapshot, { onMember, onHouse, logo: context.logo, language })
+      plaza.select(selected)
+    }
+    plaza?.setPaused(!canShowPeople || !wandering || paused)
+    if (canShowPeople && takingPhoto) photo.draw(snapshot.contributors, selected)
+
+    const panel = get(view + '-view')
+    if (!panel.contains(stageState)) {
+      if (panel === community) get('wander-view').before(stageState)
+      else panel.prepend(stageState)
+    }
+    activateStory(view, panel, ready)
+    const pendingView = ready && view !== 'community' && !stories.has(view)
+    if (pendingView && !factories.has(view)) loadView(view)
+    const failed = pendingView && errors.has(view)
+    const notice = empty ? copy.empty : visualMessage || (pendingView ? (failed ? copy.viewUnavailable : copy.loadingView) : '')
+    stageState.hidden = !notice
+    stageState.dataset.kind = empty ? 'empty' : pendingView ? (failed ? 'error' : 'loading') : visualKind
+    stageRetry.hidden = !failed
+    if (stageMessage.textContent !== notice) stageMessage.textContent = notice
+
   }
 
   function restoreLocation() {
     activeScene = readScene()
+    if (activeView() === 'community') communityScene = activeScene
     updateView()
-    onSceneChange?.()
+    onNavigate?.()
+  }
+
+  function navigate(scene) {
+    if (activeScene === scene) return
+    const url = new URL(location.href)
+    setReleaseDestination(url.searchParams, scene)
+    history.pushState({ ...history.state, graduationPhotoView: false }, '', url)
+    restoreLocation()
   }
 
   for (const [index, tab] of tabs.entries()) {
-    tab.addEventListener('click', () => {
-      activeScene = tab.dataset.scene
-      const url = new URL(location.href)
-      url.searchParams.delete('review')
-      if (activeScene === 'plaza') url.searchParams.delete('scene')
-      else url.searchParams.set('scene', activeScene)
-      history.replaceState({ ...history.state, graduationPhotoView: false }, '', url)
-      updateView()
-      onSceneChange?.()
-    })
+    tab.addEventListener('click', () => navigate(tab.dataset.view === 'community' ? communityScene : tab.dataset.view))
     tab.addEventListener('keydown', event => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
       event.preventDefault()
@@ -76,6 +152,13 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onSceneCha
       tabs[next].click()
     })
   }
+  stageRetry.addEventListener('click', () => {
+    const view = activeView()
+    errors.delete(view)
+    get(view + '-view').focus({ preventScroll: true })
+    updateView()
+  })
+  for (const mode of modes) mode.addEventListener('click', () => navigate(mode.dataset.mode))
   motion.addEventListener('click', () => {
     paused = !paused
     updateView()
@@ -105,6 +188,12 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onSceneCha
     }
   })
 
+  function setVisual(message, kind = 'notice') {
+    visualMessage = message
+    visualKind = kind
+    updateView()
+  }
+
   function clear() {
     plaza?.dispose()
     for (const story of stories.values()) story.dispose()
@@ -115,22 +204,19 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onSceneCha
   return {
     clear,
     restoreLocation,
-    get current() { return activeScene },
+    setVisual,
     show(next, index) {
-      const { snapshot: data, atlas, logo } = next
-      const same = snapshot === data
-      if (!same) clear()
+      const { snapshot: data, atlas } = next
+      if (snapshot !== data) clear()
       context = next
       snapshot = data
       selected = index
-      photo = createPhotoStage(photoCanvas, atlas, data, logo, language)
-      photo.draw(data.contributors, index)
-      if (same && plaza) plaza.setAtlas(atlas)
-      else plaza = createGraduationPlaza(plazaCanvas, atlas, data, { onMember, onHouse, logo, language })
-      plaza.select(index)
+      photo = null
+      download.disabled = true
+      plaza?.setAtlas(atlas)
+      plaza?.select(index)
       for (const story of stories.values()) story.show(context)
-      download.disabled = false
-      updateView()
+      setVisual('')
     },
     updateClaims(claims) {
       if (!context) return

@@ -3,222 +3,343 @@
 @import './graduation-house.css';
 @import './site-navigation.css';
 
-.graduation { padding-top: clamp(22px, 3vw, 42px); }
+.graduation { padding-top: clamp(18px, 3vw, 42px); }
 
-.graduation-toolbar {
+.graduation-hero {
   display: grid;
-  gap: var(--space-6) var(--content-gap);
+  grid-template-columns: minmax(0, 1fr) minmax(15rem, max-content);
   align-items: end;
-  padding-block: var(--space-6);
-  border-block: 1px solid var(--line);
+  gap: var(--space-6);
+  padding: clamp(20px, 3.2vw, 44px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-stage);
+  background: linear-gradient(116deg, var(--panel) 10%, var(--accent) 100%);
 }
 
-.graduation-toolbar .section-heading h1 {
-  max-inline-size: 16ch;
-  font-family: var(--font-display);
-  font-size: clamp(2.5rem, 6.4vw, 5.5rem);
-  line-height: 1.05;
-  text-wrap: balance;
+.graduation-hero h1 {
+  font-size: clamp(2.7rem, 6.1vw, 5.5rem);
+  line-height: 1.04;
+  overflow-wrap: anywhere;
 }
 
-.graduation-toolbar :is(.section-heading, .graduation-actions, .graduation-edition) { min-width: 0; }
-.graduation-toolbar #summary { font-size: 0.9375rem; font-variant-numeric: tabular-nums; text-wrap: pretty; }
-.graduation-toolbar #summary:empty { display: none; }
-.graduation-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
-.graduation-edition { flex: 1 1 13rem; max-width: 100%; }
-.graduation-house .graduation-edition { flex: none; margin-bottom: var(--space-3); }
-.graduation-edition label { display: block; margin-bottom: 6px; color: var(--muted); font-weight: 650; }
+.graduation-hero em { margin-inline-start: .045em; color: var(--brand); font-style: normal; }
+.graduation-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-3);
+  color: var(--muted);
+  font-size: .9375rem;
+  font-variant-numeric: tabular-nums;
+}
+.graduation-meta:not(:has(> :not([hidden]))) { display: none; }
+.graduation-meta > span { display: inline-flex; gap: 6px; align-items: center; }
+.graduation-meta svg { flex: none; }
+
+.graduation-actions { display: grid; gap: var(--space-3); min-width: 0; }
+.graduation-edition { min-width: 0; }
+.graduation-house .graduation-edition { margin-bottom: var(--space-3); }
+.graduation-edition label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: var(--type-label);
+  font-weight: 700;
+}
 .graduation-edition select {
   width: 100%;
-  min-height: var(--control-size);
-  padding-inline-start: var(--space-4);
-  border-radius: var(--radius-control);
+  min-width: 0;
+  padding-inline-start: var(--space-3);
+  background: var(--panel);
   color: var(--ink);
 }
-.graduation-actions #download { min-height: var(--control-size); }
-
-.graduation-availability {
-  display: grid;
-  gap: var(--space-3);
-  margin-block: var(--space-4) var(--space-6);
+.graduation-sources { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.graduation-sources .soft {
+  flex: 1 1 auto;
+  padding-inline: var(--space-3);
+  border-color: var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: .875rem;
+  text-decoration: none;
 }
+.graduation-sources .soft:hover:not(:disabled) { color: var(--brand); border-color: var(--line-strong); }
+.graduation-sources svg { flex: none; }
+
 .graduation-state {
   --state-ink: var(--brand);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-4);
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   background: var(--panel);
-  color: var(--ink);
   font-size: .9375rem;
   line-height: 1.5;
 }
 .graduation-state[data-kind="loading"] { background: var(--accent); }
 .graduation-state[data-kind="error"] { --state-ink: var(--danger); }
-.graduation-state p { flex: 1 1 15rem; min-inline-size: 0; overflow-wrap: anywhere; }
-.graduation-state-mark { flex: none; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--state-ink); }
+.graduation-state p { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.graduation-state-mark { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--state-ink); }
 .graduation-state[data-kind="loading"] .graduation-state-mark {
   background: transparent;
   outline: 2px solid var(--state-ink);
   outline-offset: -2px;
 }
-.graduation-sources { display: flex; flex-wrap: wrap; gap: 4px var(--space-4); font-size: .875rem; }
-.graduation-sources a { display: inline-flex; align-items: center; min-height: 36px; }
 
-.graduation-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--content-gap); align-items: stretch; }
-.graduation-photo, .graduation-roster {
+.graduation-tabs {
+  display: flex;
+  gap: clamp(4px, 1.6vw, 22px);
+  margin-block: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+.graduation-tabs button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control-size);
+  padding: 11px clamp(8px, 1.5vw, 16px);
+  border: 0;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: .9375rem;
+  font-weight: 680;
+}
+.graduation-tabs button:hover { background: var(--accent); }
+.graduation-tabs button[aria-selected="true"] { color: var(--brand); }
+.graduation-tabs button[aria-selected="true"]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: currentColor;
+}
+.graduation-tabs button:focus-visible { outline-offset: -3px; }
+.graduation-tabs svg, .graduation-stage-tools svg { flex: none; }
+
+.graduation-grid { display: grid; gap: var(--space-4); }
+.graduation-stage, .graduation-roster {
   min-width: 0;
-  padding: clamp(12px, 1.6vw, 22px);
+  padding: clamp(10px, 1.5vw, 20px);
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
   background: var(--panel);
 }
-.graduation-photo { margin: 0; }
-.graduation-scene-tools { flex-wrap: wrap; margin-bottom: var(--space-3); }
-.graduation-scene-tools:has(.picker-tabs[hidden]) { justify-content: flex-end; }
-.graduation-scene-tools .picker-tabs { grid-template-columns: repeat(4, minmax(0, auto)); max-width: 100%; }
-.graduation-scene-tools .picker-tab { min-height: var(--control-size); padding-inline: var(--space-3); }
-.graduation-scene-tools #open-house { min-height: var(--control-size); }
-.graduation-caption {
+.graduation-stage { margin: 0; }
+.graduation-story > [data-story] { display: grid; gap: var(--space-3); }
+.graduation-stage-tools {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
   align-items: center;
-  gap: 2px var(--space-4);
-  padding-top: var(--space-3);
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
 }
-.graduation-caption .lookup-help { flex: 1 1 19rem; margin: 0; }
-.graduation-caption button { min-height: var(--control-size); font-size: .875rem; }
+.graduation-modes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+}
+.graduation-modes button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--control-size);
+  padding-inline: var(--space-3);
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  font-size: .875rem;
+  font-weight: 670;
+}
+.graduation-modes button[aria-pressed="true"] {
+  border-color: var(--line);
+  background: var(--panel);
+  color: var(--brand);
+  box-shadow: 0 1px 2px #10173612;
+}
+.graduation-modes button:hover { color: var(--brand); }
+.graduation-stage-actions { margin-inline-start: auto; }
+.graduation-stage-actions .soft { padding-inline: var(--space-3); font-size: .875rem; }
+.download-format { display: none; }
+#toggle-walk > span { display: inline-flex; align-items: center; gap: 6px; }
+.graduation-caption { padding: var(--space-3) 4px 0; color: var(--muted); font-size: .8125rem; line-height: 1.5; }
 
-.graduation-photo canvas {
+.graduation-stage canvas {
   display: block;
   width: 100%;
   height: auto;
   border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--accent);
+  border-radius: calc(var(--radius-panel) - 5px);
+  background: var(--stage);
   cursor: pointer;
 }
-
 .graduation-visual-state {
-  --frame-ink: var(--brand);
   display: grid;
   place-content: center;
   justify-items: center;
   gap: var(--space-3);
   aspect-ratio: 1200 / 700;
-  inline-size: 100%;
-  min-block-size: 11rem;
+  min-height: 11rem;
   padding: var(--space-4);
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
-  background: radial-gradient(circle at 50% 0, var(--panel), transparent 75%), var(--accent);
+  background: var(--accent);
   color: var(--stage-ink);
   font-size: .9375rem;
   line-height: 1.5;
   text-align: center;
 }
-.graduation-visual-state[data-kind="empty"] { --frame-ink: var(--muted); }
-.graduation-visual-state[data-kind="error"] { --frame-ink: var(--danger); }
-.graduation-visual-state p { max-inline-size: 36ch; }
-.graduation-frame {
-  position: relative;
-  display: block;
-  inline-size: 35px;
-  block-size: 26px;
-  border: 1.5px solid var(--frame-ink);
-  border-radius: 5px;
-  overflow: hidden;
-}
-.graduation-frame::before, .graduation-frame::after { position: absolute; content: ""; }
-.graduation-frame::before { inset: 5px 6px auto auto; inline-size: 5px; block-size: 5px; border-radius: 50%; background: var(--frame-ink); }
-.graduation-frame::after { inset: auto 0 0; block-size: 70%; background: var(--frame-ink); clip-path: polygon(0 90%, 36% 24%, 62% 64%, 79% 40%, 100% 76%, 100% 100%, 0 100%); }
+.graduation-visual-state svg { color: var(--brand); }
+.graduation-visual-state[data-kind="empty"] { aspect-ratio: auto; }
+.graduation-visual-state[data-kind="error"] svg { color: var(--danger); }
+.graduation-visual-state p { max-width: 38ch; }
 
-.graduation-roster { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; }
-.graduation-roster h2 { font-size: clamp(1.15rem, 2vw, 1.45rem); }
-.graduation-roster > .workbench-header { align-items: baseline; }
-.graduation-roster #total { color: var(--muted); font-variant-numeric: tabular-nums; }
-.graduation-roster .handle-field { flex: none; }
-.graduation-roster-columns { padding-inline: var(--space-3); color: var(--muted); }
+.graduation-roster { display: flex; flex-direction: column; gap: var(--space-3); }
+.graduation-roster-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.graduation-roster h2 { font-size: clamp(1.1rem, 1.7vw, 1.35rem); letter-spacing: -.027em; }
+.graduation-roster #total {
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--stage-ink);
+  font-size: .8125rem;
+  font-weight: 690;
+  font-variant-numeric: tabular-nums;
+}
+.graduation-roster .roster-filter { margin-top: 0; }
+.graduation-roster .roster-filter input { min-width: 0; background: var(--panel); font-size: .875rem; }
+.graduation-roster-columns {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-inline: var(--space-2);
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 650;
+}
 .graduation-roster #list {
   display: grid;
   flex: 1;
-  gap: 4px;
+  gap: 3px;
   min-height: 0;
-  max-height: 19rem;
+  max-height: 16rem;
   align-content: start;
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
 .graduation-roster .member {
   display: grid;
-  grid-template-columns: 3ch minmax(0, 1fr) auto;
+  grid-template-columns: max(3ch, 30px) minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-1);
   min-height: var(--control-size);
+  padding-inline: var(--space-2);
+  border-color: transparent;
+  border-radius: 8px;
+  background: var(--paper);
   font-variant-numeric: tabular-nums;
 }
+.graduation-roster .member:hover { border-color: var(--line-strong); }
+.graduation-roster .member[aria-pressed="true"] { border-color: var(--brand); background: var(--accent); }
 .graduation-roster .member::after { content: none; }
 .graduation-roster .member:focus-visible { outline-offset: -3px; }
-.graduation-roster .member strong, .graduation-selection #name { font-family: var(--font-mono); }
 .graduation-roster .member span { text-align: start; }
-.graduation-roster #list .empty { padding: 8px; color: var(--muted); }
+.graduation-roster .member b { font-size: .875rem; }
+.graduation-roster #list .empty { padding: var(--space-2); color: var(--muted); font-size: .875rem; }
 
 .graduation-selection {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: 8px var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-control);
   background: var(--accent);
   overflow-wrap: anywhere;
 }
-.graduation-selection .portrait { flex: none; width: 56px; height: auto; }
-.graduation-selection .result-meta { margin-block: 2px 5px; }
-.graduation-selection .text-link { display: inline-flex; align-items: center; min-height: 32px; font-size: .875rem; }
+.graduation-selection .portrait { flex: none; width: 46px; height: auto; }
+.graduation-selection #name { font: 680 .875rem var(--font-mono); }
+.graduation-selection .result-meta { margin-block: 3px; }
+.graduation-selection .text-link { display: inline-flex; align-items: center; min-height: 30px; font-size: .8125rem; }
 
 .graduation-documentation {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-3) var(--space-6);
-  margin-top: var(--space-8);
-  padding-top: var(--space-4);
+  gap: 0 var(--space-6);
+  margin-top: var(--space-6);
+  padding-top: var(--space-2);
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: .875rem;
 }
-.graduation-documentation details { max-width: min(70ch, 100%); }
-.graduation-documentation summary { cursor: pointer; line-height: 2; }
+.graduation-documentation details { max-width: min(65ch, 100%); }
+.graduation-documentation details[open] { flex: 1 1 100%; }
+.graduation-documentation summary { min-height: var(--control-size); padding-block: 12px; cursor: pointer; }
+.graduation-documentation > a { display: inline-flex; align-items: center; min-height: var(--control-size); }
+#release-pr-links { overflow-wrap: anywhere; }
 
 .graduation-noscript { display: grid; justify-items: start; gap: var(--space-3); }
 .graduation-noscript p { color: var(--muted); line-height: 1.5; }
 
-@media (min-width: 961px) {
-  .graduation-toolbar { grid-template-columns: minmax(0, 1fr) minmax(24rem, .54fr); }
-  .graduation-grid { grid-template-columns: minmax(0, 1fr) minmax(17.5rem, .34fr); }
+@media (min-width: 54rem) {
+  .graduation-story > [data-story] { grid-template-columns: minmax(0, 1fr) minmax(15rem, .32fr); align-items: start; }
+  .graduation-grid { grid-template-columns: minmax(0, 1fr) minmax(17rem, .35fr); }
+  .graduation-grid:has(.graduation-roster[hidden]) { grid-template-columns: minmax(0, 1fr); }
   .graduation-roster { contain: size; }
-  .graduation-roster #list { max-height: none; overscroll-behavior: contain; }
+  .graduation-roster #list { max-height: none; }
 }
 
-@media (max-width: 600px) {
-  .graduation-toolbar { gap: var(--space-3); padding-block: var(--space-4); }
-  .graduation-toolbar .section-heading h1 { font-size: clamp(2rem, 10.5vw, 3.5rem); }
-  .graduation-edition { flex-basis: 10rem; }
-  .graduation-availability { margin-block: var(--space-2) var(--space-4); }
-  .graduation-sources a { min-height: 32px; }
-  .graduation-state { padding-inline: var(--space-3); }
-  .graduation-state p { flex-basis: calc(100% - 24px); }
+@media (max-width: 38rem) {
+  .graduation-hero { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .graduation-hero h1 { font-size: clamp(2.3rem, 9vw, 3.5rem); }
+  .graduation-tabs button { flex: 1 1 auto; text-wrap: balance; padding-inline: 4px; font-size: .875rem; }
+  .graduation-tabs svg { display: none; }
+  .graduation-modes button { padding-inline: 8px; }
+  .graduation-stage-actions .soft { padding-inline: var(--space-2); }
 }
 
-@media (max-width: 360px) {
-  .graduation-actions #download { width: var(--control-size); padding-inline: 0; }
-  .graduation-actions #download span { display: none; }
+@media (max-width: 26rem) {
+  .download-format { display: inline; }
+  .download-label { display: none; }
 }
 
-@media (max-width: 620px) {
-  .graduation-scene-tools .picker-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+@media (max-width: 23rem) {
+  .graduation-modes svg { display: none; }
+  .graduation-stage-actions .soft { font-size: .8125rem; }
+}
+
+.graduation-version-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, var(--control-size));
+  gap: 4px;
+}
+.graduation-version-controls .edition-step { padding: 0; }
+.graduation-version-controls .edition-step:disabled { opacity: .5; }
+
+@media (min-width: 54rem) {
+  #photo-panel[data-loading] .graduation-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(17rem, .35fr);
+  }
+  #photo-panel[data-loading] .graduation-grid::after {
+    content: '';
+    min-width: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    background: var(--panel);
+  }
 }

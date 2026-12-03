@@ -1,3 +1,4 @@
+import { cachedGraduationResponse, graduationCacheKey, releaseDigest } from './graduation-cache.js'
 import { readPreparedDirectory, readPreparedPhoto } from './graduation-assets.js'
 import { getGraduationCatalog } from './graduation-catalog.js'
 import { getGraduationPhoto } from './graduation-history.js'
@@ -10,7 +11,8 @@ export const graduationApiPath = '/api/graduation/releases'
 const defaultRepository = 'langgenius/dify'
 
 function newestUpdate(directory) {
-  return Math.max(0, ...directory.releases.map(entry => Date.parse(entry.updatedAt || entry.publishedAt) || 0))
+  return directory.releases.reduce((latest, entry) =>
+    Math.max(latest, Date.parse(entry.updatedAt || entry.publishedAt) || 0), 0)
 }
 
 async function withReleaseStorage(operation) {
@@ -27,10 +29,16 @@ export async function graduationApi(request, env, ctx) {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response(null, { status: 405, headers: { ...headers, Allow: 'GET, HEAD' } })
   }
-  function json(data, status = 200, extra = {}) {
-    const options = { status, headers: { ...headers, ...extra, 'Content-Type': 'application/json; charset=utf-8' } }
-    return new Response(request.method === 'HEAD' ? null : JSON.stringify(data), options)
+  async function json(data, status = 200, extra = {}, ttl = 0) {
+    const body = request.method === 'GET' || ttl ? JSON.stringify(data) : null
+    const responseHeaders = { ...headers, ...extra, 'Content-Type': 'application/json; charset=utf-8' }
+    if (ttl) {
+      responseHeaders['Cache-Control'] = `public, max-age=${ttl}`
+      responseHeaders.ETag = '"' + await releaseDigest(body) + '"'
+    }
+    return { response: new Response(request.method === 'HEAD' ? null : body, { status, headers: responseHeaders }), ttl }
   }
+  const invalid = async error => (await json({ error }, 404)).response
   const url = new URL(request.url)
   const path = url.pathname
   let tag = null
@@ -44,64 +52,78 @@ export async function graduationApi(request, env, ctx) {
       const value = url.searchParams.get('page') ?? '1'
       page = Number(value)
       if (!Number.isSafeInteger(reviewNumber) || !/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(page)) {
-        return json({ error: 'unknownReviewPage' }, 404)
+        return invalid('unknownReviewPage')
       }
-    } else if (parts.length !== 1 && !merges) return json({ error: 'unknownRelease' }, 404)
+    } else if (parts.length !== 1 && !merges) return invalid('unknownRelease')
     try {
       tag = decodeURIComponent(parts[0])
     } catch {
-      return json({ error: 'unknownRelease' }, 404)
+      return invalid('unknownRelease')
     }
-    if (!isGraduationTag(tag)) return json({ error: 'unknownRelease' }, 404)
+    if (!isGraduationTag(tag)) return invalid('unknownRelease')
   }
-  function pending(data = {}, seconds = 5) {
-    return json({ status: 'pending', ...data }, 202, { 'Retry-After': String(seconds) })
+  const repository = env.SOURCE_REPOSITORY || defaultRepository
+  const route = tag === null ? graduationApiPath : graduationApiPath + '/' + encodeURIComponent(tag)
+  const canonicalPath = reviewNumber ? `${route}/merges/${reviewNumber}/reviews` : merges ? route + '/merges' : route
+  const key = graduationCacheKey(url, canonicalPath, repository, page)
+  return cachedGraduationResponse(request, key, ctx, load)
+
+  async function pending(data = {}, seconds = 5) {
+    const extra = { 'Retry-After': String(seconds) }
+    if (merges && data.records?.length && request.method === 'GET') {
+      const progress = await releaseDigest(JSON.stringify(data.records))
+      extra['X-Release-Progress'] = progress
+      if (request.headers.get('If-Release-Progress') === progress) data = { unchanged: true }
+    }
+    return json({ status: 'pending', ...data }, 202, extra)
   }
   function prepare(operation) {
     if (env.DB && ctx && request.method === 'GET') ctx.waitUntil(withReleaseStorage(operation))
   }
-  const repository = env.SOURCE_REPOSITORY || defaultRepository
-  const [cached, prepared] = await Promise.all([
-    env.DB ? withReleaseStorage(() => getGraduationCatalog(env, { cacheOnly: true })) : null,
-    readPreparedDirectory(env, request.url, repository)
-  ])
-  const catalog = prepared && (!cached || newestUpdate(prepared) > newestUpdate(cached)) ? prepared : cached
-  if (!catalog) {
-    prepare(() => getGraduationCatalog(env))
-    const partial = tag === null ? { repository, releases: [], complete: false } : merges ? { records: [] } : {}
-    return pending(partial, 15)
-  }
-  if (tag === null) return json(catalog)
-  const entry = catalog.releases.find(release => release.tag === tag)
-  if (!entry) {
-    prepare(() => getGraduationCatalog(env))
-    return json({ error: 'unknownRelease' }, 404)
-  }
-  const [saved, bundled] = await Promise.all([
-    env.DB ? withReleaseStorage(() => getGraduationPhoto(env, entry, { cacheOnly: true })) : null,
-    readPreparedPhoto(env, request.url, repository, entry)
-  ])
-  const photo = saved?.status === 'ready' && (!bundled || (saved.verifiedAt || 0) >= bundled.verifiedAt) ? saved : bundled
-  if (!merges && !reviewNumber && photo) {
-    if (photo === saved && saved.needsRefresh) prepare(() => getGraduationPhoto(env, entry))
-    return json({ status: photo.status, entry: photo.entry, snapshot: photo.snapshot })
-  }
-  if ((merges || reviewNumber) && env.DB) {
-    const load = cacheOnly => reviewNumber
-      ? getGraduationReviews(env, entry, reviewNumber, page, { photo, cacheOnly })
-      : getGraduationMerges(env, entry, { photo, cacheOnly })
-    const result = await withReleaseStorage(() => load(true))
-    if (result?.status === 'missing') return json({ error: 'unknownReviewPage' }, 404)
-    if (result?.status === 'ready') {
-      const { needsRefresh, ...body } = result
-      if (needsRefresh) prepare(() => load(false))
-      return json(body)
+
+  async function load() {
+    const [cached, prepared] = await Promise.all([
+      env.DB ? withReleaseStorage(() => getGraduationCatalog(env, { cacheOnly: true })) : null,
+      readPreparedDirectory(env, request.url, repository)
+    ])
+    const catalog = prepared && (!cached || newestUpdate(prepared) > newestUpdate(cached)) ? prepared : cached
+    if (!catalog) {
+      prepare(() => getGraduationCatalog(env))
+      const partial = tag === null ? { repository, releases: [], complete: false } : merges ? { records: [] } : {}
+      return pending(partial, 15)
     }
-    const retryAfter = result?.retryAfter || 5
-    if (retryAfter <= 5) prepare(() => load(false))
-    return pending(merges ? { records: result?.records || [] } : {}, retryAfter)
+    if (tag === null) return json(catalog, 200, {}, 60)
+    const entry = catalog.releases.find(release => release.tag === tag)
+    if (!entry) {
+      prepare(() => getGraduationCatalog(env))
+      return json({ error: 'unknownRelease' }, 404)
+    }
+    const [saved, bundled] = await Promise.all([
+      env.DB ? withReleaseStorage(() => getGraduationPhoto(env, entry, { cacheOnly: true })) : null,
+      readPreparedPhoto(env, request.url, repository, entry)
+    ])
+    const photo = saved?.status === 'ready' && (!bundled || (saved.verifiedAt || 0) >= bundled.verifiedAt) ? saved : bundled
+    if (!merges && !reviewNumber && photo) {
+      if (photo === saved && saved.needsRefresh) prepare(() => getGraduationPhoto(env, entry))
+      return json({ status: photo.status, entry: photo.entry, snapshot: photo.snapshot }, 200, {}, photo.stale ? 0 : 60)
+    }
+    if ((merges || reviewNumber) && env.DB && photo) {
+      const load = cacheOnly => reviewNumber
+        ? getGraduationReviews(env, entry, reviewNumber, page, { photo, cacheOnly })
+        : getGraduationMerges(env, entry, { photo, cacheOnly })
+      const result = await withReleaseStorage(() => load(true))
+      if (result?.status === 'missing') return json({ error: 'unknownReviewPage' }, 404)
+      if (result?.status === 'ready') {
+        const { needsRefresh, ...body } = result
+        if (needsRefresh) prepare(() => load(false))
+        return json(body, 200, {}, needsRefresh || body.stale || photo.stale ? 0 : 60)
+      }
+      const retryAfter = result?.retryAfter || 5
+      if (retryAfter <= 5 && !result?.active) prepare(() => load(false))
+      return pending(merges ? { records: result?.records || [] } : {}, retryAfter)
+    }
+    const retryAfter = saved?.retryAfter || 5
+    if (retryAfter <= 5 && !saved?.active) prepare(() => getGraduationPhoto(env, entry))
+    return pending(merges ? { records: [] } : {}, retryAfter)
   }
-  const retryAfter = saved?.retryAfter || 5
-  if (retryAfter <= 5) prepare(() => getGraduationPhoto(env, entry))
-  return pending(merges ? { records: [] } : {}, retryAfter)
 }
