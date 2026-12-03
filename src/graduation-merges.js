@@ -1,3 +1,4 @@
+import { githubId } from './github.js'
 import { graduationBatchSignal, graduationCooldown, graduationRequest } from './graduation-github.js'
 import { getGraduationPhoto } from './graduation-history.js'
 
@@ -68,6 +69,7 @@ function recordMerges(pulls, repository, range, records) {
         pr.number <= 0 || !pr.title) continue
     records.set(pr.number, {
       number: pr.number, title: pr.title, author: pr.user?.login || null,
+      ...(githubId(pr.user?.id) && { authorId: githubId(pr.user.id) }),
       mergedAt: pr.merged_at, mergeSha: pr.merge_commit_sha,
       url: 'https://github.com/' + repository + '/pull/' + pr.number
     })

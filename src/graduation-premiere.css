@@ -1,0 +1,66 @@
+.graduation-photo .premiere-stage { cursor: default; }
+.premiere-feature {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 4px 0 12px;
+}
+.premiere-feature > div { min-width: 0; }
+.premiere-meta { margin: 0 0 3px; }
+.premiere-title, .premiere-pr {
+  font: inherit;
+  text-align: start;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.premiere-title {
+  display: -webkit-box;
+  font-weight: 700;
+  overflow: hidden;
+  -webkit-line-clamp: 1;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  -webkit-box-orient: vertical;
+}
+.premiere-title:hover, .premiere-pr:hover { color: var(--blue); text-decoration: underline; }
+.premiere-reviews { flex-shrink: 0; color: var(--blue); }
+.premiere-player, .premiere-library { margin-top: 12px; }
+.premiere-controls { display: flex; align-items: center; gap: 10px; }
+.premiere-controls input { flex: 1; min-width: 0; accent-color: var(--blue); }
+.premiere-count { font-variant-numeric: tabular-nums; }
+.premiere-steps { display: flex; gap: 4px; }
+.premiere-steps .soft, .premiere-speed { min-height: var(--control-size); padding: var(--space-1) var(--space-2); }
+.premiere-steps .soft { min-width: var(--control-size); }
+.premiere-library { border-top: 1px solid var(--line); padding-top: 8px; }
+.premiere-library summary { width: fit-content; padding: 5px 0; color: var(--blue); font-weight: 700; }
+.premiere-library .handle-field { display: flex; margin-block: 8px; }
+.premiere-records {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 15rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.premiere-pr { display: block; width: 100%; padding: 8px 4px; border-top: 1px solid var(--line); }
+.premiere-pr span { display: block; margin-top: 2px; }
+
+@media (max-width: 620px) {
+  .premiere-title { -webkit-line-clamp: 2; }
+  .premiere-controls { display: grid; grid-template-columns: auto auto 1fr auto; gap: 6px; }
+  .premiere-controls input { grid-column: 1 / -1; grid-row: 2; width: 100%; min-height: 30px; }
+  .premiere-count { justify-self: end; }
+}
+
+@media (max-width: 30rem) {
+  .premiere-controls { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .premiere-play { font-size: .875rem; padding-inline: var(--space-1); }
+  .premiere-speed { grid-column: 3; grid-row: 1; }
+  .premiere-controls input { grid-column: 1; }
+  .premiere-count { grid-column: 2 / 4; grid-row: 2; }
+}

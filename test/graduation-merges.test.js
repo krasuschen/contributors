@@ -8,7 +8,7 @@ const repository = 'langgenius/dify'
 const sha = n => n.toString(16).padStart(40, '0')
 const commit = (n, message) => ({ sha: sha(n), commit: { message } })
 const pull = (number, n, extra) => ({
-  number, title: 'Fix ' + number, base: { repo: { full_name: repository } }, user: { login: 'author' },
+  number, title: 'Fix ' + number, base: { repo: { full_name: repository } }, user: { login: 'author', id: 42 },
   merge_commit_sha: sha(n), merged_at: '2025-01-01T00:00:00Z', ...extra
 })
 
@@ -83,6 +83,7 @@ test('release room verifies merged SHAs, finds unlisted and custom-message pulls
   const result = await finish(f)
   assert.equal(result.records.length, 14)
   assert.equal(result.records[0].number, 31)
+  assert.equal(result.records[0].authorId, '42')
   assert.ok(f.calls.includes('pulls'))
   assert.ok(f.calls.includes('commits/' + sha(80) + '/pulls'))
   assert.equal(result.records.find(row => row.number === 90).author, null)

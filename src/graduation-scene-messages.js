@@ -2,6 +2,7 @@ import { houseMessages } from './graduation-house-messages.js'
 
 export const sceneMessages = {
   en: {
+    premiere: 'Release premiere', relay: 'Photo relay',
     house: houseMessages.en.title, pause: 'Pause walking', resume: 'Resume walking',
     plazaHint: 'Select a figure to see their contributions, or enter the cottage to see the PRs merged for this release.',
     photoHint: 'The contributors with the most commits stand in the front center. Select a figure to find them in the roster.',
@@ -10,6 +11,7 @@ export const sceneMessages = {
     exportError: 'Couldn’t download the class photo. Please try again.'
   },
   'zh-CN': {
+    premiere: '版本首映', relay: '双版本接力照',
     house: houseMessages['zh-CN'].title, pause: '暂停游走', resume: '继续游走',
     plazaHint: '点击公仔查看贡献，点击小屋查看本版合并的 PR。',
     photoHint: '按提交数从前排中央向外排列。点击公仔可在名册中定位。',
@@ -18,6 +20,7 @@ export const sceneMessages = {
     exportError: '合影导出失败，请重试。'
   },
   ja: {
+    premiere: 'リリース上映会', relay: '集合写真リレー',
     house: houseMessages.ja.title, pause: '散歩を一時停止', resume: '散歩を再開',
     plazaHint: 'フィギュアを選ぶと、その人の貢献を確認できます。小屋に入ると、このリリースでマージされた PR が表示されます。',
     photoHint: 'コミット数の多い人から最前列の中央を起点に並んでいます。フィギュアを選ぶと、名簿でその人を確認できます。',

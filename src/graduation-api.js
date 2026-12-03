@@ -2,6 +2,7 @@ import { readPreparedDirectory, readPreparedPhoto } from './graduation-assets.js
 import { getGraduationCatalog } from './graduation-catalog.js'
 import { getGraduationPhoto } from './graduation-history.js'
 import { getGraduationMerges } from './graduation-merges.js'
+import { getGraduationReviews } from './graduation-reviews.js'
 import { isGraduationTag } from './graduation-releases.js'
 
 export const graduationApiPath = '/api/graduation/releases'
@@ -30,13 +31,22 @@ export async function graduationApi(request, env, ctx) {
     const options = { status, headers: { ...headers, ...extra, 'Content-Type': 'application/json; charset=utf-8' } }
     return new Response(request.method === 'HEAD' ? null : JSON.stringify(data), options)
   }
-  const path = new URL(request.url).pathname
+  const url = new URL(request.url)
+  const path = url.pathname
   let tag = null
   let merges = false
+  let reviewNumber, page
   if (path !== graduationApiPath) {
     const parts = path.slice(graduationApiPath.length + 1).split('/')
     merges = parts.length === 2 && parts[1] === 'merges'
-    if (parts.length !== 1 && !merges) return json({ error: 'unknownRelease' }, 404)
+    if (parts.length === 4 && parts[1] === 'merges' && parts[3] === 'reviews' && /^[1-9]\d*$/.test(parts[2])) {
+      reviewNumber = Number(parts[2])
+      const value = url.searchParams.get('page') ?? '1'
+      page = Number(value)
+      if (!Number.isSafeInteger(reviewNumber) || !/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(page)) {
+        return json({ error: 'unknownReviewPage' }, 404)
+      }
+    } else if (parts.length !== 1 && !merges) return json({ error: 'unknownRelease' }, 404)
     try {
       tag = decodeURIComponent(parts[0])
     } catch {
@@ -72,17 +82,24 @@ export async function graduationApi(request, env, ctx) {
     readPreparedPhoto(env, request.url, repository, entry)
   ])
   const photo = saved?.status === 'ready' && (!bundled || (saved.verifiedAt || 0) >= bundled.verifiedAt) ? saved : bundled
-  if (!merges && photo) {
+  if (!merges && !reviewNumber && photo) {
     if (photo === saved && saved.needsRefresh) prepare(() => getGraduationPhoto(env, entry))
     return json({ status: photo.status, entry: photo.entry, snapshot: photo.snapshot })
   }
-  if (merges && env.DB) {
-    const options = { photo }
-    const result = await withReleaseStorage(() => getGraduationMerges(env, entry, { ...options, cacheOnly: true }))
-    if (result?.status === 'ready') return json(result)
+  if ((merges || reviewNumber) && env.DB) {
+    const load = cacheOnly => reviewNumber
+      ? getGraduationReviews(env, entry, reviewNumber, page, { photo, cacheOnly })
+      : getGraduationMerges(env, entry, { photo, cacheOnly })
+    const result = await withReleaseStorage(() => load(true))
+    if (result?.status === 'missing') return json({ error: 'unknownReviewPage' }, 404)
+    if (result?.status === 'ready') {
+      const { needsRefresh, ...body } = result
+      if (needsRefresh) prepare(() => load(false))
+      return json(body)
+    }
     const retryAfter = result?.retryAfter || 5
-    if (retryAfter <= 5) prepare(() => getGraduationMerges(env, entry, options))
-    return pending({ records: result?.records || [] }, retryAfter)
+    if (retryAfter <= 5) prepare(() => load(false))
+    return pending(merges ? { records: result?.records || [] } : {}, retryAfter)
   }
   const retryAfter = saved?.retryAfter || 5
   if (retryAfter <= 5) prepare(() => getGraduationPhoto(env, entry))

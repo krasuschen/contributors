@@ -2,45 +2,78 @@ import { createPhotoStage } from './graduation-stage.js'
 import { createGraduationPlaza } from './graduation-plaza.js'
 import { sceneMessages } from './graduation-scene-messages.js'
 import { versionLabel } from './graduation-data.js'
+import { createPremiere } from './graduation-premiere.js'
+import { createRelay } from './graduation-relay.js'
 import { saveFile } from './share.js'
 
-export function createGraduationScenes(onMember, onHouse, onExportError, language = 'en') {
+export function createGraduationScenes({ onMember, onHouse, onReview, onSceneChange, onExportError, subscribeMerges, loadSnapshot, language }) {
   const copy = sceneMessages[language]
   const get = id => document.getElementById(id)
   const photoCanvas = get('stage'), plazaCanvas = get('wander-stage')
   const download = get('download'), motion = get('toggle-walk')
-  const plazaTab = get('wander-tab'), photoTab = get('photo-tab')
+  const tabs = [...get('scene-tabs').querySelectorAll('[role="tab"]')]
+  const stories = new Map()
+  const options = { language, onMember, onHouse, onReview, subscribeMerges, loadSnapshot }
+  const factories = { premiere: createPremiere, relay: createRelay }
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   let paused = reducedMotion.matches
-  let wandering = !history.state?.graduationPhotoView
-  let plaza, photo, snapshot
+  let activeScene = readScene()
+  let plaza, photo, snapshot, context
   let selected = 0
 
+  function readScene() {
+    const requested = new URL(location.href).searchParams.get('scene')
+    return tabs.find(tab => tab.dataset.scene === requested)?.dataset.scene ||
+      (history.state?.graduationPhotoView ? 'photo' : 'plaza')
+  }
+
   function updateView() {
-    for (const [tab, active] of [[plazaTab, wandering], [photoTab, !wandering]]) {
+    for (const tab of tabs) {
+      const active = tab.dataset.scene === activeScene
       tab.setAttribute('aria-selected', String(active))
       tab.tabIndex = active ? 0 : -1
       get(tab.getAttribute('aria-controls')).hidden = !active
     }
+    const wandering = activeScene === 'plaza'
     motion.hidden = !wandering
     motion.disabled = !plaza
     motion.textContent = paused ? copy.resume : copy.pause
-    get('scene-hint').textContent = wandering ? copy.plazaHint : copy.photoHint
+    get('scene-hint').textContent = wandering ? copy.plazaHint : activeScene === 'photo' ? copy.photoHint : ''
     plaza?.setPaused(!wandering || paused)
-    if (!wandering && photo) photo.draw(snapshot.contributors, selected)
+    if (activeScene === 'photo' && photo) photo.draw(snapshot.contributors, selected)
+    if (context && Object.hasOwn(factories, activeScene) && !stories.has(activeScene)) {
+      const story = factories[activeScene](get(activeScene + '-view'), options)
+      stories.set(activeScene, story)
+      story.show(context)
+      story.select?.(selected)
+    }
+    for (const [name, story] of stories) story.setActive(name === activeScene)
   }
 
-  for (const tab of [plazaTab, photoTab]) {
+  function restoreLocation() {
+    activeScene = readScene()
+    updateView()
+    onSceneChange?.()
+  }
+
+  for (const [index, tab] of tabs.entries()) {
     tab.addEventListener('click', () => {
-      wandering = tab === plazaTab
+      activeScene = tab.dataset.scene
+      const url = new URL(location.href)
+      url.searchParams.delete('review')
+      if (activeScene === 'plaza') url.searchParams.delete('scene')
+      else url.searchParams.set('scene', activeScene)
+      history.replaceState({ ...history.state, graduationPhotoView: false }, '', url)
       updateView()
+      onSceneChange?.()
     })
     tab.addEventListener('keydown', event => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
       event.preventDefault()
-      const next = event.key === 'Home' ? plazaTab : event.key === 'End' ? photoTab : (tab === photoTab ? plazaTab : photoTab)
-      next.focus()
-      next.click()
+      let next = event.key === 'Home' ? 0 : tabs.length - 1
+      if (event.key.startsWith('Arrow')) next = (index + (event.key === 'ArrowLeft' ? -1 : 1) + tabs.length) % tabs.length
+      tabs[next].focus()
+      tabs[next].click()
     })
   }
   motion.addEventListener('click', () => {
@@ -74,27 +107,46 @@ export function createGraduationScenes(onMember, onHouse, onExportError, languag
 
   function clear() {
     plaza?.dispose()
-    plaza = photo = snapshot = null
+    for (const story of stories.values()) story.dispose()
+    stories.clear()
+    plaza = photo = snapshot = context = null
     motion.disabled = download.disabled = true
   }
   return {
     clear,
-    show(data, atlas, index, logo) {
-      clear()
+    restoreLocation,
+    get current() { return activeScene },
+    show(next, index) {
+      const { snapshot: data, atlas, logo } = next
+      const same = snapshot === data
+      if (!same) clear()
+      context = next
       snapshot = data
       selected = index
       photo = createPhotoStage(photoCanvas, atlas, data, logo, language)
-      // Initialize the ranked arrangement for export even while the plaza is in view.
       photo.draw(data.contributors, index)
-      plaza = createGraduationPlaza(plazaCanvas, atlas, data, { onMember, onHouse, logo, language })
+      if (same && plaza) plaza.setAtlas(atlas)
+      else plaza = createGraduationPlaza(plazaCanvas, atlas, data, { onMember, onHouse, logo, language })
       plaza.select(index)
+      for (const story of stories.values()) story.show(context)
       download.disabled = false
       updateView()
+    },
+    updateClaims(claims) {
+      if (!context) return
+      context = { ...context, claims }
+      for (const story of stories.values()) story.show(context)
+    },
+    updateDirectory(releases) {
+      if (!context || context.releases === releases) return
+      context = { ...context, releases }
+      stories.get('relay')?.show(context)
     },
     select(index) {
       selected = index
       plaza?.select(index)
-      if (!wandering && photo) photo.draw(snapshot.contributors, index)
+      if (activeScene === 'photo' && photo) photo.draw(snapshot.contributors, index)
+      stories.get('relay')?.select(index)
     }
   }
 }

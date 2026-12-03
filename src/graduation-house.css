@@ -91,6 +91,13 @@
   color: var(--ink);
   text-decoration: none;
 }
+.house-record {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+}
 .house-record:hover { background: var(--paper); color: var(--brand); }
 .house-record:focus-visible { outline-offset: -2px; border-radius: var(--radius-control); }
 .house-record-number {
@@ -105,7 +112,22 @@
 }
 .house-record-detail { display: grid; gap: var(--space-1); line-height: 1.4; overflow-wrap: anywhere; }
 .house-record-meta { color: var(--muted); font-size: var(--type-label); font-variant-numeric: tabular-nums; }
-.house-record-arrow { align-self: center; display: flex; color: var(--muted); }
+.house-record-arrow {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--brand);
+  font-size: var(--type-label);
+  font-weight: 650;
+}
+.house-record-source {
+  display: inline-block;
+  margin: 0 var(--space-2) var(--space-2);
+  color: var(--muted);
+  font-size: var(--type-label);
+}
+.house-note-source { align-self: flex-start; }
 
 .house-footer {
   display: flex;

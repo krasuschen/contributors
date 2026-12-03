@@ -1,3 +1,5 @@
+import { validPreparedPhoto } from '../src/graduation-assets.js'
+import { addCommits, createTally } from '../src/graduation-compare.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
@@ -181,4 +183,28 @@ test('cache-only photo requests return stale same-range data and report refresh 
   assert.deepEqual(await photo(updated, { cacheOnly: true }), { ...result, verifiedAt: 0, needsRefresh: true })
   assert.deepEqual(await photo({ ...updated, base: '0.3.0' }, { cacheOnly: true }), { status: 'pending', retryAfter: 2 })
   assert.deepEqual(calls, [])
+})
+
+test('resumed attribution follows an account across renames and separates a reused handle', () => {
+  const tally = createTally({ countedCommits: 3, contributors: [
+    { login: 'early', count: 2, url: 'commit1' }, { login: 'late', count: 1, url: 'commit1' }
+  ] })
+  const authors = [{ login: 'early', id: 42 }, { login: 'late', id: 42 }, { login: 'early', id: 77 }]
+  const commits = authors.map((author, index) => ({ sha: String(index).padStart(40, '0'), html_url: 'commit2', author: { ...author, type: 'User' } }))
+  addCommits(tally, commits, () => {})
+  const resumed = createTally({ ...tally, contributors: [...tally.contributors.values()] })
+  assert.deepEqual([...resumed.contributors.values()].map(({ githubId, login, count }) => [githubId, login, count]), [
+    ['42', 'late', 5], ['77', 'early', 1]
+  ])
+})
+
+test('prepared photos distinguish reused handles by account ID and accept old handle-only snapshots', async t => {
+  const { photo } = setup(t)
+  const { entry, snapshot } = await photo()
+  const member = { ...snapshot.contributors[0], count: 1 }
+  const pair = (first, second) => ({ ...snapshot, contributors: [{ ...member, ...first }, { ...member, ...second }] })
+  assert.ok(validPreparedPhoto(snapshot, repository, entry))
+  assert.ok(validPreparedPhoto(pair({ githubId: '42' }, { githubId: '77' }), repository, entry))
+  assert.equal(validPreparedPhoto(pair({ githubId: '42' }, { login: 'new-login', githubId: '42' }), repository, entry), false)
+  assert.equal(validPreparedPhoto(pair({}, { githubId: '77' }), repository, entry), false)
 })
