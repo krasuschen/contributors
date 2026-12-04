@@ -1,4 +1,4 @@
-const releaseScenes = ['plaza', 'photo', 'premiere', 'relay']
+const releaseScenes = ['plaza', 'photo', 'premiere', 'relay', 'aquarium']
 
 export function releaseScene(query, legacyPhoto = false) {
   const scene = query.get('scene')

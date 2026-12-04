@@ -14,6 +14,9 @@ const pageSize = columns * rows
 const tileWidth = 144
 const tileHeight = 168
 
+// The sheet grid, so consumers read the layout instead of dividing pixel sizes by it.
+export const TILE = { width: tileWidth, height: tileHeight, columns, rows }
+
 function canvas(width, height) {
   const element = document.createElement('canvas')
   element.width = width
@@ -21,7 +24,9 @@ function canvas(width, height) {
   return element
 }
 
-function classLooks() {
+// The 48 preset looks every unclaimed contributor is drawn from. Exported so other
+// scenes bake the same figure a contributor sees in the roster, plaza and class photo.
+export function classLooks() {
   let seed = 941735
   function pick(count) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0

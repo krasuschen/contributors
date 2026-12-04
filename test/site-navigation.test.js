@@ -13,6 +13,7 @@ const destinations = {
   'release-photo': { scene: 'photo' },
   'release-premiere': { scene: 'premiere' },
   'release-relay': { scene: 'relay' },
+  'release-aquarium': { scene: 'aquarium' },
   reviews: { review: 'list' }
 }
 

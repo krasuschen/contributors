@@ -1,3 +1,5 @@
+import { buildDemoMerges, demoCrowdCount } from './graduation-demo.js'
+
 // The cottage and premiere share one release-scoped request and polling timer.
 export function createMergeFeed() {
   const listeners = new Set()
@@ -27,6 +29,10 @@ export function createMergeFeed() {
   }
 
   async function load() {
+    if (demoCrowdCount()) {
+      publish(buildDemoMerges(release))
+      return
+    }
     const job = new AbortController()
     request = job
     try {

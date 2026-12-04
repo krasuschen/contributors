@@ -176,7 +176,7 @@
 .graduation-stage-actions { margin-inline-start: auto; }
 .graduation-stage-actions .soft { padding-inline: var(--space-3); font-size: .875rem; }
 .download-format { display: none; }
-#toggle-walk > span { display: inline-flex; align-items: center; gap: 6px; }
+#toggle-walk > span, #aquarium-toggle-walk > span { display: inline-flex; align-items: center; gap: 6px; }
 .graduation-caption { padding: var(--space-3) 4px 0; color: var(--muted); font-size: .8125rem; line-height: 1.5; }
 
 .graduation-stage canvas {
@@ -188,6 +188,18 @@
   background: var(--stage);
   cursor: pointer;
 }
+.aquarium-wrap { position: relative; }
+.graduation-stage canvas.aquarium-hud {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  border-color: transparent;
+  background: transparent;
+  pointer-events: none;
+  cursor: default;
+}
+
+
 .graduation-visual-state {
   display: grid;
   place-content: center;

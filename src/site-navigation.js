@@ -12,6 +12,7 @@ function navigation({ language, releaseUrl, legacyPhoto, hubUrl, current }) {
   const url = releaseUrl && new URL(releaseUrl)
   const scene = url ? releaseScene(url.searchParams, legacyPhoto) : 'plaza'
   const tag = url?.searchParams.get('release')
+  const demo = import.meta.env?.DEV ? url?.searchParams.get('demo') ?? null : null
   if (url) current = url.searchParams.get('review') === 'list' || linkedReviewNumber(url) ? 'reviews' : `release-${scene}`
 
   function link(key, text, href, glyph) {
@@ -22,10 +23,10 @@ function navigation({ language, releaseUrl, legacyPhoto, hubUrl, current }) {
     if (tag) query.set('release', tag)
     setReleaseDestination(query, destination === 'reviews' ? scene : destination)
     if (destination === 'reviews') setReleaseDestination(query, destination)
+    if (demo !== null) query.set('demo', demo)
     const href = (url ? '' : 'graduation.html') + '?' + query
     return link(destination === 'reviews' ? destination : `release-${destination}`, text, href, glyph)
   }
-
   return {
     label: site.nav,
     releaseLabel: site.releasesNav,
@@ -39,6 +40,7 @@ function navigation({ language, releaseUrl, legacyPhoto, hubUrl, current }) {
       releaseLink('photo', copy.classPhoto, 'image'),
       releaseLink('premiere', copy.timeline, 'history'),
       releaseLink('relay', copy.comparePhotos, 'compare'),
+      releaseLink('aquarium', copy.aquarium, 'waves'),
       releaseLink('reviews', copy.reviews, 'pull')
     ]
   }

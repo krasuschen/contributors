@@ -34,6 +34,15 @@ export function contactShadow(color, opacity) {
   return new T.MeshBasicMaterial({ color, opacity, alphaMap: shadowTexture, transparent: true, depthWrite: false })
 }
 
+export function seeded(seed) {
+  let state = seed >>> 0
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0
+    return state / 4294967296
+  }
+}
+
+
 export function lightScene(scene, lower = 0xb0b6ee) {
   scene.add(new T.HemisphereLight(0xfff5eb, lower, 1.82))
   const key = new T.DirectionalLight(0xffefe4, 2.5)

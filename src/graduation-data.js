@@ -1,5 +1,6 @@
 import { repositoryPattern } from './github.js'
 import { isGraduationTag } from './graduation-releases.js'
+import { buildDemoManifest, buildDemoSnapshot, demoCrowdCount } from './graduation-demo.js'
 
 export function graduationDataPath(tag, baseSha, headSha) {
   const revision = baseSha && headSha ? '-' + baseSha + '-' + headSha : ''
@@ -29,6 +30,7 @@ function validRelease(entry) {
 }
 
 export async function loadGraduationManifest() {
+  if (demoCrowdCount()) return buildDemoManifest()
   const url = new URL(releaseApi, document.baseURI)
   const response = await fetch(url, { cache: 'no-cache', signal: AbortSignal.timeout(60000) })
   const cooldown = cooldownSeconds(response)
@@ -88,6 +90,7 @@ function cooldownSeconds(response) {
 }
 
 export async function loadGraduationSnapshot(entry, repository, signal, onPending) {
+  if (demoCrowdCount()) return buildDemoSnapshot(entry, repository)
   const url = new URL(releaseApi + '/' + encodeURIComponent(entry.tag), document.baseURI)
   for (;;) {
     const response = await fetch(url, {

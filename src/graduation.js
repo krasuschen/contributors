@@ -108,7 +108,7 @@ const house = createGraduationHouse(openHouse, graduationLanguage, feed, onRevie
   onOpen: setReviewRoute, releasePicker: get('release-picker')
 })
 const scenes = createGraduationScenes({
-  onMember: index => selectMember(index, true), onHouse: house.open, onReview, onNavigate: syncReleaseNavigation,
+  onMember: index => selectMember(index, true, true), onHouse: house.open, onReview, onNavigate: syncReleaseNavigation,
   onExportError: message => setStatus(message, 'error'),
   subscribeMerges: feed.subscribe, loadSnapshot, language: graduationLanguage
 })
@@ -167,7 +167,7 @@ function renderRows() {
   if (rosterResults.textContent !== result) rosterResults.textContent = result
 }
 
-function selectMember(index, locate = false) {
+function selectMember(index, locate = false, interactive = false) {
   const member = snapshot?.contributors[index]
   if (!member) return
   selected = index
@@ -190,7 +190,7 @@ function selectMember(index, locate = false) {
     list.scrollTop += activeRow.getBoundingClientRect().top - list.getBoundingClientRect().top
       - (list.clientHeight - activeRow.clientHeight) / 2
   }
-  scenes.select(index)
+  scenes.select(index, interactive)
 }
 
 function showEdition(tag, publishedAt, countedCommits) {
@@ -547,7 +547,7 @@ window.addEventListener('popstate', restoreLocation)
 search.addEventListener('input', () => { if (snapshot) renderRows() })
 list.addEventListener('click', event => {
   const row = event.target.closest('.member')
-  if (row) selectMember(Number(row.dataset.index))
+  if (row) selectMember(Number(row.dataset.index), false, true)
 })
 
 async function loadDirectory() {
