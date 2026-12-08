@@ -186,17 +186,27 @@ test('the numbered PR leaves its walking author’s hand, crests above the stree
   assert.equal(flight.finished, true)
 })
 
-test('ranked seats and the exported PNG use the same sprites, held PR stacks and partial-data note', async t => {
-  const draws = [], papers = [], labels = []
-  let figure
+test('ranked seats and the exported PNG show the same loosely cradled PR blocks and partial-data note', async t => {
+  const draws = [], arms = [], blocks = [], labels = [], numbered = [], poses = []
+  let pose = { x: 0, y: 0, angle: 0 }
   const ctx = new Proxy({
     createLinearGradient: () => ({ addColorStop() {} }),
     createRadialGradient: () => ({ addColorStop() {} }),
-    drawImage(image, ...args) { figure = image; draws.push([image, ...args.slice(0, 4)]) },
-    fill() {
-      if (this.fillStyle === '#fcfcff' || this.fillStyle === '#dce6fa') papers.push(figure)
+    drawImage(image, x, y, w, h) {
+      if (w === 144 && h === 168) draws.push([image, x, y, w, h])
+      else arms.push({ image, x, y, h, afterBlocks: blocks.length })
     },
-    fillText(label) { labels.push(label) }
+    save() { poses.push({ ...pose }) },
+    restore() { pose = poses.pop() },
+    translate(x, y) { pose.x += x; pose.y += y },
+    rotate(angle) { pose.angle += angle },
+    roundRect(x, y, w, h) {
+      if (x === -w / 2 && y === -h / 2) blocks.push({ figure: draws.length - 1, ...pose })
+    },
+    fillText(label) {
+      labels.push(label)
+      if (label.startsWith('#')) numbered.push([label, blocks.length])
+    }
   }, { get: (obj, key) => obj[key] ?? (() => {}) })
   const canvas = { getContext: () => ctx }
   const output = { ...canvas, toBlob: (callback, type) => callback(new Blob([], { type })) }
@@ -210,21 +220,39 @@ test('ranked seats and the exported PNG use the same sprites, held PR stacks and
   const note = 'More PRs are being verified.'
   photo.draw(contributors, -1, stacks, note)
   const expected = [['custom', 144, 168, 144, 168], ['default', 720, 0, 144, 168], ['default', 720, 0, 144, 168]]
-  const expectedPapers = [...Array(7).fill('custom'), 'default']
   assert.deepEqual(draws, expected)
-  assert.deepEqual(papers, expectedPapers)
-  assert.deepEqual(labels.filter(label => label.startsWith('#')), ['#14412', '#100'])
+  assert.deepEqual(blocks.map(block => block.figure), [0, 0, 0, 0, 0, 1])
+  const armful = blocks.filter(block => block.figure === 0)
+  assert.ok(new Set(armful.map(block => block.x)).size >= 3)
+  assert.ok(new Set(armful.map(block => block.y)).size >= 2)
+  assert.ok(armful.some(block => block.angle < 0) && armful.some(block => block.angle > 0))
+  const previewBlocks = [...blocks]
+  const expectedNumbers = [['#14412', 5], ['#100', 6]]
+  assert.deepEqual(numbered, expectedNumbers)
+  assert.equal(arms.length, 8)
+  for (const [index, sheet, afterBlocks] of [[0, 'custom', 5], [4, 'default', 6]]) {
+    const pieces = arms.slice(index, index + 4)
+    assert.ok(pieces.every(piece => piece.image === sheet && piece.afterBlocks === afterBlocks))
+    assert.ok(pieces[0].x < pieces[2].x)
+    for (const start of [0, 2]) {
+      const sleeve = pieces[start], mitten = pieces[start + 1]
+      assert.equal(mitten.x, sleeve.x)
+      assert.equal(mitten.y, sleeve.y + sleeve.h)
+    }
+  }
+  const previewArms = [...arms]
   assert.ok(labels.includes(note))
-  draws.length = papers.length = labels.length = 0
+  draws.length = blocks.length = labels.length = numbered.length = arms.length = 0
   const png = await photo.exportPng()
   assert.equal(png.type, 'image/png')
   assert.deepEqual(draws, expected)
-  assert.deepEqual(papers, expectedPapers)
-  assert.deepEqual(labels.filter(label => label.startsWith('#')), ['#14412', '#100'])
+  assert.deepEqual(blocks, previewBlocks)
+  assert.deepEqual(numbered, expectedNumbers)
+  assert.deepEqual(arms, previewArms)
   assert.ok(labels.includes(note))
-  papers.length = labels.length = 0
+  blocks.length = labels.length = 0
   photo.draw(contributors)
-  assert.equal(papers.length, 0)
+  assert.equal(blocks.length, 0)
   assert.equal(labels.includes(note), false)
 })
 
@@ -235,7 +263,7 @@ test('class photo keeps each contributor individually visible and selectable as 
     createRadialGradient: () => ({ addColorStop() {} }),
     fillText(label) { if (label.startsWith('#')) prLabels.push(label) },
     drawImage(image, sx, sy, sw, sh, x, y, w, h) {
-      placements.push({ index: image.index, x, y, w, h })
+      if (sw === 144 && sh === 168) placements.push({ index: image.index, x, y, w, h })
     }
   }, { get: (obj, key) => obj[key] ?? (() => {}) })
   const canvas = { getContext: () => ctx }

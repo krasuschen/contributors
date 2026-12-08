@@ -125,7 +125,7 @@ test('class photo follows the visible release feed and keeps selected PR counts 
   publish('ready', [pr(21), pr(22)])
   assert.match(hint(), /@ada · 0 merged PRs$/)
   scenes.select(1)
-  assert.match(hint(), /@lin · 2 merged PRs · #22 on top/)
+  assert.match(hint(), /@lin · 2 merged PRs · latest merge #22/)
   labels.length = 0
   scenes.show({ snapshot, atlas: atlas('claimed') }, 1)
   assert.deepEqual([...listeners], [firstListener])

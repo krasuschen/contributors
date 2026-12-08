@@ -197,9 +197,67 @@ function riser(ctx, row, topWidth) {
   ctx.stroke()
 }
 
-export function drawPhotoFigure(ctx, seat, selected = false) {
+// Foreground first. Each extra block fills a different gap between the two arms.
+const heldBlocks = [
+  { x: 5, y: 115, w: 22, angle: 0.11 },
+  { x: -14, y: 110, w: 18, angle: -0.42 },
+  { x: 18, y: 105, w: 17, angle: 0.37 },
+  { x: 0, y: 100, w: 16, angle: -0.18 },
+  { x: -17, y: 97, w: 13, angle: 0.28 }
+]
+
+// Toy colors echo the flags over the class photo.
+const blockColors = [
+  ['#bfd1ff', '#627cb4'], ['#c2b5ef', '#8675b5'], ['#ffcfac', '#ad7c69'],
+  ['#a5cbef', '#5f85ae'], ['#fae6bc', '#b2986f']
+]
+
+function drawPRBlock(ctx, w, [face, edge], number) {
+  const h = w * 0.94, left = -w / 2, top = -h / 2, depth = w * 0.24
+  ctx.lineJoin = 'round'
+  ctx.lineWidth = 1
+  ctx.strokeStyle = edge
+  // The exposed side and lit top give each piece the thickness of a toy block.
+  ctx.fillStyle = edge
+  ctx.beginPath()
+  ctx.moveTo(left, top)
+  ctx.lineTo(left + depth, top - depth)
+  ctx.lineTo(-left + depth, top - depth)
+  ctx.lineTo(-left + depth, -top - depth)
+  ctx.lineTo(-left, -top)
+  ctx.closePath()
+  ctx.fill()
+  ctx.beginPath()
+  ctx.moveTo(left, top)
+  ctx.lineTo(left + depth, top - depth)
+  ctx.lineTo(-left + depth, top - depth)
+  ctx.lineTo(-left, top)
+  ctx.closePath()
+  ctx.fillStyle = face
+  ctx.fill()
+  ctx.fillStyle = '#ffffff88'
+  ctx.fill()
+  ctx.beginPath()
+  ctx.roundRect(left, top, w, h, 2)
+  ctx.fillStyle = face
+  ctx.fill()
+  ctx.stroke()
+  if (number) {
+    text(ctx, 'PR', 0, -4, 'bold 6px system-ui, sans-serif', '#526aa4', 'center')
+    text(ctx, '#' + number, 0, 4, 'bold 6.5px ui-monospace, monospace', '#283b6c', 'center', w - 2)
+  } else {
+    text(ctx, 'PR', 0, 0, 'bold 8px system-ui, sans-serif', '#38476c', 'center', w - 4)
+  }
+}
+
+// Only the outer lower sleeves and hands move. Both come from the contributor's own tile.
+const forearms = [{ x: 22, inward: 1 }, { x: 94, inward: -1 }]
+const elbowY = 99, armWidth = 28, armHeight = 29, sleeveHeight = 12
+
+export function drawPhotoFigure(ctx, seat, selected = false, stack) {
   const { x, y, h, sprite } = seat
-  const w = (h * tileWidth) / tileHeight
+  const scale = h / tileHeight, w = scale * tileWidth
+  const left = x - w / 2, top = y - scale * 165
   ellipse(ctx, x + 1, y - 1, w * 0.29, h * 0.043, '#5a65863b')
   if (selected) {
     ctx.lineWidth = 4
@@ -208,43 +266,47 @@ export function drawPhotoFigure(ctx, seat, selected = false) {
     ctx.ellipse(x, y - 2, w * 0.38, h * 0.056, 0, 0, Math.PI * 2)
     ctx.stroke()
   }
-  drawGraduationFigure(ctx, sprite.sheet, sprite.tile, x - w / 2, y - h * (165 / 168), w, h)
-}
-
-function drawHeldPapers(ctx, seat, stack) {
-  if (!stack?.count) return
-  // All atlas outfits share a baseline. Draw from the hands up, in tile units,
-  // keeping even the tallest stack below the figure's chin.
-  const layers = Math.min(7, stack.count)
-  ctx.save()
-  ctx.translate(seat.x, seat.y)
-  ctx.scale(seat.h / tileHeight, seat.h / tileHeight)
-  ctx.translate(6, -46)
-  ctx.rotate(-0.07)
-  ctx.lineWidth = 1.2
-  ctx.lineJoin = 'round'
-  ctx.strokeStyle = '#576c9b'
-  for (let i = 0; i < layers; i++) {
-    const x = (i % 2) * 1.5, y = -i * 2.2
-    ctx.beginPath()
-    ctx.moveTo(x - 21, y - 3)
-    ctx.lineTo(x - 16, y - 16)
-    ctx.lineTo(x + 22, y - 13)
-    ctx.lineTo(x + 18, y)
-    ctx.closePath()
-    ctx.fillStyle = i === layers - 1 ? '#fcfcff' : '#dce6fa'
-    ctx.fill()
-    ctx.stroke()
+  if (!stack?.count) {
+    drawGraduationFigure(ctx, sprite.sheet, sprite.tile, left, top, w, h)
+    return
   }
-  ctx.translate(((layers - 1) % 2) * 1.5, -(layers - 1) * 2.2)
-  // A blue index tab and the real PR number read as print on the top sheet.
-  ctx.fillStyle = '#3456cf'
-  ctx.fillRect(-15, -12, 5, 5)
-  if (seat.h >= 90 && stack.number) {
-    text(ctx, '#' + stack.number, 3.5, -7.5, 'bold 7.5px ui-monospace, monospace', '#344e86', 'center', 26)
-  } else {
-    ctx.fillRect(-6, -10, 18, 1.8)
-    ctx.fillRect(-7, -6.5, 12, 1.5)
+
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(left, top, w, h)
+  for (const arm of forearms) ctx.rect(left + arm.x * scale, top + elbowY * scale, armWidth * scale, armHeight * scale)
+  ctx.clip('evenodd')
+  drawGraduationFigure(ctx, sprite.sheet, sprite.tile, left, top, w, h)
+  ctx.restore()
+
+  ctx.save()
+  ctx.translate(left, top)
+  ctx.scale(scale, scale)
+  const seed = spriteIndex(seat.person.login), side = seed % 5 < 2 ? -1 : 1
+  const count = Math.min(heldBlocks.length, stack.count)
+  for (let i = count - 1; i >= 0; i--) {
+    const block = heldBlocks[i]
+    ctx.save()
+    const offset = (seed * (i + 1)) % 7 - 3
+    ctx.translate(tileWidth / 2 + side * block.x + offset, block.y + (seed >> i) % 5 - 2)
+    ctx.rotate(side * block.angle + offset * 0.05)
+    const color = i ? 1 + (seed + i) % (blockColors.length - 1) : 0
+    drawPRBlock(ctx, block.w, blockColors[color], i === 0 && h >= 90 ? stack.number : null)
+    ctx.restore()
+  }
+  const tileX = sprite.tile % atlasColumns * tileWidth, tileY = Math.floor(sprite.tile / atlasColumns) * tileHeight
+  for (const arm of forearms) {
+    ctx.save()
+    // Bend the sleeve continuously from its attached elbow, keeping the mitten round.
+    ctx.translate(arm.x, elbowY)
+    const reach = arm.inward * 0.95, lift = 0.74
+    ctx.save()
+    ctx.transform(1, 0, reach, lift, 0, 0)
+    ctx.drawImage(sprite.sheet, tileX + arm.x, tileY + elbowY, armWidth, sleeveHeight, 0, 0, armWidth, sleeveHeight)
+    ctx.restore()
+    ctx.drawImage(sprite.sheet, tileX + arm.x, tileY + elbowY + sleeveHeight, armWidth, armHeight - sleeveHeight,
+      reach * sleeveHeight, lift * sleeveHeight, armWidth, armHeight - sleeveHeight)
+    ctx.restore()
   }
   ctx.restore()
 }
@@ -300,8 +362,7 @@ export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en')
     for (const row of orderedRows) {
       drawPhotoRiser(ctx, row)
       for (const seat of row.seats) {
-        drawPhotoFigure(ctx, seat, seat.index === selectedIndex)
-        drawHeldPapers(ctx, seat, stacks?.[seat.index])
+        drawPhotoFigure(ctx, seat, seat.index === selectedIndex, stacks?.[seat.index])
       }
     }
     if (flat[selectedIndex]) selection(ctx, flat[selectedIndex])
