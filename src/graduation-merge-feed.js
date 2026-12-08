@@ -46,13 +46,12 @@ export function createMergeRoster(contributors) {
   return { authorIndex, ordered }
 }
 
-export function photoPRStacks(contributors, records) {
-  const stacks = contributors.map(() => ({ count: 0, number: null }))
+export function photoPRsByMember(contributors, records) {
+  const byMember = contributors.map(() => [])
   for (const { record, index } of createMergeRoster(contributors).ordered(records)) {
-    stacks[index].count++
-    stacks[index].number = record.number
+    byMember[index].push(record)
   }
-  return stacks
+  return byMember
 }
 
 // All release views share one request and polling timer for merged PRs.

@@ -3,11 +3,13 @@ import { messages } from './locale.js'
 import { languagePicker, rememberLanguage } from './language-picker.js'
 import { graduationLanguage, viewStrings as view } from './graduation-language.js'
 import { sceneMessages } from './graduation-scene-messages.js'
+import { houseMessages } from './graduation-house-messages.js'
 import { siteNavigation } from './site-navigation.js'
 
 const home = import.meta.env.BASE_URL + '?lang=' + graduationLanguage
 const site = messages[graduationLanguage]
 const scene = sceneMessages[graduationLanguage]
+const house = houseMessages[graduationLanguage]
 document.documentElement.lang = graduationLanguage
 
 const tabs = [
@@ -86,7 +88,37 @@ document.querySelector('#app').innerHTML = `
               ${icon('right', 16)}
             </button>
           </div>
-          <div id="photo-view" hidden><canvas id="stage" width="1800" height="1040" aria-label="${view.photoCanvas}">${view.photoCanvas}</canvas></div>
+          <div id="photo-view" hidden>
+            <div class="photo-pr-stage">
+              <canvas id="stage" width="1800" height="1040" tabindex="-1" aria-label="${view.photoCanvas}">${view.photoCanvas}</canvas>
+              <section id="photo-pr-popover" class="photo-pr-popover" role="dialog" aria-labelledby="photo-pr-author" hidden>
+                <header class="photo-pr-heading">
+                  <strong id="photo-pr-author"></strong>
+                  <button type="button" class="soft" id="photo-pr-close" aria-label="${house.close}">${icon('close', 17)}</button>
+                </header>
+                <div class="photo-pr-scroll" id="photo-pr-scroll">
+                  <button type="button" class="photo-pr-first" id="photo-pr-first" aria-haspopup="dialog" aria-controls="graduation-roundtable">
+                    <span class="photo-pr-label">${icon('pull', 16)}${scene.photoFirstPR}</span>
+                    <strong id="photo-pr-number"></strong><span id="photo-pr-title"></span>
+                    <span class="sr-only">${house.roundtable}</span>
+                  </button>
+                  <div id="photo-pr-later" hidden>
+                    <p id="photo-pr-later-label"></p>
+                    <ol id="photo-pr-others" aria-labelledby="photo-pr-later-label"></ol>
+                  </div>
+                </div>
+              </section>
+            </div>
+            <button type="button" class="plaza-delivery photo-pr-summary" id="photo-pr-summary" aria-haspopup="dialog" aria-controls="photo-pr-popover" hidden>
+              ${icon('pull', 21)}
+              <span class="plaza-delivery-copy">
+                <span class="plaza-delivery-meta" id="photo-pr-summary-author"></span>
+                <strong id="photo-pr-summary-title"></strong>
+              </span>
+              <span class="house-record-number" id="photo-pr-summary-more" hidden></span>
+              ${icon('right', 16)}
+            </button>
+          </div>
           <figcaption class="graduation-caption" id="scene-hint" hidden></figcaption>
         </figure>
         <aside id="roster-panel" class="graduation-roster" aria-labelledby="roster-title" hidden>

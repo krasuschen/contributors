@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createMergeFeed, photoPRStacks } from '../src/graduation-merge-feed.js'
+import { createMergeFeed, photoPRsByMember } from '../src/graduation-merge-feed.js'
 
 const release = { repository: 'example/project', tag: '1.0.0', headSha: 'abc' }
 const record = { number: 3, title: 'Release', mergedAt: '2025-01-10', url: 'https://github.com/example/project/pull/3' }
 const nextTurn = () => new Promise(resolve => setImmediate(resolve))
 
-test('class photo seats hold unique authored merges with the most recent real PR on top', () => {
+test('class photo groups the original PR records by author, earliest merge first', () => {
   const contributors = [
     { login: 'alice', githubId: '12', count: 80 }, { login: 'old-snapshot', count: 25 },
     { login: 'shared', githubId: '13', count: 7 }, { login: 'SHARED', githubId: '14', count: 6 },
@@ -16,11 +16,11 @@ test('class photo seats hold unique authored merges with the most recent real PR
   const records = [pr(32, 'old-name', 12), pr(7, 'Alice'), pr(98, 'alice', 12, 1), pr(32, 'old-name', 12),
     pr(4, 'SHARED'), pr(5, 'shared', 14), pr(6, 'alice', 99), pr(8, 'OLD-SNAPSHOT', 77),
     pr(9, 'absent'), pr(10, null), { ...pr(11, 'alice'), mergedAt: null }]
-  assert.deepEqual(photoPRStacks(contributors, records), [
-    { count: 3, number: 32 }, { count: 1, number: 8 }, { count: 0, number: null },
-    { count: 1, number: 5 }, { count: 0, number: null }
-  ])
-  assert.deepEqual(photoPRStacks(contributors, []), contributors.map(() => ({ count: 0, number: null })))
+  const byMember = photoPRsByMember(contributors, records)
+  assert.deepEqual(byMember.map(prs => prs.map(pr => pr.number)), [[98, 7, 32], [8], [], [5], []])
+  assert.equal(byMember[0][0], records[2])
+  assert.equal(byMember[0][2], records[3])
+  assert.deepEqual(photoPRsByMember(contributors, []), contributors.map(() => []))
 })
 
 test('the premiere and cottage share in-flight and complete records, and discard a superseded response', async t => {

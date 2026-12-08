@@ -1,6 +1,7 @@
 import { createPhotoStage } from './graduation-stage.js'
 import { createGraduationPlaza } from './graduation-plaza.js'
-import { photoPRStacks } from './graduation-merge-feed.js'
+import { photoPRsByMember } from './graduation-merge-feed.js'
+import { createPhotoPRPopover } from './graduation-photo-prs.js'
 import { sceneMessages } from './graduation-scene-messages.js'
 import { houseMessages } from './graduation-house-messages.js'
 import { releaseScene, setReleaseDestination } from './graduation-navigation.js'
@@ -11,6 +12,8 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
   const copy = sceneMessages[language]
   const get = id => document.getElementById(id)
   const photoCanvas = get('stage'), plazaCanvas = get('wander-stage')
+  const photoPRs = createPhotoPRPopover({ language, onReview })
+  const photoSummary = get('photo-pr-summary'), summaryMore = get('photo-pr-summary-more')
   const download = get('download'), motion = get('toggle-walk'), aquariumMotion = get('aquarium-toggle-walk')
   const tabs = [...get('scene-tabs').querySelectorAll('[role="tab"]')]
   const modes = [...get('scene-modes').querySelectorAll('button')]
@@ -37,7 +40,7 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
   let activeScene = readScene()
   let communityScene = activeScene === 'photo' ? 'photo' : 'plaza'
   let plaza, photo, snapshot, context
-  let stopPhotoMerges, photoRecords, stacks, photoStatus = 'loading'
+  let stopPhotoMerges, photoRecords, prsByMember, pendingPhotoOpener, photoStatus = 'loading'
   let selected = 0
   let visualMessage = ''
   let visualKind = 'loading'
@@ -50,11 +53,30 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
   }
 
   function drawPhoto() {
-    photo.draw(snapshot.contributors, selected, stacks, photoNote())
+    photo.draw(snapshot.contributors, selected, prsByMember, photoNote())
+    const records = prsByMember?.[selected]
+    photoSummary.hidden = !records?.length
+    if (records?.length) {
+      const [first] = records
+      get('photo-pr-summary-author').textContent = copy.photoPRSummary(snapshot.contributors[selected].login, records.length)
+      get('photo-pr-summary-title').textContent = `#${first.number} · ${first.title}`
+      summaryMore.hidden = records.length < 2
+      summaryMore.textContent = '+' + (records.length - 1).toLocaleString(language)
+    }
     updateHint()
   }
 
+  function openSelectedPRs(opener) {
+    const records = prsByMember?.[selected]
+    if (records?.length) photoPRs.show(snapshot.contributors[selected].login, records, photo.anchor(selected), opener)
+    else photoPRs.hide()
+  }
+
   function syncPhotoFeed(active) {
+    if (!active) {
+      pendingPhotoOpener = undefined
+      photoPRs.hide()
+    }
     if (!active || document.hidden) {
       stopPhotoMerges?.()
       stopPhotoMerges = undefined
@@ -68,12 +90,21 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
     const release = snapshot
     stopPhotoMerges = subscribeMerges(state => {
       if (snapshot !== release || activeScene !== 'photo' || !photo) return
-      if (state.records !== photoRecords) {
+      const refreshPopover = photoPRs.isOpen && photoRecords !== state.records
+      // A partial response can still be missing an earlier merge.
+      if (state.status !== 'ready') {
+        photoRecords = prsByMember = undefined
+        photoPRs.hide()
+      } else if (state.records !== photoRecords) {
         photoRecords = state.records
-        stacks = photoPRStacks(release.contributors, photoRecords)
+        prsByMember = photoPRsByMember(release.contributors, photoRecords)
       }
       photoStatus = state.status
       drawPhoto()
+      if (prsByMember && (pendingPhotoOpener || refreshPopover)) {
+        openSelectedPRs(pendingPhotoOpener)
+        pendingPhotoOpener = undefined
+      }
     })
   }
 
@@ -83,8 +114,8 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
     hint.dataset.gathering = gatheringVisible ? 'active' : ''
     let text = gatheringVisible ? gatheringText : copy.plazaHint + ' ' + note
     if (activeScene === 'photo') {
-      const stack = stacks?.[selected]
-      const detail = photoNote() || (stack ? copy.photoPRCount(snapshot.contributors[selected].login, stack) : '')
+      const records = prsByMember?.[selected]
+      const detail = photoNote() || (records?.length === 0 ? copy.photoNoPRs(snapshot.contributors[selected].login) : '')
       text = [copy.photoHint, detail].filter(Boolean).join(' ')
     }
     if (hint.textContent !== text) hint.textContent = text
@@ -280,8 +311,13 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
     if (!photo) return
     const bounds = photoCanvas.getBoundingClientRect()
     const index = photo.hit((event.clientX - bounds.left) / bounds.width, (event.clientY - bounds.top) / bounds.height)
-    if (index >= 0) onMember(index)
+    if (index >= 0) onMember(index, photoCanvas)
+    else {
+      pendingPhotoOpener = undefined
+      photoPRs.hide()
+    }
   })
+  photoSummary.addEventListener('click', () => openSelectedPRs(photoSummary))
   download.addEventListener('click', async () => {
     if (!photo || download.disabled) return
     const active = photo, tag = snapshot.tag
@@ -304,8 +340,9 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
 
   function clear() {
     syncPhotoFeed(false)
-    photoRecords = stacks = undefined
+    photoRecords = prsByMember = undefined
     photoStatus = 'loading'
+    photoSummary.hidden = true
     plaza?.dispose()
     showDelivery(null)
     deliveryState = undefined
@@ -343,10 +380,21 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
       context = { ...context, releases }
       stories.get('relay')?.show(context)
     },
-    select(index, interactive = false) {
+    select(index, interactive = false, opener) {
+      if (selected !== index) {
+        pendingPhotoOpener = undefined
+        photoPRs.hide()
+      }
       selected = index
       plaza?.select(index)
-      if (activeScene === 'photo' && photo) drawPhoto()
+      if (activeScene === 'photo' && photo) {
+        drawPhoto()
+        if (interactive) {
+          const trigger = opener ?? photoCanvas
+          if (prsByMember) openSelectedPRs(trigger)
+          else pendingPhotoOpener = trigger
+        }
+      }
       for (const story of stories.values()) story.select?.(index, interactive)
     }
   }

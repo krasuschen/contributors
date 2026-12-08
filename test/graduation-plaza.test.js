@@ -186,26 +186,21 @@ test('the numbered PR leaves its walking author’s hand, crests above the stree
   assert.equal(flight.finished, true)
 })
 
-test('ranked seats and the exported PNG show the same loosely cradled PR blocks and partial-data note', async t => {
-  const draws = [], arms = [], blocks = [], labels = [], numbered = [], poses = []
-  let pose = { x: 0, y: 0, angle: 0 }
+test('ranked seats and the exported PNG show one large badge for each contributor’s first merged PR and partial-data note', async t => {
+  const draws = [], arms = [], badges = [], labels = [], numbered = []
   const ctx = new Proxy({
     createLinearGradient: () => ({ addColorStop() {} }),
     createRadialGradient: () => ({ addColorStop() {} }),
     drawImage(image, x, y, w, h) {
       if (w === 144 && h === 168) draws.push([image, x, y, w, h])
-      else arms.push({ image, x, y, h, afterBlocks: blocks.length })
+      else arms.push({ image, x, y, h, afterBadges: badges.length })
     },
-    save() { poses.push({ ...pose }) },
-    restore() { pose = poses.pop() },
-    translate(x, y) { pose.x += x; pose.y += y },
-    rotate(angle) { pose.angle += angle },
     roundRect(x, y, w, h) {
-      if (x === -w / 2 && y === -h / 2) blocks.push({ figure: draws.length - 1, ...pose })
+      if (x === -w / 2 && y === -h / 2) badges.push({ figure: draws.length - 1, w, h })
     },
     fillText(label) {
       labels.push(label)
-      if (label.startsWith('#')) numbered.push([label, blocks.length])
+      if (label.startsWith('#')) numbered.push([label, badges.length])
     }
   }, { get: (obj, key) => obj[key] ?? (() => {}) })
   const canvas = { getContext: () => ctx }
@@ -216,23 +211,21 @@ test('ranked seats and the exported PNG show the same loosely cradled PR blocks 
   const contributors = [{ login: 'claimed', count: 3 }, { login: 'other', count: 1 }, { login: 'zero', count: 1 }]
   const atlas = { spriteFor: login => login === 'claimed' ? { sheet: 'custom', tile: 9 } : { sheet: 'default', tile: 5 } }
   const photo = createPhotoStage(canvas, atlas, { tag: 'v1.0.0', compareUrl: 'https://example.com/compare' })
-  const stacks = [{ count: 200, number: 14412 }, { count: 1, number: 100 }, { count: 0 }]
+  const recordsByMember = [[{ number: 14412 }, { number: 14371 }], [{ number: 100 }], []]
   const note = 'More PRs are being verified.'
-  photo.draw(contributors, -1, stacks, note)
+  photo.draw(contributors, -1, recordsByMember, note)
   const expected = [['custom', 144, 168, 144, 168], ['default', 720, 0, 144, 168], ['default', 720, 0, 144, 168]]
   assert.deepEqual(draws, expected)
-  assert.deepEqual(blocks.map(block => block.figure), [0, 0, 0, 0, 0, 1])
-  const armful = blocks.filter(block => block.figure === 0)
-  assert.ok(new Set(armful.map(block => block.x)).size >= 3)
-  assert.ok(new Set(armful.map(block => block.y)).size >= 2)
-  assert.ok(armful.some(block => block.angle < 0) && armful.some(block => block.angle > 0))
-  const previewBlocks = [...blocks]
-  const expectedNumbers = [['#14412', 5], ['#100', 6]]
+  assert.deepEqual(badges.map(badge => badge.figure), [0, 1])
+  assert.ok(badges.every(({ w, h }) => w >= 65 && h >= 38))
+  assert.deepEqual(labels.filter(label => label === 'PR'), ['PR', 'PR'])
+  const previewBadges = [...badges]
+  const expectedNumbers = [['#14412', 1], ['#100', 2]]
   assert.deepEqual(numbered, expectedNumbers)
   assert.equal(arms.length, 8)
-  for (const [index, sheet, afterBlocks] of [[0, 'custom', 5], [4, 'default', 6]]) {
+  for (const [index, sheet, afterBadges] of [[0, 'custom', 1], [4, 'default', 2]]) {
     const pieces = arms.slice(index, index + 4)
-    assert.ok(pieces.every(piece => piece.image === sheet && piece.afterBlocks === afterBlocks))
+    assert.ok(pieces.every(piece => piece.image === sheet && piece.afterBadges === afterBadges))
     assert.ok(pieces[0].x < pieces[2].x)
     for (const start of [0, 2]) {
       const sleeve = pieces[start], mitten = pieces[start + 1]
@@ -242,17 +235,17 @@ test('ranked seats and the exported PNG show the same loosely cradled PR blocks 
   }
   const previewArms = [...arms]
   assert.ok(labels.includes(note))
-  draws.length = blocks.length = labels.length = numbered.length = arms.length = 0
+  draws.length = badges.length = labels.length = numbered.length = arms.length = 0
   const png = await photo.exportPng()
   assert.equal(png.type, 'image/png')
   assert.deepEqual(draws, expected)
-  assert.deepEqual(blocks, previewBlocks)
+  assert.deepEqual(badges, previewBadges)
   assert.deepEqual(numbered, expectedNumbers)
   assert.deepEqual(arms, previewArms)
   assert.ok(labels.includes(note))
-  blocks.length = labels.length = 0
+  badges.length = labels.length = 0
   photo.draw(contributors)
-  assert.equal(blocks.length, 0)
+  assert.equal(badges.length, 0)
   assert.equal(labels.includes(note), false)
 })
 
@@ -272,12 +265,17 @@ test('class photo keeps each contributor individually visible and selectable as 
   for (const count of [8, 12, 14, 20, 180]) {
     placements.length = prLabels.length = 0
     const people = Array.from({ length: count }, (_, index) => ({ login: `octocat-${index}`, count: count - index }))
-    stage.draw(people, -1, [{ count: 1, number: 14412 }])
+    stage.draw(people, -1, [[{ number: 14412 }, { number: 14413 }]])
     assert.equal(placements.length, count)
-    assert.deepEqual(prLabels, count === 180 ? [] : ['#14412'])
+    assert.deepEqual(prLabels, ['#14412'])
+    assert.equal(stage.anchor(count), null)
     for (const [i, { index, x, y, w, h }] of placements.entries()) {
       assert.ok(x >= 0 && x + w <= canvas.width && y >= 190 && y + h <= canvas.height - 67, `${count} contributors`)
       assert.equal(stage.hit((x + w / 2) / canvas.width, (y + h / 2) / canvas.height), index)
+      const anchor = stage.anchor(index)
+      assert.ok(Math.abs(anchor.x * canvas.width - (x + w / 2)) < 0.01)
+      assert.ok(anchor.y * canvas.height > y + h * 0.6 && anchor.y * canvas.height < y + h * 0.75)
+      assert.equal(stage.hit(anchor.x, anchor.y), index)
       for (const other of placements.slice(i + 1)) {
         assert.ok(x + w <= other.x || x >= other.x + other.w || y + h <= other.y || y >= other.y + other.h, `${count} contributors`)
       }

@@ -179,6 +179,88 @@
 #toggle-walk > span, #aquarium-toggle-walk > span { display: inline-flex; align-items: center; gap: 6px; }
 .graduation-caption { padding: var(--space-3) 4px 0; color: var(--muted); font-size: .8125rem; line-height: 1.5; }
 .graduation-caption[data-gathering="active"] { color: var(--stage-ink); overflow-wrap: anywhere; }
+.photo-pr-stage { position: relative; container-type: inline-size; }
+.photo-pr-popover {
+  --pr-width: min(20rem, 100cqw - 16px);
+  --pr-left: clamp(8px, var(--pr-x) - var(--pr-width) / 2, 100cqw - var(--pr-width) - 8px);
+  --pr-tip: clamp(12px, var(--pr-x) - var(--pr-left), var(--pr-width) - 12px);
+  position: absolute;
+  z-index: 1;
+  left: var(--pr-left);
+  top: calc(var(--pr-y) + 12px);
+  display: flex;
+  flex-direction: column;
+  width: var(--pr-width);
+  max-height: min(21rem, 100% - var(--pr-y) - 20px);
+  padding: var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  box-shadow: var(--shadow-panel);
+  transform-origin: var(--pr-tip) -12px;
+}
+.photo-pr-popover[data-side="above"] {
+  top: auto;
+  bottom: calc(100% - var(--pr-y) + 12px);
+  max-height: min(21rem, var(--pr-y) - 20px);
+  transform-origin: var(--pr-tip) calc(100% + 12px);
+}
+.photo-pr-popover::before {
+  content: '';
+  position: absolute;
+  left: var(--pr-tip);
+  top: -6px;
+  width: 10px;
+  height: 10px;
+  border: solid var(--line-strong);
+  border-width: 1px 0 0 1px;
+  background: var(--panel);
+  transform: translateX(-50%) rotate(45deg);
+}
+.photo-pr-popover[data-side="above"]::before { top: auto; bottom: -6px; transform: translateX(-50%) rotate(225deg); }
+.photo-pr-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 0 0 var(--space-1) var(--space-2); overflow-wrap: anywhere; }
+.photo-pr-heading .soft { min-height: 32px; width: 32px; padding: 0; }
+.photo-pr-scroll { overflow: auto; overscroll-behavior: contain; }
+.photo-pr-first {
+  display: grid;
+  width: 100%;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--accent);
+  color: var(--ink);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.photo-pr-first:hover { border-color: var(--brand); }
+.photo-pr-first:focus-visible { outline-offset: -2px; }
+.photo-pr-label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--type-label); font-weight: 650; }
+#photo-pr-number { font: 700 1.3rem/1.2 var(--font-mono); color: var(--brand); }
+#photo-pr-title { font-size: .9375rem; line-height: 1.4; font-weight: 600; }
+#photo-pr-later-label { padding: var(--space-3) var(--space-2) var(--space-1); color: var(--muted); font-size: var(--type-label); }
+#photo-pr-others { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+#photo-pr-others .house-record { grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); min-height: var(--control-size); padding: var(--space-2); align-items: center; border: 1px solid var(--line); border-radius: var(--radius-control); font-size: .875rem; line-height: 1.35; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: no-preference) {
+  .photo-pr-popover { animation: photo-pr-open 190ms ease-out both; }
+  #photo-pr-others li { animation: photo-pr-rise 220ms ease-out var(--pr-delay) both; }
+}
+@keyframes photo-pr-open { from { opacity: 0; transform: scale(.72); } to { opacity: 1; transform: scale(1); } }
+@keyframes photo-pr-rise { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: translateY(0); } }
+@container (max-width: 36rem) {
+  .photo-pr-popover, .photo-pr-popover[data-side="above"] {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    max-height: min(21rem, 60vh);
+    margin-top: var(--space-2);
+    transform-origin: var(--pr-x) top;
+  }
+  .photo-pr-popover::before { display: none; }
+  .photo-pr-heading .soft { min-height: var(--control-size); width: var(--control-size); }
+  /* Keep the full inline box in view when opening it from the mobile roster. */
+  .photo-pr-popover { animation: none; }
+}
 .plaza-delivery {
   display: flex;
   align-items: center;
@@ -198,6 +280,9 @@
 .plaza-delivery-copy { display: grid; flex: 1; min-width: 0; gap: 2px; }
 .plaza-delivery-meta { color: var(--muted); font-size: var(--type-label); }
 .plaza-delivery-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.photo-pr-summary .plaza-delivery-copy strong { white-space: normal; overflow-wrap: anywhere; color: var(--ink); font-size: 1rem; line-height: 1.4; }
+.photo-pr-summary .plaza-delivery-meta { font-size: .875rem; }
+.photo-pr-summary .house-record-number { min-inline-size: 0; }
 
 .graduation-stage canvas {
   display: block;

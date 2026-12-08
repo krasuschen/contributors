@@ -9,11 +9,18 @@ function scenePage(t, scene) {
       const children = new Set()
       nodes.set(id, Object.assign(new EventTarget(), {
         dataset: {},
+        style: { setProperty() {} },
+        setAttribute() {},
+        focus() { document.activeElement = this },
+        scrollIntoView() {},
         contains: child => children.has(child),
-        append: child => {
-          for (const host of nodes.values()) host._children?.delete(child)
-          children.add(child)
+        append: (...values) => {
+          for (const child of values) {
+            for (const host of nodes.values()) host._children?.delete(child)
+            children.add(child)
+          }
         },
+        replaceChildren(...values) { children.clear(); this.append(...values) },
         _children: children,
         prepend() {},
         before() {}
@@ -38,7 +45,7 @@ function scenePage(t, scene) {
   url.searchParams.set('scene', scene)
   const history = { state: null, pushState(state, _, next) { this.state = state; url.href = next.href } }
   for (const [key, value] of Object.entries({
-    document: Object.assign(new EventTarget(), { getElementById: node }), location: url, history,
+    document: Object.assign(new EventTarget(), { getElementById: node, createElement: tag => node(Symbol(tag)) }), location: url, history,
     matchMedia: () => Object.assign(new EventTarget(), { matches: false })
   })) {
     const previous = Object.getOwnPropertyDescriptor(globalThis, key)
@@ -118,18 +125,41 @@ test('class photo follows the visible release feed and keeps selected PR counts 
     contributors: [{ login: 'ada', count: 8 }, { login: 'lin', count: 5 }] }
   scenes.show({ snapshot, atlas: atlas('default') }, 0)
   const [firstListener] = listeners
-  const pr = number => ({ number, mergedAt: '2025-03-01', author: 'lin' })
-  publish('pending', [pr(21)])
-  assert.ok(labels.includes('#21'))
+  const pr = number => ({ number, title: 'Changes in ' + number, mergedAt: '2025-03-01', author: 'lin' })
+  publish('pending', [pr(22)])
+  assert.ok(!labels.includes('#22'))
   assert.match(hint(), /still being counted/)
-  publish('ready', [pr(21), pr(22)])
-  assert.match(hint(), /@ada · 0 merged PRs$/)
-  scenes.select(1)
-  assert.match(hint(), /@lin · 2 merged PRs · latest merge #22/)
+  assert.equal(node('photo-pr-summary').hidden, true)
+  const trigger = node('lin-row')
+  scenes.select(1, true, trigger)
+  assert.equal(node('photo-pr-popover').hidden, true)
+  publish('ready', [pr(22), pr(21)])
+  assert.equal(node('photo-pr-summary').hidden, false)
+  assert.match(node('photo-pr-summary-author').textContent, /@lin.*2/)
+  assert.equal(node('photo-pr-summary-title').textContent, '#21 · Changes in 21')
+  assert.equal(node('photo-pr-summary-more').textContent, '+1')
+  assert.equal(node('photo-pr-popover').hidden, false)
+  assert.equal(node('photo-pr-first').dataset.number, '21')
+  const [later] = node('photo-pr-others')._children
+  assert.equal([...later._children][0].dataset.number, '22')
+  node('photo-pr-close').dispatchEvent(new Event('click'))
+  assert.equal(document.activeElement, trigger)
   labels.length = 0
   scenes.show({ snapshot, atlas: atlas('claimed') }, 1)
   assert.deepEqual([...listeners], [firstListener])
-  assert.ok(sheets.includes('claimed') && labels.includes('#22'))
+  assert.ok(sheets.includes('claimed') && labels.includes('#21'))
+  assert.ok(!labels.includes('#22'))
+  assert.equal(node('photo-pr-popover').hidden, true)
+  node('photo-pr-summary').dispatchEvent(new Event('click'))
+  assert.equal(node('photo-pr-popover').hidden, false)
+  publish('ready', [pr(22), pr(21), { ...pr(50), mergedAt: '2025-02-01' }])
+  assert.equal(node('photo-pr-first').dataset.number, '50')
+  node('photo-pr-close').dispatchEvent(new Event('click'))
+  assert.equal(document.activeElement, node('photo-pr-summary'))
+  scenes.select(0, true)
+  assert.equal(node('photo-pr-summary').hidden, true)
+  assert.equal(node('photo-pr-popover').hidden, true)
+  assert.match(hint(), /@ada.*0/)
 
   document.hidden = true
   document.dispatchEvent(new Event('visibilitychange'))
@@ -145,7 +175,7 @@ test('class photo follows the visible release feed and keeps selected PR counts 
   assert.match(hint(), /still being counted/)
   assert.ok(!labels.includes('#22'))
   publish('ready', [])
-  assert.match(hint(), /@lin · 0 merged PRs/)
+  assert.match(hint(), /@lin.*0/)
   scenes.clear()
   assert.equal(listeners.size, 0)
 })

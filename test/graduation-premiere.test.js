@@ -82,9 +82,11 @@ test('premiere exposes only delivered tiles and finishes on the real class photo
   assert.equal(stage.recordAt(655, 40), records[1])
   stage.draw(0.4)
   assert.equal(stage.recordAt(94, 100), null)
+  const firstStill = finalStill()
   stage.setRecords([records[0], { ...records[1], author: 'a' }], groups)
   stage.draw(3)
-  assert.ok(finalStill().labels.includes('#3'))
+  assert.notEqual(finalStill(), firstStill)
+  assert.deepEqual(finalStill().labels.filter(label => label.startsWith('#')), ['#1'])
 })
 
 

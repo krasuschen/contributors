@@ -197,64 +197,40 @@ function riser(ctx, row, topWidth) {
   ctx.stroke()
 }
 
-// Foreground first. Each extra block fills a different gap between the two arms.
-const heldBlocks = [
-  { x: 5, y: 115, w: 22, angle: 0.11 },
-  { x: -14, y: 110, w: 18, angle: -0.42 },
-  { x: 18, y: 105, w: 17, angle: 0.37 },
-  { x: 0, y: 100, w: 16, angle: -0.18 },
-  { x: -17, y: 97, w: 13, angle: 0.28 }
-]
+// Coordinates within a 144 × 168 atlas tile. The hands grip the middle of
+// the badge, between its header and number, without covering either label.
+const badgeY = 113
 
-// Toy colors echo the flags over the class photo.
-const blockColors = [
-  ['#bfd1ff', '#627cb4'], ['#c2b5ef', '#8675b5'], ['#ffcfac', '#ad7c69'],
-  ['#a5cbef', '#5f85ae'], ['#fae6bc', '#b2986f']
-]
-
-function drawPRBlock(ctx, w, [face, edge], number) {
-  const h = w * 0.94, left = -w / 2, top = -h / 2, depth = w * 0.24
-  ctx.lineJoin = 'round'
-  ctx.lineWidth = 1
-  ctx.strokeStyle = edge
-  // The exposed side and lit top give each piece the thickness of a toy block.
-  ctx.fillStyle = edge
+function drawFirstPRBadge(ctx, number, login) {
+  const w = 74, h = 46, left = -w / 2, top = -h / 2
+  ctx.save()
+  ctx.translate(tileWidth / 2, badgeY)
+  ctx.rotate((spriteIndex(login) % 7 - 3) * 0.012)
   ctx.beginPath()
-  ctx.moveTo(left, top)
-  ctx.lineTo(left + depth, top - depth)
-  ctx.lineTo(-left + depth, top - depth)
-  ctx.lineTo(-left + depth, -top - depth)
-  ctx.lineTo(-left, -top)
-  ctx.closePath()
+  ctx.roundRect(left + 2, top + 3, w, h, 5)
+  ctx.fillStyle = '#526da8'
   ctx.fill()
   ctx.beginPath()
-  ctx.moveTo(left, top)
-  ctx.lineTo(left + depth, top - depth)
-  ctx.lineTo(-left + depth, top - depth)
-  ctx.lineTo(-left, top)
-  ctx.closePath()
-  ctx.fillStyle = face
+  ctx.roundRect(left, top, w, h, 5)
+  ctx.fillStyle = '#fcfcff'
   ctx.fill()
-  ctx.fillStyle = '#ffffff88'
-  ctx.fill()
-  ctx.beginPath()
-  ctx.roundRect(left, top, w, h, 2)
-  ctx.fillStyle = face
-  ctx.fill()
+  ctx.strokeStyle = '#294484'
+  ctx.lineWidth = 1.6
   ctx.stroke()
-  if (number) {
-    text(ctx, 'PR', 0, -4, 'bold 6px system-ui, sans-serif', '#526aa4', 'center')
-    text(ctx, '#' + number, 0, 4, 'bold 6.5px ui-monospace, monospace', '#283b6c', 'center', w - 2)
-  } else {
-    text(ctx, 'PR', 0, 0, 'bold 8px system-ui, sans-serif', '#38476c', 'center', w - 4)
-  }
+  ctx.beginPath()
+  ctx.roundRect(left, top, w, 22, [5, 5, 0, 0])
+  ctx.fillStyle = '#284fe7'
+  ctx.fill()
+  text(ctx, 'PR', 0, top + 11, 'bold 20px system-ui, sans-serif', '#fff', 'center')
+  text(ctx, '#' + number, 0, 11, 'bold 18px ui-monospace, monospace', '#182b59', 'center', w - 6)
+  ctx.restore()
 }
 
 // Only the outer lower sleeves and hands move. Both come from the contributor's own tile.
 const forearms = [{ x: 22, inward: 1 }, { x: 94, inward: -1 }]
 const elbowY = 99, armWidth = 28, armHeight = 29, sleeveHeight = 12
 
-export function drawPhotoFigure(ctx, seat, selected = false, stack) {
+export function drawPhotoFigure(ctx, seat, selected = false, records) {
   const { x, y, h, sprite } = seat
   const scale = h / tileHeight, w = scale * tileWidth
   const left = x - w / 2, top = y - scale * 165
@@ -266,7 +242,8 @@ export function drawPhotoFigure(ctx, seat, selected = false, stack) {
     ctx.ellipse(x, y - 2, w * 0.38, h * 0.056, 0, 0, Math.PI * 2)
     ctx.stroke()
   }
-  if (!stack?.count) {
+  const firstPR = records?.[0]
+  if (!firstPR) {
     drawGraduationFigure(ctx, sprite.sheet, sprite.tile, left, top, w, h)
     return
   }
@@ -282,18 +259,7 @@ export function drawPhotoFigure(ctx, seat, selected = false, stack) {
   ctx.save()
   ctx.translate(left, top)
   ctx.scale(scale, scale)
-  const seed = spriteIndex(seat.person.login), side = seed % 5 < 2 ? -1 : 1
-  const count = Math.min(heldBlocks.length, stack.count)
-  for (let i = count - 1; i >= 0; i--) {
-    const block = heldBlocks[i]
-    ctx.save()
-    const offset = (seed * (i + 1)) % 7 - 3
-    ctx.translate(tileWidth / 2 + side * block.x + offset, block.y + (seed >> i) % 5 - 2)
-    ctx.rotate(side * block.angle + offset * 0.05)
-    const color = i ? 1 + (seed + i) % (blockColors.length - 1) : 0
-    drawPRBlock(ctx, block.w, blockColors[color], i === 0 && h >= 90 ? stack.number : null)
-    ctx.restore()
-  }
+  drawFirstPRBadge(ctx, firstPR.number, seat.person.login)
   const tileX = sprite.tile % atlasColumns * tileWidth, tileY = Math.floor(sprite.tile / atlasColumns) * tileHeight
   for (const arm of forearms) {
     ctx.save()
@@ -351,7 +317,7 @@ export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en')
   let source = []
   let rows = []
   let flat = []
-  let stacks, note
+  let memberPRs, note
   let totals = copy.totals(0, 0)
   function paint(target, selectedIndex, download) {
     const ctx = target.getContext('2d')
@@ -362,7 +328,7 @@ export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en')
     for (const row of orderedRows) {
       drawPhotoRiser(ctx, row)
       for (const seat of row.seats) {
-        drawPhotoFigure(ctx, seat, seat.index === selectedIndex, stacks?.[seat.index])
+        drawPhotoFigure(ctx, seat, seat.index === selectedIndex, memberPRs?.[seat.index])
       }
     }
     if (flat[selectedIndex]) selection(ctx, flat[selectedIndex])
@@ -379,8 +345,8 @@ export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en')
     text(ctx, attribution, width - 46, 1008, '19px Menlo, monospace', '#384b5c', 'right', 800)
     ctx.restore()
   }
-  function draw(contributors, selectedIndex = -1, prStacks, prNote = '') {
-    stacks = prStacks
+  function draw(contributors, selectedIndex = -1, recordsByMember, prNote = '') {
+    memberPRs = recordsByMember
     note = prNote
     if (source !== contributors) {
       source = contributors
@@ -389,6 +355,11 @@ export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en')
       totals = copy.totals(source.length, source.reduce((sum, person) => sum + person.count, 0))
     }
     paint(canvas, selectedIndex, false)
+  }
+  function anchor(index) {
+    const seat = flat[index]
+    if (!seat) return null
+    return { x: seat.x / width, y: (seat.y + (badgeY - 165) * seat.h / tileHeight) / height }
   }
   function hit(normalizedX, normalizedY) {
     const x = normalizedX * width
@@ -411,5 +382,5 @@ export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en')
       output.toBlob(blob => blob ? resolve(blob) : reject(new Error(copy.exportError)), 'image/png')
     })
   }
-  return { draw, hit, exportPng }
+  return { draw, hit, anchor, exportPng }
 }
