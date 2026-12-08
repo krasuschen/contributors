@@ -24,10 +24,13 @@ export function createPhotoPRPopover({ language, onReview }) {
       return
     }
     if (author === login && records === next) return
-    if (author !== login) hide()
+    if (author !== login) {
+      hide()
+      list.scrollTop = 0
+    }
     author = login
     records = next
-    get('photo-pr-author').textContent = copy.photoPRSummary(login)
+    get('photo-pr-author').textContent = copy.photoPRSummary(login, next.length)
     const focused = list.contains(document.activeElement) && document.activeElement.dataset.number
     const buttons = next.map(pr => {
       const button = document.createElement('button')
@@ -58,6 +61,7 @@ export function createPhotoPRPopover({ language, onReview }) {
     panel.dataset.open = 'true'
     panel.setAttribute('role', 'dialog')
     close.hidden = false
+    list.scrollTop = 0
     list.firstElementChild.focus({ preventScroll: true })
     panel.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
   }

@@ -1,5 +1,6 @@
 import { sceneMessages } from './graduation-scene-messages.js'
 import { drawHeldPRBlocks, frontBlockY } from './graduation-photo-blocks.js'
+import { containsFloorBlock, drawFloorPile, floorPRBlocks } from './graduation-photo-piles.js'
 
 // Coordinates describe the entire photograph, independent of its display size.
 const width = 1800
@@ -327,6 +328,7 @@ export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en')
   let source = []
   let rows = []
   let flat = []
+  let piles = []
   let memberPRs, note
   let totals = copy.totals(0, 0)
   function paint(target, selectedIndex, download) {
@@ -339,6 +341,15 @@ export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en')
       drawPhotoRiser(ctx, row)
       for (const seat of row.seats) {
         drawPhotoFigure(ctx, seat, seat.index === selectedIndex, memberPRs?.[seat.index])
+        const pile = piles[seat.index]
+        if (pile?.length) {
+          const scale = seat.h / tileHeight
+          ctx.save()
+          ctx.translate(seat.x - tileWidth / 2 * scale, seat.y - 165 * scale)
+          ctx.scale(scale, scale)
+          drawFloorPile(ctx, pile)
+          ctx.restore()
+        }
       }
     }
     if (flat[selectedIndex]) selection(ctx, flat[selectedIndex])
@@ -356,13 +367,17 @@ export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en')
     ctx.restore()
   }
   function draw(contributors, selectedIndex = -1, recordsByMember, prNote = '') {
-    memberPRs = recordsByMember
+    const rosterChanged = source !== contributors
     note = prNote
-    if (source !== contributors) {
+    if (rosterChanged) {
       source = contributors
       rows = arrangePhotoSeats(source, atlas)
       flat = rows.flatMap(row => row.seats)
       totals = copy.totals(source.length, source.reduce((sum, person) => sum + person.count, 0))
+    }
+    if (rosterChanged || memberPRs !== recordsByMember) {
+      memberPRs = recordsByMember
+      piles = flat.map(seat => floorPRBlocks(memberPRs?.[seat.index], spriteIndex(seat.person.login)))
     }
     paint(canvas, selectedIndex, false)
   }
@@ -379,6 +394,9 @@ export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en')
       const w = h * tileWidth / tileHeight
       const top = seat.y - h * (165 / 168)
       if (Math.abs(x - seat.x) <= w * 0.31 && y >= top + 0.016 * h && y <= seat.y + 0.012 * h) return seat.index
+      const localX = (x - seat.x) * tileHeight / h + tileWidth / 2
+      const localY = (y - top) * tileHeight / h
+      if (containsFloorBlock(piles[seat.index], localX, localY)) return seat.index
     }
     return -1
   }

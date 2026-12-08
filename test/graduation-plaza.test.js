@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createGraduationPlaza } from '../src/graduation-plaza.js'
-import { createPhotoStage } from '../src/graduation-stage.js'
+import { createPhotoStage, spriteIndex } from '../src/graduation-stage.js'
+import { floorPRBlocks } from '../src/graduation-photo-piles.js'
 import { tossPullRequest } from '../src/graduation-delivery-art.js'
 
 test('wandering plaza delivers PRs, gathers their participants and releases its animation when paused, hidden or disposed', async t => {
@@ -186,7 +187,7 @@ test('the numbered PR leaves its walking author’s hand, crests above the stree
   assert.equal(flight.finished, true)
 })
 
-test('the photo and PNG show each figure holding up to two blue and white PR blocks between their arms', async t => {
+test('the photo and PNG keep blue and white PR blocks between the claimed figure’s arms', async t => {
   const draws = [], arms = [], blocks = [], labels = []
   let paint = {}
   const saved = []
@@ -226,7 +227,7 @@ test('the photo and PNG show each figure holding up to two blue and white PR blo
   const atlas = { spriteFor: login => login === 'claimed' ? { sheet: custom, tile: 9 } : { sheet: 'default', tile: 5 } }
   const photo = createPhotoStage(canvas, atlas, { tag: 'v1.0.0', compareUrl: 'https://example.com/compare' })
   // Newest first. An older PR can have a higher number.
-  const prolific = [14412, 14527, 14533, 14371]
+  const prolific = [14412, 14527]
   const recordsByMember = [prolific.map(number => ({ number })), [{ number: 100 }], []]
   const note = 'More PRs are being verified.'
   photo.draw(contributors, -1, recordsByMember, note)
@@ -266,16 +267,72 @@ test('the photo and PNG show each figure holding up to two blue and white PR blo
   assert.deepEqual([output.width, output.height], [3600, 2080])
   assert.deepEqual(arms, previewArms)
   assert.ok(labels.includes(note))
-  blocks.length = labels.length = 0
-  photo.draw(contributors, -1, [recordsByMember[0].slice(0, 2)])
-  assert.equal(blocks.length, 2)
-  blocks.length = draws.length = arms.length = 0
+  blocks.length = draws.length = arms.length = labels.length = 0
   photo.draw(contributors)
   assert.equal(blocks.length, 0)
   assert.deepEqual(draws, expected)
   assert.equal(arms.length, 0)
   assert.equal(labels.includes(note), false)
   assert.deepEqual(readTile.mock.calls.map(call => call.arguments), [[144, 269, 144, 30]])
+})
+
+test('each contributor carries the latest five PRs and owns every remaining block at their feet', async t => {
+  const totals = [80, 6, 5, 2, 1, 0]
+  const people = totals.map((count, index) => ({ login: 'person' + index, count }))
+  const records = totals.map((count, index) => Array.from({ length: count }, (_, i) => ({ number: 1000 * (index + 1) - i })))
+  const figures = new Map(), labels = new Map()
+  let center
+  const ctx = new Proxy({
+    createLinearGradient: () => ({ addColorStop() {} }),
+    createRadialGradient: () => ({ addColorStop() {} }),
+    translate(x, y) { center = { x, y } },
+    drawImage(image, sx, sy, sw, sh, x, y, w, h) {
+      if (sw === 144 && sh === 168) figures.set(image.index, { x, y, w, h })
+    },
+    fillText(text) {
+      if (!text.startsWith('#')) return
+      const number = Number(text.slice(1))
+      assert.ok(!labels.has(number), 'each PR gets one block')
+      labels.set(number, center)
+    }
+  }, { get: (obj, key) => obj[key] ?? (() => {}) })
+  const canvas = { getContext: () => ctx }
+  const doc = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: {
+    createElement: () => ({ ...canvas, toBlob: (callback, type) => callback(new Blob([], { type })) })
+  } })
+  t.after(() => doc ? Object.defineProperty(globalThis, 'document', doc) : delete globalThis.document)
+  const atlas = { spriteFor: (_, index) => ({ sheet: { index }, tile: 0 }) }
+  const stage = createPhotoStage(canvas, atlas, { tag: 'v1.0.0', compareUrl: 'https://example.com/compare' })
+  stage.draw(people, -1, records)
+  assert.equal(figures.size, people.length)
+  assert.deepEqual([...labels.keys()].toSorted(), records.flat().map(pr => pr.number).toSorted())
+
+  const edgeHits = []
+  for (const [index, prs] of records.entries()) {
+    const { x, y, w, h } = figures.get(index)
+    for (const { number } of prs.slice(0, 5)) {
+      const held = labels.get(number)
+      assert.ok(held.x > 0 && held.x < 144 && held.y > 84 && held.y < 135, 'held against the torso')
+    }
+    const pile = floorPRBlocks(prs, spriteIndex(people[index].login))
+    assert.deepEqual(pile.map(block => block.record.number).toSorted(), prs.slice(5).map(pr => pr.number).toSorted())
+    assert.equal(new Set(pile.map(block => block.x + ',' + block.y)).size, pile.length)
+    for (const { x: localX, y: localY, record } of pile) {
+      assert.deepEqual(labels.get(record.number), { x: localX, y: localY })
+      const hit = [(x + localX * w / 144) / canvas.width, (y + localY * h / 168) / canvas.height]
+      assert.equal(stage.hit(...hit), index)
+      if (localX < 20 || localX > 124) edgeHits.push(hit)
+    }
+  }
+  const preview = new Map(labels)
+  labels.clear()
+  await stage.exportPng()
+  assert.deepEqual(labels, preview)
+  labels.clear()
+  stage.draw(people)
+  assert.ok(edgeHits.length)
+  assert.ok(edgeHits.every(hit => stage.hit(...hit) === -1))
 })
 
 test('class photo keeps each contributor individually visible and selectable as the class grows', () => {

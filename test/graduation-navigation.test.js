@@ -93,7 +93,7 @@ test('older scene links select the grouped views, and mode changes preserve rele
   assert.equal(plaza.getAttribute('aria-pressed'), 'true')
 })
 
-test('class photo shows the two latest verified PRs and keeps the selection across costume redraws', t => {
+test('class photo lists every verified PR newest first and keeps the selection across costume redraws', t => {
   const { node } = scenePage(t, 'photo')
   const labels = [], sheets = []
   const gradient = () => ({ addColorStop() {} })
@@ -130,22 +130,25 @@ test('class photo shows the two latest verified PRs and keeps the selection acro
   const pr = number => ({ number, title: 'Changes in ' + number, mergedAt: '2025-03-01', author: 'lin' })
   publish('pending', [pr(22)])
   assert.ok(!labels.includes('#22'))
-  assert.match(hint(), /Checking recent merges/)
+  assert.match(hint(), /Checking merged PRs/)
   const panel = node('photo-pr-popover'), rows = () => [...node('photo-pr-records')._children]
   assert.equal(panel.hidden, true)
   const trigger = node('lin-row')
   scenes.select(1, true, trigger)
   assert.equal(panel.hidden, true)
-  publish('ready', [pr(22), pr(21), { ...pr(50), mergedAt: '2025-02-01' }])
+  publish('ready', [pr(22), pr(21), pr(20), pr(18), pr(17), { ...pr(50), mergedAt: '2025-02-01' }])
   assert.equal(panel.hidden, false)
   assert.equal(panel.dataset.open, 'true')
-  assert.match(node('photo-pr-author').textContent, /@lin/)
-  assert.deepEqual(rows().map(row => row.dataset.number), ['22', '21'])
-  const [latest, second] = rows()
+  assert.match(node('photo-pr-author').textContent, /@lin.*6 merged PRs/)
+  assert.deepEqual(rows().map(row => row.dataset.number), ['22', '21', '20', '18', '17', '50'])
+  const originalRows = rows()
+  const [latest, second] = originalRows
+  const oldest = originalRows.at(-1)
   assert.equal([...latest._children][1], 'Changes in 22')
   latest.dispatchEvent(new Event('click'))
   second.dispatchEvent(new Event('click'))
-  assert.deepEqual(reviews, [[22, latest], [21, second]])
+  oldest.dispatchEvent(new Event('click'))
+  assert.deepEqual(reviews, [[22, latest], [21, second], [50, oldest]])
   node('photo-pr-close').dispatchEvent(new Event('click'))
   assert.equal(document.activeElement, trigger)
   labels.length = 0
@@ -153,10 +156,10 @@ test('class photo shows the two latest verified PRs and keeps the selection acro
   assert.deepEqual([...listeners], [firstListener])
   assert.ok(sheets.includes('claimed'))
   assert.equal(panel.dataset.open, 'false')
-  assert.deepEqual(rows(), [latest, second])
-  second.focus()
+  assert.deepEqual(rows(), originalRows)
+  oldest.focus()
   publish('ready', [pr(22), pr(21), { ...pr(19), mergedAt: '2025-04-01' }])
-  assert.deepEqual(rows().map(row => row.dataset.number), ['19', '22'])
+  assert.deepEqual(rows().map(row => row.dataset.number), ['19', '22', '21'])
   assert.equal(document.activeElement, rows()[0])
   scenes.select(0, true)
   assert.equal(panel.hidden, true)
@@ -173,7 +176,7 @@ test('class photo shows the two latest verified PRs and keeps the selection acro
   labels.length = 0
   scenes.show({ snapshot: { ...snapshot, tag: '1.1.0' }, atlas: atlas('claimed') }, 1)
   previousReleaseListener({ status: 'ready', records: [pr(22)] })
-  assert.match(hint(), /Checking recent merges/)
+  assert.match(hint(), /Checking merged PRs/)
   assert.ok(!labels.includes('#22'))
   publish('ready', [])
   assert.match(hint(), /@lin.*0/)

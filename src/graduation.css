@@ -225,7 +225,7 @@
 .photo-pr-popover[data-open="true"][data-side="above"]::before { top: auto; bottom: -6px; transform: translateX(-50%) rotate(225deg); }
 .photo-pr-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 0 0 var(--space-1) var(--space-2); overflow-wrap: anywhere; }
 .photo-pr-heading .soft { min-height: 32px; width: 32px; padding: 0; }
-#photo-pr-records { overflow: auto; }
+#photo-pr-records { max-height: min(18rem, 55vh); overflow: auto; }
 #photo-pr-records .house-record { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); min-height: var(--control-size); padding: var(--space-2); align-items: center; border-top: 1px solid var(--line); font-size: .9375rem; line-height: 1.4; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: no-preference) {
   .photo-pr-popover[data-open="true"] { animation: photo-pr-open 190ms ease-out; }

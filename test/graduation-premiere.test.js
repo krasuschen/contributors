@@ -83,12 +83,12 @@ test('premiere exposes only delivered tiles and finishes on the real class photo
   stage.draw(0.4)
   assert.equal(stage.recordAt(94, 100), null)
   const firstStill = finalStill()
-  stage.setRecords([records[0], { ...records[1], author: 'a' }, { number: 2, author: 'a', mergedAt: '2025-03-03' }], [
-    groups[0], { ...groups[1], end: 3 }
-  ])
+  const refreshedPRs = Array.from({ length: 7 }, (_, i) => ({ number: i + 10, author: 'a', mergedAt: `2025-03-0${i + 1}` }))
+  stage.setRecords(refreshedPRs, [groups[0], { ...groups[1], end: refreshedPRs.length }])
   stage.draw(3)
   assert.notEqual(finalStill(), firstStill)
-  assert.deepEqual(finalStill().labels.filter(label => label.startsWith('#')), ['#3', '#2'])
+  assert.deepEqual(finalStill().labels.filter(label => label.startsWith('#')).toSorted(),
+    refreshedPRs.map(pr => '#' + pr.number).toSorted())
 })
 
 
