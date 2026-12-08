@@ -5,7 +5,6 @@ import { graduationLanguage } from './graduation-language.js'
 import { graduationReleaseMessages } from './graduation-release-messages.js'
 import { createGraduationScenes } from './graduation-scenes.js'
 import { createGraduationHouse } from './graduation-house.js'
-import { drawPortrait } from './graduation-stage.js'
 import { createMergeFeed } from './graduation-merge-feed.js'
 import { linkedReviewNumber, reviewLink } from './graduation-roundtable-data.js'
 import { messages as siteMessages } from './locale.js'
@@ -17,7 +16,6 @@ import { isGraduationTag } from './graduation-releases.js'
 
 const messages = graduationReleaseMessages(graduationLanguage)
 const get = id => document.getElementById(id)
-const portrait = document.querySelector('.portrait')
 const roster = document.querySelector('.graduation-roster')
 const selection = document.querySelector('.graduation-selection')
 const list = get('list')
@@ -115,6 +113,7 @@ const scenes = createGraduationScenes({
 
 const assetBase = new URL('./', document.baseURI).href
 const brandLogo = document.querySelector('.brand img')
+const brandReady = brandLogo.decode().catch(() => null)
 const claimsUrl = new URL('/api/claims', document.baseURI)
 let directory
 let pending
@@ -174,7 +173,6 @@ function selectMember(index, locate = false, interactive = false, opener) {
   get('name').textContent = `@${member.login}`
   get('position').textContent = messages.position(member.count, ranks[index], ties.get(member.count) > 1)
   get('commit').href = member.url
-  if (atlas) drawPortrait(portrait, atlas.spriteFor(member.login, index, member.githubId))
 
   if (locate && search.value) {
     search.value = ''
@@ -276,7 +274,6 @@ function showRoster(data, entry) {
   }
   renderedLooks = undefined
   atlas = undefined
-  portrait.getContext('2d')?.clearRect(0, 0, portrait.width, portrait.height)
   snapshot = data
   house.setRelease(data)
   const { base, contributors } = data
@@ -304,7 +301,6 @@ function showRoster(data, entry) {
   if (contributors.length) selectMember(selected)
   photoPanel.hidden = false
   photoPanel.removeAttribute('data-loading')
-  scenes.setVisual(messages.drawing, 'loading')
   for (const id of ['release-credit', 'compare']) get(id).hidden = false
 }
 
@@ -327,35 +323,36 @@ function setStatus(message, kind = 'notice', action = null) {
 
 function loadAtlas() {
   atlasJob ??= import('./graduation-atlas.js').then(async ({ createGraduationAtlas, createClaimedAtlas }) => {
-    const [fallback] = await Promise.all([
-      createGraduationAtlas(assetBase).catch(() => null), brandLogo.decode().catch(() => null)
-    ])
+    const fallback = await createGraduationAtlas(assetBase).catch(() => null)
     return { fallback, createClaimedAtlas }
   }).catch(() => ({ fallback: null }))
   return atlasJob
 }
 
-async function paintPhoto(job, published) {
-  const { fallback, createClaimedAtlas } = await loadAtlas()
-  if (pending !== job) return
-  if (!fallback) {
-    atlas = null
-    scenes.setVisual(messages.cannotDraw, 'error')
-    return
-  }
-  function renderAtlas(next, looks) {
+async function paintScenes(job, published) {
+  function renderAtlas(next, looks, fallback) {
     atlas = next
     renderedLooks = looks
     try {
       scenes.show({ snapshot, atlas, logo: brandLogo, releases: directory.releases, claims, defaultAtlas: fallback, assetBase }, selected)
-      const member = snapshot.contributors[selected]
-      if (member) drawPortrait(portrait, atlas.spriteFor(member.login, selected, member.githubId))
     } catch {
       scenes.clear()
       atlas = null
       renderedLooks = undefined
       scenes.setVisual(messages.cannotDraw, 'error')
     }
+  }
+
+  // The brick wall can be drawn and downloaded as soon as its logo is ready.
+  const atlasReady = loadAtlas()
+  await brandReady
+  if (pending !== job) return
+  if (!atlas) renderAtlas(undefined)
+  const { fallback, createClaimedAtlas } = await atlasReady
+  if (pending !== job) return
+  if (!fallback) {
+    renderAtlas(null)
+    return
   }
 
   async function drawWith(index) {
@@ -369,12 +366,12 @@ async function paintPhoto(job, published) {
       .catch(() => null)
     if (pending !== job) return
     claims = index
-    renderAtlas(next || fallback, next ? looks : undefined)
+    renderAtlas(next || fallback, next ? looks : undefined, fallback)
   }
 
   // The prepared sheet gives visitors a complete first frame before optional
   // published outfits fetch model files and start the personalized renderer.
-  if (!atlas) renderAtlas(fallback, JSON.stringify(snapshot.contributors.map(() => null)))
+  if (!atlas) renderAtlas(fallback, JSON.stringify(snapshot.contributors.map(() => null)), fallback)
   const publishedClaims = await published
   if (pending === job) await drawWith(publishedClaims || claims)
 }
@@ -487,9 +484,9 @@ async function selectFromUrl({ reuseSnapshot = false, reviewOpener } = {}) {
       setStatus('')
     }
     openLinkedReview(result.entry, reviewOpener)
-    await paintPhoto(job, published)
+    await paintScenes(job, published)
     if (pending !== job) return
-    setStatus(atlas?.simplified ? messages.simplified : '')
+    setStatus(atlas?.simplified ? messages.simplified : '', 'figures')
   } catch {
     if (pending !== job) return
     const tag = versionLabel(entry.tag)

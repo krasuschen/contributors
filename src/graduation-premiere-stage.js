@@ -329,7 +329,7 @@ export function createPremiereStage(canvas, { snapshot, atlas, defaultAtlas = at
       if (!photo) {
         photo = drawingSurface()
         const prsByMember = photoPRsByMember(snapshot.contributors, ordered)
-        createPhotoStage(photo, atlas, snapshot, logo, language).draw(snapshot.contributors, -1, prsByMember)
+        createPhotoStage(photo, snapshot, logo, language).draw(snapshot.contributors, -1, prsByMember)
       }
       ctx.globalAlpha = (fraction - .55) / .45
       ctx.drawImage(photo, 0, 0, width, height)

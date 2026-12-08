@@ -15,12 +15,11 @@ const dictionaries = {
       compare: 'Commit diff on GitHub',
       method: ({ base, tag, totalCommits, botCommits, unattributedCommits }) => {
         const range = base === null ? `Through the first release (${tag})` : `From ${base} to ${tag}`
-        return `${range}, GitHub recorded ${count(totalCommits, 'commit')} (${number(botCommits)} by bots, ${number(unattributedCommits)} with no linked account). Contributors with the most commits stand at the front center. The remaining places fill outward, then toward the back.`
+        return `${range}, GitHub recorded ${count(totalCommits, 'commit')} (${number(botCommits)} by bots, ${number(unattributedCommits)} with no linked account). Bricks are placed in descending commit order, from the center of the bottom row outward and then up the wall.`
       },
       retry: 'Try again',
-      drawing: 'Loading figures…',
-      cannotDraw: 'This browser cannot draw the figures. You can still explore commits in the roster.',
-      simplified: 'This browser is showing the 2D class photo.',
+      cannotDraw: 'This browser cannot draw the scene. You can still explore commits in the roster.',
+      simplified: 'This browser is using 2D figures.',
       chooseRelease: 'Choose a release',
       followLatest: tag => `Latest (${tag})`,
       year: year => String(year),
@@ -53,12 +52,11 @@ const dictionaries = {
       compare: '在 GitHub 查看提交差异',
       method: ({ base, tag, totalCommits, botCommits, unattributedCommits }) => {
         const range = base === null ? `截至首个版本 ${tag}` : `从 ${base} 到 ${tag}`
-        return `${range}，共 ${number(totalCommits)} 条提交，其中 ${number(botCommits)} 条来自机器人，${number(unattributedCommits)} 条未关联到个人账号。按本版提交数降序，从前排中央向两侧、再向后排安排站位。`
+        return `${range}，共 ${number(totalCommits)} 条提交，其中 ${number(botCommits)} 条来自机器人，${number(unattributedCommits)} 条未关联到个人账号。署名砖按本版提交数降序，从底排中央向两侧排列，排满后再往上砌。`
       },
       retry: '重新加载',
-      drawing: '正在加载公仔…',
-      cannotDraw: '当前浏览器无法绘制公仔，可在名册中查看提交记录。',
-      simplified: '当前浏览器使用二维公仔合影。',
+      cannotDraw: '当前浏览器无法绘制此场景，可在名册中查看提交记录。',
+      simplified: '当前浏览器以二维形式展示公仔。',
       chooseRelease: '选择版本',
       followLatest: tag => `最新版本（${tag}）`,
       year: year => `${year} 年`,
@@ -91,12 +89,11 @@ const dictionaries = {
       compare: 'GitHub で差分を見る',
       method: ({ base, tag, totalCommits, botCommits, unattributedCommits }) => {
         const range = base === null ? `最初のリリース ${tag} まで` : `${base} から ${tag} まで`
-        return `${range}のコミットは計${number(totalCommits)}件です。うち${number(botCommits)}件はボットによるもので、${number(unattributedCommits)}件は個人のアカウントに紐づいていません。コミット数が多い順に、最前列の中央から両端へ、続いて後ろの列へと並びます。`
+        return `${range}のコミットは計${number(totalCommits)}件です。うち${number(botCommits)}件はボットによるもので、${number(unattributedCommits)}件は個人のアカウントに紐づいていません。レンガはコミット数の多い順に、最下段の中央から両端へ並び、段が埋まると一段上に続きます。`
       },
       retry: '再読み込み',
-      drawing: 'フィギュアを読み込んでいます…',
-      cannotDraw: 'このブラウザではフィギュアを描画できません。コミット履歴は名簿から確認できます。',
-      simplified: 'このブラウザでは集合写真を2Dで表示しています。',
+      cannotDraw: 'このブラウザではこのシーンを描画できません。コミット履歴は名簿から確認できます。',
+      simplified: 'このブラウザではフィギュアを2Dで表示しています。',
       chooseRelease: 'リリースを選ぶ',
       followLatest: tag => `最新（${tag}）`,
       year: year => `${year}年`,

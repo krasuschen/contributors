@@ -8,10 +8,10 @@ const viewMessages = {
     community: 'People', plaza: 'Plaza',
     roster: 'Contributors',
     plazaCanvas: 'Plaza with roaming contributors. Select someone in the roster to find their figure.',
-    photoCanvas: 'Class photo arranged by commit count. Use the roster to find a contributor.',
+    photoCanvas: 'A wall of contributor bricks ranked by commit count. Choose a name in the roster to locate its brick.',
     commit: 'View commit', search: 'Find a GitHub handle', rank: 'Rank / handle', commits: 'Commits',
     rosterLabel: 'Contributors ranked by commit count', seating: 'How we count commits',
-    attribution: 'Each commit, including merge commits, counts toward its primary GitHub author. Reviews, issues and co-author credits are outside this ranking. Contributors with equal counts share a rank and are seated by username.',
+    attribution: 'Each commit, including merge commits, counts toward its primary GitHub author. Reviews, issues and co-author credits are outside this ranking. Contributors with equal counts share a rank and are ordered by username.',
     notes: 'Release notes', archive: 'GitHub archive'
   },
   'zh-CN': {
@@ -19,10 +19,10 @@ const viewMessages = {
     community: '贡献者', plaza: '广场',
     roster: '贡献者名单',
     plazaCanvas: '贡献者在广场中游走。可通过名单定位对应公仔。',
-    photoCanvas: '按提交数排位的版本合影。可通过名单定位贡献者。',
+    photoCanvas: '每位贡献者对应一块署名砖，按提交数排位。可从名单中选择贡献者，定位对应的砖块。',
     commit: '查看提交', search: '搜索 GitHub 用户名', rank: '名次 / 用户名', commits: '提交数',
     rosterLabel: '按提交数排序的贡献者', seating: '提交统计规则',
-    attribution: '提交按 GitHub 主作者计数，包含合并提交。仅通过评审、Issue 或共同署名参与的贡献不计入此排名。同数并列，组内按用户名安排座位。',
+    attribution: '提交按 GitHub 主作者计数，包含合并提交。仅通过评审、Issue 或共同署名参与的贡献不计入此排名。同数并列，组内按用户名排序。',
     notes: '发布说明', archive: 'GitHub 版本列表'
   },
   ja: {
@@ -30,7 +30,7 @@ const viewMessages = {
     community: '参加者', plaza: '広場',
     roster: '参加者一覧',
     plazaCanvas: 'コントリビューターが歩き回る広場。名簿からフィギュアを探せます。',
-    photoCanvas: 'コミット数順に並んだ集合写真。名簿からコントリビューターを探せます。',
+    photoCanvas: 'コントリビューターの名前を刻んだレンガがコミット数順に並んでいます。名簿で名前を選ぶと、その人のレンガを確認できます。',
     commit: 'コミットを見る', search: 'GitHub ユーザー名で検索', rank: '順位 / ユーザー名', commits: 'コミット数',
     rosterLabel: 'コミット数順のコントリビューター', seating: 'コミットの集計方法',
     attribution: 'マージコミットを含め、各コミットを GitHub 上の主著者に集計します。レビュー、Issue、共同著者としての参加は集計の対象外です。コミット数が同じ場合は同順位となり、ユーザー名順に並びます。',

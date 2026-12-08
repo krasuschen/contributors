@@ -1,5 +1,6 @@
 import { sceneMessages } from './graduation-scene-messages.js'
-import { drawPRBricks, frontBrickY } from './graduation-photo-bricks.js'
+import { drawContributorBrick, drawWallFooting } from './graduation-photo-bricks.js'
+import { arrangePhotoBricks } from './graduation-brick-layout.js'
 
 // Coordinates describe the entire photograph, independent of its display size.
 const width = 1800
@@ -198,37 +199,7 @@ function riser(ctx, row, topWidth) {
   ctx.stroke()
 }
 
-const neutralHands = [{ x: 42, y: 118, side: 1 }, { x: 102, y: 118, side: -1 }]
-const handPositions = new WeakMap()
-
-// Each outfit has a different arm span. Follow the bottom silhouette inwards
-// from each edge until the rounded hand ends and a gap or the torso begins.
-function carryingHands({ sheet, tile }) {
-  if (!sheet.getContext) return neutralHands
-  if (!handPositions.has(sheet)) handPositions.set(sheet, new Map())
-  const tiles = handPositions.get(sheet)
-  if (tiles.has(tile)) return tiles.get(tile)
-  const scanY = 101, rows = 30
-  const tileX = tile % atlasColumns * tileWidth, tileY = Math.floor(tile / atlasColumns) * tileHeight
-  const pixels = sheet.getContext('2d').getImageData(tileX, tileY + scanY, tileWidth, rows).data
-  const hands = neutralHands.map(hand => {
-    let lowest = -1, first, last
-    for (let edge = 22; edge <= 55; edge++) {
-      const x = hand.side === 1 ? edge : tileWidth - 1 - edge
-      let y = rows - 1
-      while (y >= 0 && pixels[(y * tileWidth + x) * 4 + 3] < 150) y--
-      if (lowest >= 0 && (y < lowest - 2 || y === rows - 1)) break
-      if (y < 7 || y >= rows - 3) continue
-      if (y > lowest) { lowest = y; first = x }
-      if (y === lowest) last = x
-    }
-    return lowest < 0 ? hand : { x: Math.round((first + last) / 2), y: scanY + lowest - 5, side: hand.side }
-  })
-  tiles.set(tile, hands)
-  return hands
-}
-
-export function drawPhotoFigure(ctx, seat, selected = false, records) {
+export function drawPhotoFigure(ctx, seat, selected = false) {
   const { x, y, h, sprite } = seat
   const scale = h / tileHeight, w = scale * tileWidth
   const left = x - w / 2, top = y - scale * 165
@@ -240,64 +211,7 @@ export function drawPhotoFigure(ctx, seat, selected = false, records) {
     ctx.ellipse(x, y - 2, w * 0.38, h * 0.056, 0, 0, Math.PI * 2)
     ctx.stroke()
   }
-  if (!records?.length) {
-    drawGraduationFigure(ctx, sprite.sheet, sprite.tile, left, top, w, h)
-    return
-  }
-
-  const hands = carryingHands(sprite)
-  const tileX = sprite.tile % atlasColumns * tileWidth, tileY = Math.floor(sprite.tile / atlasColumns) * tileHeight
-  ctx.save()
-  ctx.beginPath()
-  ctx.rect(left, top, w, h)
-  for (const hand of hands) {
-    ctx.roundRect(left + (hand.x - 11) * scale, top + (hand.y - 15) * scale, 22 * scale, 24 * scale, 4 * scale)
-  }
-  ctx.clip('evenodd')
   drawGraduationFigure(ctx, sprite.sheet, sprite.tile, left, top, w, h)
-  ctx.restore()
-
-  ctx.save()
-  ctx.translate(left, top)
-  ctx.scale(scale, scale)
-  for (const { x, y, side } of hands) {
-    // The upper sleeve drops behind the bricks, keeping the shoulder attached.
-    const start = y - 15, elbowX = tileWidth / 2 - side * 35
-    ctx.save()
-    ctx.translate(x, start)
-    ctx.transform(1, 0, (elbowX - x) / 10, (121 - start) / 10, 0, 0)
-    ctx.beginPath()
-    ctx.roundRect(-11, 0, 22, 10, [1, 1, 4, 4])
-    ctx.clip()
-    ctx.drawImage(sprite.sheet, tileX + x - 11, tileY + start, 22, 10, -11, 0, 22, 10)
-    ctx.restore()
-  }
-  drawPRBricks(ctx, records, spriteIndex(seat.person.login))
-  for (const { x, y, side } of hands) {
-    // Fold the cuff and mitten inward together, under the front brick.
-    ctx.save()
-    ctx.translate(tileWidth / 2 - side * 24, 128)
-    ctx.rotate(-side * 1.15)
-    ctx.beginPath()
-    ctx.roundRect(-8, -15, 16, 22, 6)
-    ctx.clip()
-    ctx.drawImage(sprite.sheet, tileX + x - 8, tileY + y - 15, 16, 22, -8, -15, 16, 22)
-    ctx.restore()
-  }
-  ctx.restore()
-}
-
-function selection(ctx, seat) {
-  const label = '@' + seat.person.login
-  ctx.font = 'bold 22px "Helvetica Neue", sans-serif'
-  const w = Math.min(420, ctx.measureText(label).width + 30)
-  const x = Math.max(w / 2 + 10, Math.min(width - w / 2 - 10, seat.x))
-  const y = seat.y + 17
-  ctx.fillStyle = '#284fe7'
-  ctx.beginPath()
-  ctx.roundRect(x - w / 2, y - 2, w, 32, 16)
-  ctx.fill()
-  text(ctx, label, x, y + 14, 'bold 22px "Helvetica Neue", sans-serif', '#fff', 'center', w - 17)
 }
 
 export function drawPhotoBackdrop(ctx, logo, title, language) {
@@ -318,15 +232,14 @@ export function drawPhotoRiser(ctx, row) {
 
 // hit() accepts normalized coordinates.
 // draw() takes contributors in descending commit count, already tie-broken.
-export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en') {
+export function createPhotoStage(canvas, snapshot, logo, language = 'en') {
   const copy = sceneMessages[language]
   const title = copy.photoTitle(snapshot.tag.replace(/^v/, ''))
   canvas.lang = language
   canvas.width = width
   canvas.height = height
   let source = []
-  let rows = []
-  let flat = []
+  let bricks = []
   let memberPRs, note
   let totals = copy.totals(0, 0)
   function paint(target, selectedIndex, download) {
@@ -334,14 +247,10 @@ export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en')
     ctx.save()
     ctx.scale(target.width / width, target.height / height)
     drawPhotoBackdrop(ctx, logo, title, language)
-    const orderedRows = [...rows].reverse()
-    for (const row of orderedRows) {
-      drawPhotoRiser(ctx, row)
-      for (const seat of row.seats) {
-        drawPhotoFigure(ctx, seat, seat.index === selectedIndex, memberPRs?.[seat.index])
-      }
+    drawWallFooting(ctx, bricks)
+    for (const brick of bricks) {
+      drawContributorBrick(ctx, brick, memberPRs?.[brick.index], brick.index === selectedIndex)
     }
-    if (flat[selectedIndex]) selection(ctx, flat[selectedIndex])
     const rule = 973
     ctx.fillStyle = '#f6f6f0'
     ctx.fillRect(0, rule, width, height - rule)
@@ -360,27 +269,20 @@ export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en')
     note = prNote
     if (source !== contributors) {
       source = contributors
-      rows = arrangePhotoSeats(source, atlas)
-      flat = rows.flatMap(row => row.seats)
+      bricks = arrangePhotoBricks(source)
       totals = copy.totals(source.length, source.reduce((sum, person) => sum + person.count, 0))
     }
     paint(canvas, selectedIndex, false)
   }
   function anchor(index) {
-    const seat = flat[index]
-    if (!seat) return null
-    return { x: seat.x / width, y: (seat.y + (frontBrickY - 165) * seat.h / tileHeight) / height }
+    const brick = bricks.find(brick => brick.index === index)
+    if (!brick) return null
+    return { x: (brick.x + brick.w / 2) / width, y: (brick.y + brick.h / 2) / height }
   }
   function hit(normalizedX, normalizedY) {
-    const x = normalizedX * width
-    const y = normalizedY * height
-    for (const seat of flat) {
-      const h = seat.h
-      const w = h * tileWidth / tileHeight
-      const top = seat.y - h * (165 / 168)
-      if (Math.abs(x - seat.x) <= w * 0.31 && y >= top + 0.016 * h && y <= seat.y + 0.012 * h) return seat.index
-    }
-    return -1
+    const x = normalizedX * width, y = normalizedY * height
+    const brick = bricks.find(b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)
+    return brick?.index ?? -1
   }
   function exportPng() {
     const output = document.createElement('canvas')

@@ -1,4 +1,4 @@
-import { createPhotoStage } from './graduation-stage.js'
+import { createPhotoStage, drawPortrait } from './graduation-stage.js'
 import { createGraduationPlaza } from './graduation-plaza.js'
 import { photoPRsByMember } from './graduation-merge-feed.js'
 import { createPhotoPRPopover } from './graduation-photo-prs.js'
@@ -12,6 +12,7 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
   const copy = sceneMessages[language]
   const get = id => document.getElementById(id)
   const photoCanvas = get('stage'), plazaCanvas = get('wander-stage')
+  const portrait = get('member-portrait')
   const photoPRs = createPhotoPRPopover({ language, onReview })
   const download = get('download'), motion = get('toggle-walk'), aquariumMotion = get('aquarium-toggle-walk')
   const tabs = [...get('scene-tabs').querySelectorAll('[role="tab"]')]
@@ -176,9 +177,17 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
     }
   }
 
+  function updatePortrait() {
+    const member = snapshot?.contributors[selected]
+    portrait.hidden = activeScene === 'photo' || !context?.atlas || !member
+    if (!portrait.hidden) drawPortrait(portrait, context.atlas.spriteFor(member.login, selected, member.githubId))
+  }
+
   function updateView() {
     const view = activeView()
-    const ready = Boolean(context) && !visualMessage
+    const takingPhoto = activeScene === 'photo'
+    const needsAtlas = context && !takingPhoto && !context.atlas
+    const ready = Boolean(context) && !needsAtlas && !visualMessage
     const canShowPeople = ready && snapshot.contributors.length > 0
     const empty = ready && view === 'community' && !canShowPeople
     for (const tab of tabs) {
@@ -193,7 +202,7 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
       get(mode.getAttribute('aria-controls')).hidden = !canShowPeople || !active
     }
     const wandering = activeScene === 'plaza'
-    const takingPhoto = activeScene === 'photo'
+    updatePortrait()
     motion.hidden = !wandering
     motion.disabled = !canShowPeople
     get('walk-pause').hidden = paused
@@ -209,7 +218,7 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
     if (roster && rosterHost && !rosterHost.contains(roster)) rosterHost.append?.(roster)
     download.hidden = !takingPhoto
     if (canShowPeople && takingPhoto && !photo) {
-      photo = createPhotoStage(photoCanvas, context.atlas, snapshot, context.logo, language)
+      photo = createPhotoStage(photoCanvas, snapshot, context.logo, language)
       download.disabled = false
     }
     hint.hidden = !canShowPeople || view !== 'community'
@@ -235,11 +244,12 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
     activateStory(view, panel, ready)
     const pendingView = ready && view !== 'community' && !stories.has(view)
     if (pendingView && !factories.has(view)) loadView(view)
-    const failed = pendingView && errors.has(view)
-    const notice = empty ? copy.empty : visualMessage || (pendingView ? (failed ? copy.viewUnavailable : copy.loadingView) : '')
+    const waiting = needsAtlas || pendingView
+    const failed = (needsAtlas && context.atlas === null) || (pendingView && errors.has(view))
+    const notice = empty ? copy.empty : visualMessage || (waiting ? (failed ? copy.viewUnavailable : copy.loadingView) : '')
     stageState.hidden = !notice
-    stageState.dataset.kind = empty ? 'empty' : pendingView ? (failed ? 'error' : 'loading') : visualKind
-    stageRetry.hidden = !failed
+    stageState.dataset.kind = empty ? 'empty' : waiting ? (failed ? 'error' : 'loading') : visualKind
+    stageRetry.hidden = !(pendingView && failed)
     if (stageMessage.textContent !== notice) stageMessage.textContent = notice
   }
 
@@ -332,6 +342,7 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
     for (const story of stories.values()) story.dispose()
     stories.clear()
     plaza = photo = snapshot = context = null
+    portrait.hidden = true
     motion.disabled = download.disabled = true
     if (aquariumMotion) aquariumMotion.disabled = true
   }
@@ -345,8 +356,6 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
       context = next
       snapshot = data
       selected = index
-      photo = null
-      download.disabled = true
       plaza?.setAtlas(atlas)
       plaza?.select(index)
       for (const story of stories.values()) story.show(context)
@@ -368,6 +377,7 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
         photoPRs.hide()
       }
       selected = index
+      updatePortrait()
       plaza?.select(index)
       if (activeScene === 'photo' && photo) {
         drawPhoto()
