@@ -6,7 +6,7 @@ import { containsFloorBlock, floorPRBlocks } from '../src/graduation-photo-piles
 import { drawPRBlock } from '../src/graduation-photo-blocks.js'
 import { tossPullRequest } from '../src/graduation-delivery-art.js'
 
-test('wandering plaza delivers PRs, gathers their participants and releases its animation when paused, hidden or disposed', async t => {
+test('wandering plaza shows paused queues, removes the thrown head before landing and gathers its participants', async t => {
   let seed = 48
   t.mock.method(Math, 'random', () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
@@ -15,14 +15,19 @@ test('wandering plaza delivers PRs, gathers their participants and releases its 
   const sheet = { width: 1152, height: 1008 }
   const claimedSheet = { width: 1152, height: 168 }
   const atlas = { spriteFor: login => login === 'person179' ? { sheet: claimedSheet, tile: 2 } : { sheet, tile: 0 } }
-  let count = 0, positions = [], origin, label, claimedCenter, maskSource
+  let count = 0, positions = [], origin, label, claimedCenter, maskSource, flightOrigin
+  const paintedQueue = new Map()
   const ctx = new Proxy({
     createLinearGradient: () => ({ addColorStop() {} }),
     createRadialGradient: () => ({ addColorStop() {} }),
     measureText: text => ({ width: text.length * 10 }),
     translate: (x, y) => { origin = [x, y] },
     drawImage(image, ...args) {
-      if (args.length === 2 && image.width === 1200) { count = 0; positions = [] }
+      if (args.length === 2 && image.width === 1200) { count = 0; positions = []; paintedQueue.clear() }
+      if (image.prLabel && args.length === 4) {
+        const [x, y, w, h] = args
+        paintedQueue.set(image.prLabel, [x + w / 2, y + h / 2])
+      }
       if (args.length === 2) maskSource = image
       if (args.length === 8 && (image === sheet || image === claimedSheet)) {
         count++
@@ -46,7 +51,18 @@ test('wandering plaza delivers PRs, gathers their participants and releases its 
   }, { get: (obj, key) => obj[key] ?? (() => {}) })
   class Canvas extends EventTarget {
     style = { removeProperty() {} }
-    getContext() { return ctx }
+    getContext() {
+      if (this.brush) return this.brush
+      this.brush = Object.create(ctx)
+      this.brush.fillText = (text, x, y) => {
+        if (text.startsWith('#')) {
+          if (this === canvas) flightOrigin = origin
+          else this.prLabel = text
+        }
+        ctx.fillText(text, x, y)
+      }
+      return this.brush
+    }
     getBoundingClientRect() { return { left: 0, top: 0, width: 1200, height: 700 } }
   }
   const doc = new EventTarget()
@@ -72,12 +88,13 @@ test('wandering plaza delivers PRs, gathers their participants and releases its 
   const contributors = Array.from({ length: 180 }, (_, i) => ({ login: 'person' + i }))
   const canvas = new Canvas()
   let selected
-  const delivered = [], groups = [], listeners = new Set()
+  const delivered = [], groups = [], queues = [], listeners = new Set()
   const records = [2, 1].map(number => ({ number, author: 'person0', mergedAt: '2025-02-02T09:00:00Z' }))
-  let state = { status: 'pending', records: records.slice(0, 1) }
+  let state = { status: 'ready', records }
   const scene = createGraduationPlaza(canvas, atlas, { contributors }, {
     onMember: i => { selected = i },
     onDelivery: record => delivered.push(record?.number ?? null),
+    onQueueChange: (index, queue) => queues.push([index, queue?.map(pr => pr.number)]),
     onGathering: group => groups.push(group),
     reviews: {
       forDelivery: async record => record.number === 10 ? [{ login: 'person9', submittedAt: record.mergedAt }] : [],
@@ -92,7 +109,11 @@ test('wandering plaza delivers PRs, gathers their participants and releases its 
   visibility([{ isIntersecting: true }])
   assert.equal(count, 180)
   assert.equal(frames.size, 0) // Reduced motion keeps the scene interactive.
-  assert.equal(listeners.size, 0)
+  assert.equal(listeners.size, 1)
+  scene.select(0)
+  assert.deepEqual(queues.at(-1), [0, [1, 2]])
+  assert.deepEqual([...paintedQueue.keys()].sort(), ['#1', '#2'])
+  assert.deepEqual(delivered, [])
   canvas.dispatchEvent(Object.assign(new Event('click'), claimedCenter))
   assert.equal(selected, 179)
   selected = null
@@ -101,6 +122,13 @@ test('wandering plaza delivers PRs, gathers their participants and releases its 
   const click = Object.assign(new Event('click'), { clientX: label.x, clientY: label.y })
   canvas.dispatchEvent(click)
   assert.equal(selected, 179)
+
+  assert.deepEqual(queues.at(-1), [179, []])
+  scene.select(0)
+  queues.length = 0
+  state = { status: 'pending', records: records.slice(0, 1) }
+  for (const listen of listeners) listen(state)
+  assert.deepEqual(queues.at(-1), [0, undefined])
 
   scene.setPaused(false)
   assert.equal(listeners.size, 1)
@@ -118,12 +146,36 @@ test('wandering plaza delivers PRs, gathers their participants and releases its 
   assert.deepEqual(delivered, []) // A pending page may omit older merges.
   state = { status: 'ready', records }
   for (const listen of listeners) listen(state)
-  for (let i = 0; i < 180 && !delivered.length; i++) tick()
-  assert.deepEqual(delivered, [1])
+  assert.deepEqual(queues.at(-1), [0, [1, 2]])
+  let head
+  for (let i = 0; i < 180 && queues.at(-1)[1].length === 2; i++) {
+    head = paintedQueue.get('#1')
+    tick()
+  }
+  assert.deepEqual(queues.at(-1), [0, [2]])
+  assert.deepEqual([...paintedQueue.keys()], ['#2'])
+  assert.ok(Math.hypot(head[0] - flightOrigin[0], head[1] - flightOrigin[1]) < 1)
+  assert.deepEqual(delivered, []) // The head has left the trail but is still in flight.
   scene.setPaused(true)
   assert.equal(frames.size, 0)
+  assert.equal(listeners.size, 1)
+  state = { status: 'ready', records: records.map(pr => ({ ...pr })) }
+  for (const listen of listeners) listen(state)
+  assert.deepEqual(queues.at(-1), [0, [2]])
+  doc.hidden = true
+  doc.dispatchEvent(new Event('visibilitychange'))
   assert.equal(listeners.size, 0)
-  scene.setPaused(false)
+  doc.hidden = false
+  doc.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(listeners.size, 1)
+  assert.equal(frames.size, 0)
+  scene.setPaused(false, false)
+  assert.equal(listeners.size, 0)
+  assert.equal(frames.size, 0)
+  scene.setPaused(false, true)
+  assert.equal(listeners.size, 1)
+  for (let i = 0; i < 180 && !delivered.length; i++) tick()
+  assert.deepEqual(delivered, [1])
   visibility([{ isIntersecting: false }])
   assert.equal(frames.size, 0)
   assert.equal(listeners.size, 0)
@@ -132,6 +184,7 @@ test('wandering plaza delivers PRs, gathers their participants and releases its 
   assert.equal(listeners.size, 1)
   for (let i = 0; i < 180 && delivered.length === 1; i++) tick()
   assert.deepEqual(delivered, [1, 2])
+  assert.deepEqual(queues.at(-1), [0, []])
   for (const listen of listeners) listen({ status: 'loading', records: [] })
   assert.deepEqual(delivered, [1, 2, null])
 
@@ -153,6 +206,7 @@ test('wandering plaza delivers PRs, gathers their participants and releases its 
   assert.deepEqual(delivered.slice(3, 5), [10, 11])
   for (const listen of listeners) listen({ status: 'loading', records: [] })
   assert.equal(groups.at(-1), null)
+  assert.ok(queues.every(([index]) => index === 0))
   scene.dispose()
   assert.equal(frames.size, 0)
   assert.equal(listeners.size, 0)
@@ -162,24 +216,28 @@ test('wandering plaza delivers PRs, gathers their participants and releases its 
   assert.equal(selected, null)
 })
 
-test('the numbered PR leaves its walking author’s hand, crests above the street and lands in the slot once', () => {
-  let paper, number, arrival
+test('the numbered queue head follows the moving hand, crests above the street and lands in the slot once', () => {
+  let cube, number, arrival
   const ctx = new Proxy({
-    translate(x, y) { paper = [x, y] },
+    translate(x, y) { cube = [x, y] },
     fillText(label) { number = label },
     ellipse(x, y) { arrival = [x, y] }
   }, { get: (obj, key) => obj[key] ?? (() => {}) })
   const author = { x: 275, feet: 365, h: 100, flip: true }
   const target = [850, 365]
-  const flight = tossPullRequest(ctx, { number: 14412 }, author, target)
-  author.x += 100
+  const head = { x: 308, y: 354, w: 22, h: 17, blue: false }
+  const flight = tossPullRequest(ctx, { number: 14412 }, author, target, head)
   flight.paint()
-  assert.deepEqual(paper, [252, 325])
+  assert.deepEqual(cube, [head.x, head.y])
   assert.equal(number, '#14412')
+  author.x += 10
+  assert.equal(flight.advance(0.30), false)
+  flight.paint()
+  assert.deepEqual(cube, [262, 325]) // The author's hand moved during pickup.
   assert.equal(flight.advance(0.75), false)
   flight.paint()
-  assert.ok(paper[0] > 252 && paper[0] < target[0])
-  assert.ok(paper[1] < 325)
+  assert.ok(cube[0] > 262 && cube[0] < target[0])
+  assert.ok(cube[1] < 325)
   assert.equal(flight.advance(1), true)
   flight.paint()
   assert.deepEqual(arrival, target)

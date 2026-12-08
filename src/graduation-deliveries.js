@@ -2,6 +2,9 @@ import { createMergeRoster } from './graduation-merge-feed.js'
 
 const nearbyWindow = 30 * 60 * 1000
 const groupSize = 4
+const leadIn = 0.6
+const emptyQueue = Object.freeze([])
+const mergeFields = ['number', 'title', 'author', 'authorId', 'mergedAt', 'mergeSha', 'url']
 const isBot = login => /\[bot\]$/i.test(login || '')
 
 // Seconds of idle time after a flight. A cluster of merges plays more quickly
@@ -15,6 +18,22 @@ export function createDeliveryTimeline(contributors) {
   const roster = createMergeRoster(contributors)
 
   let queue = [], cursor = 0, remaining = 0, recent = []
+  const pending = contributors.map(() => emptyQueue)
+
+  function syncPending() {
+    const byAuthor = contributors.map(() => [])
+    for (let i = cursor; i < queue.length; i++) {
+      const { record, index } = queue[i]
+      byAuthor[index].push(record)
+    }
+    byAuthor.forEach((records, index) => {
+      const current = pending[index]
+      // A metadata edit needs fresh cube and review rows without restarting the playhead.
+      const unchanged = current.length === records.length && records.every((pr, i) =>
+        pr === current[i] || mergeFields.every(field => pr[field] === current[i][field]))
+      if (!unchanged) pending[index] = records.length ? records : emptyQueue
+    })
+  }
 
   function nearbyGathering(delivery) {
     if (isBot(delivery.record.author) || isBot(contributors[delivery.index].login)) return null
@@ -30,6 +49,7 @@ export function createDeliveryTimeline(contributors) {
 
   return {
     get hasDeliveries() { return queue.length > 0 },
+    pendingFor(index) { return pending[index] ?? emptyQueue },
     reviewGathering(delivery, reviews) {
       const { index, record, time } = delivery
       if (isBot(record.author) || isBot(contributors[index].login)) return null
@@ -50,20 +70,28 @@ export function createDeliveryTimeline(contributors) {
       queue = next
       if (changed) {
         cursor = 0
-        remaining = 0.6
+        remaining = leadIn
       }
+      syncPending()
       return changed
     },
     // Advance only while the plaza is animating and the previous PR has landed.
     advance(seconds, isWalking) {
       if (!queue.length || !Number.isFinite(seconds) || seconds <= 0) return null
       remaining = Math.max(0, remaining - seconds)
+      // Allow the replenished trails to appear before the first throw of a replay.
+      if (cursor === queue.length && remaining <= leadIn) {
+        cursor = 0
+        syncPending()
+      }
+      if (remaining > 0) return null
       const delivery = queue[cursor]
-      if (remaining > 0 || !isWalking(delivery.index)) return null
+      if (!isWalking(delivery.index)) return null
       if (cursor === 0) recent = []
       const nearby = nearbyGathering(delivery)
-      cursor = (cursor + 1) % queue.length
-      remaining = cursor ? interval(delivery.time, queue[cursor].time) : 4
+      pending[delivery.index] = pending[delivery.index].slice(1)
+      cursor++
+      remaining = cursor < queue.length ? interval(delivery.time, queue[cursor].time) : 4
       return { ...delivery, nearby }
     }
   }

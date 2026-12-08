@@ -78,7 +78,7 @@ document.querySelector('#app').innerHTML = `
             <button id="stage-retry" class="soft" type="button" hidden>${scene.retry}</button>
           </div>
           <div id="wander-view">
-            <canvas id="wander-stage" width="1200" height="700" aria-label="${view.plazaCanvas}">${view.plazaCanvas}</canvas>
+            <canvas id="wander-stage" width="1200" height="700" tabindex="-1" aria-label="${view.plazaCanvas}">${view.plazaCanvas}</canvas>
             <button type="button" class="plaza-delivery" id="plaza-delivery" aria-haspopup="dialog" hidden>
               ${icon('pull', 20)}
               <span class="plaza-delivery-copy">
@@ -87,6 +87,11 @@ document.querySelector('#app').innerHTML = `
               </span>
               ${icon('right', 16)}
             </button>
+            <details id="plaza-queue" class="plaza-queue" hidden>
+              <summary id="plaza-queue-summary"></summary>
+              <div id="plaza-queue-records"></div>
+              <p id="plaza-queue-empty" class="result-meta" hidden>${scene.queueEmpty}</p>
+            </details>
           </div>
           <div id="photo-view" hidden>
             <div class="photo-pr-stage">

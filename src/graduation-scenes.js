@@ -19,6 +19,8 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
   const community = get('community-view'), stageState = get('stage-state'), stageMessage = get('stage-message')
   const receipt = get('plaza-delivery'), deliveryPR = get('delivery-pr')
   const deliveryAuthor = get('delivery-author'), deliveryTime = get('delivery-time')
+  const queuePanel = get('plaza-queue'), queueSummary = get('plaza-queue-summary')
+  const queueList = get('plaza-queue-records'), queueEmpty = get('plaza-queue-empty')
   const hint = get('scene-hint'), houseCopy = houseMessages[language]
   const deliveryHints = { loading: houseCopy.loading, pending: houseCopy.preparing, error: houseCopy.unavailable, empty: copy.noDeliveries }
   const mergeTime = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
@@ -44,7 +46,7 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
   let visualMessage = ''
   let visualKind = 'loading'
   let latestDelivery, displayedDelivery
-  let deliveryState, gatheringText
+  let deliveryState, gatheringText, queueOwner, queuedRecords
 
   function photoNote() {
     if (photoStatus === 'ready') return ''
@@ -116,6 +118,49 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
       }
     }
     updateHint()
+  }
+
+  function showQueue(index, records) {
+    const login = snapshot?.contributors[index]?.login
+    queuePanel.hidden = !login || !records
+    if (queuePanel.hidden) {
+      queuePanel.open = false
+      if (queuedRecords) queueList.replaceChildren()
+      queueOwner = queuedRecords = undefined
+      return
+    }
+    if (queueOwner === index && queuedRecords === records) return
+    const sameOwner = queueOwner === index
+    const focus = queueList.contains(document.activeElement) ? document.activeElement.dataset.number : null
+    queueSummary.textContent = copy.queueSummary(login, records.length)
+    queueEmpty.hidden = records.length > 0
+    if (sameOwner && queuedRecords.length === records.length + 1 && records.every((pr, i) => pr === queuedRecords[i + 1])) {
+      // Keep the remaining rows in place, including the one a visitor is reading.
+      const head = queueList.firstElementChild
+      head.remove()
+      if (focus === head.dataset.number) (queueList.firstElementChild || queueSummary).focus({ preventScroll: true })
+    } else {
+      const scroll = sameOwner ? queueList.scrollTop : 0
+      const buttons = records.map(pr => {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'house-record'
+        button.dataset.number = String(pr.number)
+        button.setAttribute('aria-haspopup', 'dialog')
+        button.setAttribute('aria-controls', 'graduation-roundtable')
+        const number = document.createElement('span')
+        number.className = 'house-record-number'
+        number.textContent = '#' + pr.number
+        button.append(number, pr.title)
+        button.addEventListener('click', () => onReview(pr, button))
+        return button
+      })
+      queueList.replaceChildren(...buttons)
+      queueList.scrollTop = scroll
+      if (focus) (buttons.find(button => button.dataset.number === focus) || buttons[0] || queueSummary).focus({ preventScroll: true })
+    }
+    queueOwner = index
+    queuedRecords = records
   }
 
   function showDelivery(record) {
@@ -216,12 +261,12 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
     updateHint()
     if (canShowPeople && wandering && !plaza) {
       plaza = createGraduationPlaza(plazaCanvas, context.atlas, snapshot, {
-        onMember, onHouse, subscribeMerges, onDelivery: showDelivery, onGathering: showGathering, logo: context.logo, language,
+        onMember, onHouse, onReview, subscribeMerges, onDelivery: showDelivery, onGathering: showGathering, onQueueChange: showQueue, logo: context.logo, language,
         onDeliveryState(state) { deliveryState = state; updateHint() }
       })
       plaza.select(selected)
     }
-    plaza?.setPaused(!canShowPeople || !wandering || paused)
+    plaza?.setPaused(paused, canShowPeople && wandering)
     syncPhotoFeed(canShowPeople && takingPhoto)
 
     const panel = get(view + '-view')
@@ -326,6 +371,7 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
     photoStatus = 'loading'
     photoPRs.update()
     plaza?.dispose()
+    showQueue()
     showDelivery(null)
     deliveryState = undefined
     gatheringText = ''

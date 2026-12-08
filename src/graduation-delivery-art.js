@@ -1,80 +1,56 @@
-// The note follows the same 1200 × 700 projection as the walkers and cottage.
-export function tossPullRequest(ctx, record, person, [doorX, doorY]) {
-  const fromX = person.x + (person.flip ? -1 : 1) * person.h * 0.23
-  const fromY = person.feet - person.h * 0.4
-  const dx = doorX - fromX, dy = doorY - fromY
-  const distance = Math.hypot(dx, dy)
-  const lift = Math.min(160, 54 + distance * 0.12) + Math.random() * 18
-  const flightTime = 1.25 + Math.min(0.5, distance / 1050)
-  const arrivalTime = 0.4
-  const label = '#' + record.number
-  const paperWidth = 35 + label.length * 12
+import { drawPRBlock } from './graduation-photo-blocks.js'
+
+// All positions use the plaza's 1200 × 700 projection, including the queue head.
+export function tossPullRequest(ctx, record, person, [doorX, doorY], head) {
+  const facing = person.flip ? -1 : 1
+  let handX = person.x + facing * person.h * .23
+  let handY = person.feet - person.h * .4
+  const handWidth = Math.min(30, Math.max(17, person.h * .38))
+  const handHeight = handWidth / 1.33
+  const start = head && { x: head.x, y: head.y, w: head.w, h: head.h, tilt: head.tilt ?? 0 }
+  const blue = head?.blue ?? true
+  const distance = Math.hypot(doorX - handX, doorY - handY)
+  const lift = Math.min(160, 54 + distance * .12) + Math.random() * 18
+  const pickupTime = start ? .30 : 0
+  const flightTime = 1.25 + Math.min(.5, distance / 1050)
+  const landing = pickupTime + flightTime
+  const arrivalTime = .4
   let age = 0
 
-  function yAt(t) { return fromY + dy * t - 4 * lift * t * (1 - t) }
-
   function paint() {
-    const t = Math.min(1, age / flightTime)
+    if (age < pickupTime) {
+      const t = age / pickupTime
+      const blend = t * t * (3 - 2 * t)
+      const x = start.x + (handX - start.x) * blend
+      const y = start.y + (handY - start.y) * blend - Math.sin(Math.PI * t) * person.h * .09
+      drawPRBlock(ctx, record.number, x, y, start.w + (handWidth - start.w) * blend,
+        start.h + (handHeight - start.h) * blend, start.tilt * (1 - blend), blue)
+      return
+    }
     ctx.save()
-    if (t < 1) {
-      const x = fromX + dx * t, y = yAt(t)
-      const tail = Math.max(0, t - 0.10)
+    if (age < landing) {
+      const t = (age - pickupTime) / flightTime
+      const dx = doorX - handX
+      const yAt = fraction => handY + (doorY - handY) * fraction - 4 * lift * fraction * (1 - fraction)
+      const x = handX + dx * t, y = yAt(t)
+      const tail = Math.max(0, t - .10)
       const mid = (tail + t) / 2
       ctx.beginPath()
-      ctx.moveTo(fromX + dx * tail, yAt(tail))
-      ctx.quadraticCurveTo(fromX + dx * mid, 2 * yAt(mid) - (yAt(tail) + y) / 2, x, y)
+      ctx.moveTo(handX + dx * tail, yAt(tail))
+      ctx.quadraticCurveTo(handX + dx * mid, 2 * yAt(mid) - (yAt(tail) + y) / 2, x, y)
       ctx.lineWidth = 3
       ctx.lineCap = 'round'
       ctx.strokeStyle = '#6788e4aa'
       ctx.stroke()
 
-      ctx.translate(x, y)
-      ctx.rotate(Math.sin(t * Math.PI * 2) * Math.sign(dx) * 0.16)
-      const scale = Math.min(1, 0.38 + t * 4.8, 0.16 + (1 - t) * 5.1)
-      ctx.scale(scale, scale)
-      const left = -paperWidth / 2, right = paperWidth / 2
-      ctx.beginPath()
-      ctx.moveTo(left, -15)
-      ctx.lineTo(right - 9, -15)
-      ctx.lineTo(right, -6)
-      ctx.lineTo(right, 15)
-      ctx.lineTo(left, 15)
-      ctx.closePath()
-      ctx.fillStyle = '#fff'
-      ctx.fill()
-      ctx.strokeStyle = '#3456cf'
-      ctx.lineWidth = 2
-      ctx.stroke()
-      ctx.beginPath()
-      ctx.moveTo(right - 9, -15)
-      ctx.lineTo(right - 9, -6)
-      ctx.lineTo(right, -6)
-      ctx.fillStyle = '#dce8ff'
-      ctx.fill()
-      ctx.stroke()
-      // The three nodes echo the pull request icon on the cottage's records.
-      ctx.fillStyle = '#3456cf'
-      ctx.beginPath()
-      ctx.moveTo(left + 8, -5)
-      ctx.lineTo(left + 8, 5)
-      ctx.moveTo(left + 17, 5)
-      ctx.quadraticCurveTo(left + 18, -5, left + 12, -5)
-      ctx.stroke()
-      for (const [x, y] of [[8, -5], [8, 5], [17, 5]]) {
-        ctx.beginPath()
-        ctx.arc(left + x, y, 2.5, 0, Math.PI * 2)
-        ctx.fill()
-      }
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.font = 'bold 20px ui-monospace, monospace'
-      ctx.fillStyle = '#192957'
-      ctx.fillText(label, 7, 1)
+      const scale = 1 + 1.6 * Math.sin(Math.PI * t) - .80 * t * t
+      const tilt = Math.sin(t * Math.PI * 2) * Math.sign(dx) * .16
+      drawPRBlock(ctx, record.number, x, y, handWidth * scale, handHeight * scale, tilt, blue)
     } else {
-      const progress = Math.min(1, (age - flightTime) / arrivalTime)
+      const progress = Math.min(1, (age - landing) / arrivalTime)
       ctx.globalAlpha = 1 - progress
       ctx.beginPath()
-      ctx.ellipse(doorX, doorY, 10 + 17 * progress, 5 + 11 * progress, 0.25, 0, Math.PI * 2)
+      ctx.ellipse(doorX, doorY, 10 + 17 * progress, 5 + 11 * progress, .25, 0, Math.PI * 2)
       ctx.strokeStyle = '#3456cf'
       ctx.lineWidth = 2.5
       ctx.stroke()
@@ -85,13 +61,20 @@ export function tossPullRequest(ctx, record, person, [doorX, doorY]) {
   return {
     record,
     paint,
-    get thrower() { return age < 0.5 ? person : null },
-    get lean() { return 0.16 * Math.sign(dx) * Math.sin(Math.PI * age / 0.5) },
-    advance(seconds) {
-      const wasFlying = age < flightTime
-      age += seconds
-      return wasFlying && age >= flightTime
+    get thrower() { return age < pickupTime + .5 ? person : null },
+    get lean() {
+      return .16 * Math.sign(doorX - handX) * Math.sin(Math.PI * Math.max(0, age - pickupTime) / .5)
     },
-    get finished() { return age >= flightTime + arrivalTime }
+    advance(seconds) {
+      const wasFlying = age < landing
+      if (age < pickupTime) {
+        // Follow the walking hand during the pickup, then freeze the launch position.
+        handX = person.x + facing * person.h * .23
+        handY = person.feet - person.h * .4
+      }
+      age += seconds
+      return wasFlying && age >= landing
+    },
+    get finished() { return age >= landing + arrivalTime }
   }
 }
