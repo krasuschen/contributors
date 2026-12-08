@@ -50,7 +50,7 @@ export async function fetchReviewPage(snapshot, number, page, signal) {
   const path = '/api/graduation/releases/' + encodeURIComponent(snapshot.tag) + '/merges/' + number + '/reviews?page=' + page
   const response = await fetch(path, { cache: 'no-cache', signal: AbortSignal.any([signal, AbortSignal.timeout(75000)]) })
   const delay = Number(response.headers.get('Retry-After'))
-  if (response.status === 202 || (response.status === 503 && delay > 0)) {
+  if (response.status === 202 || ((response.status === 429 || response.status === 503) && delay > 0)) {
     return { pending: true, retryAfter: Math.max(1, Math.min(86400, delay || 2)) }
   }
   if (!response.ok) throw Object.assign(new Error('Review page unavailable'), { status: response.status })

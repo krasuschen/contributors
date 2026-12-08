@@ -19,6 +19,7 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
   const hint = get('scene-hint'), houseCopy = houseMessages[language]
   const deliveryHints = { loading: houseCopy.loading, pending: houseCopy.preparing, error: houseCopy.unavailable, empty: copy.noDeliveries }
   const mergeTime = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
+  const peopleList = new Intl.ListFormat(language, { type: 'conjunction' })
   const stageRetry = get('stage-retry')
   const stories = new Map()
   const options = { language, onMember, onHouse, onReview, subscribeMerges, loadSnapshot }
@@ -39,12 +40,28 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
   let visualMessage = ''
   let visualKind = 'loading'
   let latestDelivery, displayedDelivery
-  let deliveryState
+  let deliveryState, gatheringText
 
   function updateHint() {
     const note = deliveryHints[deliveryState] || copy.deliveryHint
-    const text = activeScene === 'photo' ? copy.photoHint : copy.plazaHint + ' ' + note
+    const gatheringVisible = activeScene === 'plaza' && Boolean(gatheringText)
+    hint.dataset.gathering = gatheringVisible ? 'active' : ''
+    const text = activeScene === 'photo' ? copy.photoHint : gatheringVisible ? gatheringText : copy.plazaHint + ' ' + note
     if (hint.textContent !== text) hint.textContent = text
+  }
+
+  function showGathering(group) {
+    gatheringText = ''
+    if (group) {
+      const names = group.indices.map(index => '@' + snapshot.contributors[index].login)
+      if (group.kind === 'review') {
+        gatheringText = copy.reviewGathering(group.numbers[0], names[0], peopleList.format(names.slice(1)))
+      } else {
+        const prs = names.map((name, index) => `${name} (#${group.numbers[index]})`)
+        gatheringText = copy.nearbyGathering(peopleList.format(prs))
+      }
+    }
+    updateHint()
   }
 
   function showDelivery(record) {
@@ -145,7 +162,7 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
     updateHint()
     if (canShowPeople && wandering && !plaza) {
       plaza = createGraduationPlaza(plazaCanvas, context.atlas, snapshot, {
-        onMember, onHouse, subscribeMerges, onDelivery: showDelivery, logo: context.logo, language,
+        onMember, onHouse, subscribeMerges, onDelivery: showDelivery, onGathering: showGathering, logo: context.logo, language,
         onDeliveryState(state) { deliveryState = state; updateHint() }
       })
       plaza.select(selected)
@@ -246,6 +263,7 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
     plaza?.dispose()
     showDelivery(null)
     deliveryState = undefined
+    gatheringText = ''
     for (const story of stories.values()) story.dispose()
     stories.clear()
     plaza = photo = snapshot = context = null

@@ -178,6 +178,7 @@
 .download-format { display: none; }
 #toggle-walk > span, #aquarium-toggle-walk > span { display: inline-flex; align-items: center; gap: 6px; }
 .graduation-caption { padding: var(--space-3) 4px 0; color: var(--muted); font-size: .8125rem; line-height: 1.5; }
+.graduation-caption[data-gathering="active"] { color: var(--stage-ink); overflow-wrap: anywhere; }
 .plaza-delivery {
   display: flex;
   align-items: center;

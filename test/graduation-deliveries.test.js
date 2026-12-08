@@ -56,3 +56,38 @@ test('empty and replaced timelines clear previous events, and even very long mer
   assert.equal(timeline.advance(0.1, walking), null)
   assert.equal(timeline.advance(1, walking).record.number, 3)
 })
+
+test('nearby gatherings use witnessed merges within one 30-minute window, without replaying the same group', () => {
+  const timeline = createDeliveryTimeline([...contributors, { login: 'chen' }, { login: 'dani' }, { login: 'eli' }])
+  const merge = (number, minute, login) => pr(number, new Date(Date.UTC(2025, 1, 1, 0, minute)).toISOString(), login)
+  const records = [
+    merge(10, 0, 'alice'), merge(8, 30, 'bob'), merge(22, 31, 'chen'), merge(17, 32, 'bob'),
+    merge(13, 33, 'dani'), merge(26, 34, 'eli'), merge(27, 35, 'alice'), merge(5, 66, 'chen')
+  ]
+  timeline.setRecords([...records].reverse())
+  const next = () => timeline.advance(10, walking).nearby
+  assert.equal(next(), null)
+  assert.deepEqual(next(), { kind: 'nearby', indices: [0, 1], numbers: [10, 8] })
+  assert.deepEqual(next(), { kind: 'nearby', indices: [1, 2], numbers: [8, 22] })
+  timeline.setRecords(records.map(record => ({ ...record })))
+  assert.equal(next(), null)
+  assert.deepEqual(next(), { kind: 'nearby', indices: [2, 1, 3], numbers: [22, 17, 13] })
+  assert.deepEqual(next(), { kind: 'nearby', indices: [2, 1, 3, 4], numbers: [22, 17, 13, 26] })
+  assert.deepEqual(next(), { kind: 'nearby', indices: [1, 3, 4, 0], numbers: [17, 13, 26, 27] })
+  assert.equal(next(), null)
+  assert.equal(next(), null)
+})
+
+test('review gatherings link only distinct in-roster people with actual reviews by merge time', () => {
+  const timeline = createDeliveryTimeline([...contributors, { login: 'ci[bot]', githubId: '53' },
+    { login: 'chen' }, { login: 'dani', githubId: '54' }, { login: 'eli', githubId: '55' }])
+  const record = pr(10, '2025-02-03T12:00:00Z', 'alice', '51')
+  timeline.setRecords([record])
+  const delivery = timeline.advance(10, walking)
+  const row = (login, githubId, submittedAt = record.mergedAt) => ({ login, githubId, submittedAt })
+  const skipped = [row('outsider', 88), row('bob', 89), row('bob', 52, '2025-02-03T12:00:01Z'),
+    row('dani', 54, 'unknown'), row('old-bot-name', 53), row('ci[bot]', 52), row('old-alice-name', 51)]
+  assert.equal(timeline.reviewGathering(delivery, skipped), null)
+  const reviews = [...skipped, row('old-bob-name', 52), row('BOB'), row('CHEN'), row('dani', 54), row('eli', 55)]
+  assert.deepEqual(timeline.reviewGathering(delivery, reviews), { kind: 'review', indices: [0, 1, 3, 4], numbers: [10] })
+})

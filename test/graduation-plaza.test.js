@@ -4,7 +4,7 @@ import { createGraduationPlaza } from '../src/graduation-plaza.js'
 import { createPhotoStage } from '../src/graduation-stage.js'
 import { tossPullRequest } from '../src/graduation-delivery-art.js'
 
-test('wandering plaza shows the whole roster and releases its animation when paused, hidden or disposed', t => {
+test('wandering plaza delivers PRs, gathers their participants and releases its animation when paused, hidden or disposed', async t => {
   let seed = 48
   t.mock.method(Math, 'random', () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
@@ -70,12 +70,17 @@ test('wandering plaza shows the whole roster and releases its animation when pau
   const contributors = Array.from({ length: 180 }, (_, i) => ({ login: 'person' + i }))
   const canvas = new Canvas()
   let selected
-  const delivered = [], listeners = new Set()
+  const delivered = [], groups = [], listeners = new Set()
   const records = [2, 1].map(number => ({ number, author: 'person0', mergedAt: '2025-02-02T09:00:00Z' }))
   let state = { status: 'pending', records: records.slice(0, 1) }
   const scene = createGraduationPlaza(canvas, atlas, { contributors }, {
     onMember: i => { selected = i },
     onDelivery: record => delivered.push(record?.number ?? null),
+    onGathering: group => groups.push(group),
+    reviews: {
+      forDelivery: async record => record.number === 10 ? [{ login: 'person9', submittedAt: record.mergedAt }] : [],
+      cancel() {}
+    },
     subscribeMerges(listen) {
       listeners.add(listen)
       listen(state)
@@ -127,6 +132,25 @@ test('wandering plaza shows the whole roster and releases its animation when pau
   assert.deepEqual(delivered, [1, 2])
   for (const listen of listeners) listen({ status: 'loading', records: [] })
   assert.deepEqual(delivered, [1, 2, null])
+
+  // The next release opens with a reviewed PR, then two nearby merges. Both
+  // groups can finish walking while the cottage continues receiving deliveries.
+  state = { status: 'ready', records: [
+    { number: 10, author: 'person0', mergedAt: '2025-02-03T06:00:00Z' },
+    { number: 11, author: 'person3', mergedAt: '2025-02-03T06:18:00Z' }
+  ] }
+  for (const listen of listeners) listen(state)
+  for (let i = 0; i < 500 && !groups.some(group => group?.kind === 'nearby'); i++) {
+    tick()
+    await Promise.resolve()
+  }
+  assert.deepEqual(groups.filter(Boolean).slice(0, 2), [
+    { kind: 'review', indices: [0, 9], numbers: [10] },
+    { kind: 'nearby', indices: [0, 3], numbers: [10, 11] }
+  ])
+  assert.deepEqual(delivered.slice(3, 5), [10, 11])
+  for (const listen of listeners) listen({ status: 'loading', records: [] })
+  assert.equal(groups.at(-1), null)
   scene.dispose()
   assert.equal(frames.size, 0)
   assert.equal(listeners.size, 0)
