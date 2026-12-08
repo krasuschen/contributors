@@ -4,7 +4,7 @@ const nearbyWindow = 30 * 60 * 1000
 const groupSize = 4
 const leadIn = 1.2
 const regrowthSeconds = 1
-const landingPause = 1
+const celebrationSeconds = 1
 const emptyQueue = Object.freeze([])
 const mergeFields = ['number', 'title', 'author', 'authorId', 'mergedAt', 'mergeSha', 'url']
 const isBot = login => /\[bot\]$/i.test(login || '')
@@ -14,7 +14,7 @@ function scheduleRound(queue) {
   const period = queue.length <= 5 ? 10 : queue.length <= 30 ? 30 : 60
   // Equal flight durations preserve the order of arrivals even when throws overlap.
   const flightSeconds = Math.max(.7, Math.min(1.9, 3 * period / queue.length))
-  const lastThrow = period - flightSeconds - landingPause
+  const lastThrow = period - flightSeconds - celebrationSeconds
   const offsets = [0]
   let total = 0
   for (let i = 1; i < queue.length; i++) {
@@ -61,6 +61,10 @@ export function createDeliveryTimeline(contributors) {
 
   return {
     get hasDeliveries() { return queue.length > 0 },
+    get celebration() {
+      if (!schedule || cursor < queue.length) return 0
+      return Math.max(0, 1 - (schedule.period - elapsed) / celebrationSeconds)
+    },
     get regrowth() { return replay ? Math.min(1, elapsed / regrowthSeconds) : 1 },
     pendingFor(index) { return pending[index] ?? emptyQueue },
     reviewGathering(delivery, reviews) {

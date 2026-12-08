@@ -16,17 +16,20 @@ test('wandering plaza shows paused queues, removes the thrown head before landin
   const claimedSheet = { width: 1152, height: 168 }
   const atlas = { spriteFor: login => login === 'person179' ? { sheet: claimedSheet, tile: 2 } : { sheet, tile: 0 } }
   let count = 0, positions = [], origin, label, claimedCenter, maskSource, flightOrigin
+  let groundY, elevations = []
   const paintedQueue = new Map()
   const airborne = new Set()
   const ctx = new Proxy({
     createLinearGradient: () => ({ addColorStop() {} }),
     createRadialGradient: () => ({ addColorStop() {} }),
     measureText: text => ({ width: text.length * 10 }),
+    ellipse(x, y) { groundY = y },
     translate: (x, y) => { origin = [x, y] },
     drawImage(image, ...args) {
       if (args.length === 2 && image.width === 1200) {
         count = 0
         positions = []
+        elevations = []
         paintedQueue.clear()
         airborne.clear()
       }
@@ -38,6 +41,8 @@ test('wandering plaza shows paused queues, removes the thrown head before landin
       if (args.length === 8 && (image === sheet || image === claimedSheet)) {
         count++
         positions.push(origin)
+        // A sprite's shadow (or selection ring) is on the ground, including while it jumps.
+        elevations.push((groundY - origin[1]) / args[7])
         if (image === claimedSheet) {
           assert.deepEqual(args.slice(0, 4), [288, 0, 144, 168])
           claimedCenter = { clientX: origin[0], clientY: origin[1] - args[7] / 2 }
@@ -275,6 +280,44 @@ test('wandering plaza shows paused queues, removes the thrown head before landin
     scene.setPaused(false)
     tick(2500)
     assert.deepEqual(delivered.slice(receiptsBeforeResume), [expected[0]], 'a delayed first frame counts from resume')
+  })
+
+  await t.test('every figure cheers after the last receipt and lands before the PR tails grow back', () => {
+    state = { status: 'ready', records: [
+      ...records, { ...records[0], number: 3, author: 'person1' }
+    ] }
+    for (const listen of listeners) listen(state)
+    const before = delivered.length
+    const grounded = () => elevations.every(height => Math.abs(height) < .05)
+    tick(8850)
+    assert.deepEqual(delivered.slice(before), [1, 2])
+    assert.ok(airborne.has('#3'))
+    assert.equal(paintedQueue.size, 0)
+    assert.ok(grounded(), 'walkers stay grounded while the final PR is in flight')
+
+    tick(650)
+    assert.deepEqual(delivered.slice(before), [1, 2, 3])
+    assert.equal(elevations.length, contributors.length)
+    assert.ok(elevations.every(height => height > .18), 'even all 178 contributors without PRs are airborne')
+    assert.deepEqual(queues.at(-1), [0, []])
+    assert.equal(paintedQueue.size, 0)
+    const peak = elevations
+    scene.setPaused(true)
+    time += 8000
+    scene.select(0)
+    assert.equal(frames.size, 0)
+    assert.deepEqual(elevations, peak, 'a paused repaint holds the jump pose')
+    scene.setPaused(false)
+    tick(300)
+    assert.ok(Math.max(...elevations) < Math.min(...peak), 'the whole crowd descends')
+    assert.equal(paintedQueue.size, 0)
+
+    tick(250)
+    assert.ok(grounded())
+    assert.deepEqual(queues.at(-1), [0, [1, 2]])
+    assert.deepEqual([...paintedQueue.keys()].sort(), ['#1', '#3'], 'both authors regrow tails head first')
+    tick(1000)
+    assert.deepEqual([...paintedQueue.keys()].sort(), ['#1', '#2', '#3'])
   })
   scene.dispose()
   assert.equal(frames.size, 0)

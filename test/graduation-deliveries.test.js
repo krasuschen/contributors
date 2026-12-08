@@ -97,9 +97,11 @@ test('IDs identify renamed authors and login fallback never assigns a known conf
 test('empty and replaced timelines clear previous events, and even decades between merges fit the lap', () => {
   const timeline = createDeliveryTimeline(contributors)
   assert.deepEqual(collectThrows(timeline, 60), [])
+  assert.equal(timeline.celebration, 0)
   timeline.setRecords([pr(1, '2000-01-01', 'alice'), pr(2, '2040-01-01', 'bob')])
   assert.deepEqual(collectThrows(timeline, 9.8).map(d => d.record.number), [1, 2])
   assert.equal(timeline.setRecords([]), true)
+  assert.equal(timeline.celebration, 0)
   assert.deepEqual(collectThrows(timeline, 10), [])
   assert.equal(timeline.setRecords([pr(90, 'unknown', 'alice'), pr(0, '2025-02-03', 'bob')]), false)
   assert.equal(timeline.setRecords([pr(3, '2025-01-01', 'alice')]), true)
@@ -142,7 +144,7 @@ test('review gatherings link only distinct in-roster people with actual reviews 
   assert.deepEqual(timeline.reviewGathering(delivery, reviews), { kind: 'review', indices: [0, 1, 3, 4], numbers: [10] })
 })
 
-test('complete releases land on their 10, 30 or 60 second budget and grow fresh queues for the next lap', () => {
+test('each 10, 30 or 60 second lap finishes with a cheer after the last delivery and fresh queues at touchdown', () => {
   for (const [count, budget] of [[1, 10], [5, 10], [6, 30], [30, 30], [31, 60], [163, 60], [1000, 60]]) {
     const timeline = createDeliveryTimeline(contributors)
     const records = Array.from({ length: count }, (_, i) =>
@@ -175,17 +177,27 @@ test('complete releases land on their 10, 30 or 60 second budget and grow fresh 
     }
     advanceTo(budget - 1.01)
     assert.ok(landed.length < count, 'the last PR is still flying')
+    assert.equal(timeline.celebration, 0)
     advanceTo(budget - .99)
     assert.deepEqual(launched, expected)
     assert.deepEqual(landed.map(flight => flight.number), expected)
     assert.ok(Math.abs(landed.at(-1).due - (budget - 1)) < 1e-8)
+    const takeoff = timeline.celebration
+    assert.ok(takeoff > 0 && takeoff < 1)
+    tick(0)
+    assert.equal(timeline.celebration, takeoff, 'pausing holds the jump in place')
+    assert.equal(timeline.setRecords(records.map(record => ({ ...record, title: 'Revised' }))), false)
+    assert.equal(timeline.celebration, takeoff)
     advanceTo(budget - .01)
+    assert.ok(timeline.celebration > takeoff && timeline.celebration < 1)
     assert.deepEqual(timeline.pendingFor(0), [])
     assert.deepEqual(timeline.pendingFor(1), [])
-    advanceTo(budget + .01)
+    advanceTo(budget)
+    assert.equal(timeline.celebration, 0)
     assert.equal(timeline.pendingFor(0).length + timeline.pendingFor(1).length, count)
-    assert.ok(timeline.regrowth >= 0 && timeline.regrowth < .1)
+    assert.equal(timeline.regrowth, 0)
     advanceTo(budget + .5)
+    assert.equal(timeline.celebration, 0)
     assert.ok(timeline.regrowth > .1 && timeline.regrowth < 1)
     advanceTo(budget + 1.01)
     assert.equal(timeline.regrowth, 1)

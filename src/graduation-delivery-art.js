@@ -1,5 +1,24 @@
 import { drawPRBlock } from './graduation-photo-blocks.js'
 
+const paperColors = ['#0033ff', '#8eb4ff', '#fff', '#587af0']
+
+// A short burst of paper from the mail slot marks the last receipt of a round.
+export function drawCottageConfetti(ctx, [x, y], progress) {
+  ctx.save()
+  ctx.globalAlpha = Math.min(1, progress * 12, (1 - progress) * 5)
+  for (let i = 0; i < 20; i++) {
+    const spread = (i * 89 % 271) - 135
+    const rise = 185 + i * 31 % 135
+    ctx.save()
+    ctx.translate(x + spread * progress, y - rise * progress + 210 * progress * progress)
+    ctx.rotate(i + progress * (i % 2 ? 5 : -5))
+    ctx.fillStyle = paperColors[i % paperColors.length]
+    ctx.fillRect(-4, -2, 8, 4)
+    ctx.restore()
+  }
+  ctx.restore()
+}
+
 // All positions use the plaza's 1200 × 700 projection, including the queue head.
 export function tossPullRequest(ctx, record, person, [doorX, doorY], head, duration) {
   const facing = person.flip ? -1 : 1

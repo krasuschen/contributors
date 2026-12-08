@@ -3,7 +3,7 @@ import { sceneMessages } from './graduation-scene-messages.js'
 import { createDeliveryTimeline } from './graduation-deliveries.js'
 import { createPRTrail } from './graduation-pr-trails.js'
 import { containsPRCube, drawPRBlock } from './graduation-photo-blocks.js'
-import { tossPullRequest } from './graduation-delivery-art.js'
+import { drawCottageConfetti, tossPullRequest } from './graduation-delivery-art.js'
 import { createGatheringMotion } from './graduation-gathering-motion.js'
 import { createPlazaReviews } from './graduation-plaza-reviews.js'
 
@@ -357,11 +357,12 @@ export function createGraduationPlaza(canvas, atlas, snapshot, {
   let paused = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const paintProp = prop => ctx.drawImage(prop.image, prop.x, prop.y)
 
-  function paintPerson(p) {
+  function paintPerson(p, lift) {
     const w = p.h * tileRatio
     const flight = throwing.get(p)
     const focus = flight || gathering.has(p.index) || p.index === selected || p.index === hovered
-    oval(ctx, p.x + 1, p.depth, w * 0.28, p.h * 0.05, '#7686ad45')
+    const shadowScale = 1 - 0.35 * lift
+    oval(ctx, p.x + 1, p.depth, w * 0.28 * shadowScale, p.h * 0.05 * shadowScale, '#7686ad45')
     if (focus) {
       ctx.strokeStyle = blue
       ctx.lineWidth = 2.5
@@ -482,21 +483,27 @@ export function createGraduationPlaza(canvas, atlas, snapshot, {
       p.feet = y + p.h * 0.018 - (p.remaining > 0 ? Math.abs(Math.sin(p.phase)) * p.h * 0.04 : 0)
     }
     timeline.advance(seconds, launch, advanceFlights)
+    const cheer = timeline.celebration
+    const lift = 4 * cheer * (1 - cheer)
     throwing.clear()
     for (const { art } of flights) if (art.thrower) throwing.set(art.thrower, art)
     gathering.paint(ctx)
     items.length = 0
     items.push(...props, ...people)
-    for (const p of people) addTrail(p, seconds)
+    for (const p of people) {
+      if (lift) p.feet = p.depth + p.h * (0.018 - 0.5 * lift)
+      addTrail(p, seconds)
+    }
     items.sort((a, b) => a.depth - b.depth)
     for (const item of items) {
       if (item.owner) paintCube(item)
       else if (item.image) paintProp(item)
-      else paintPerson(item)
+      else paintPerson(item, lift)
     }
     notifyQueue()
-    gathering.paintBubble(ctx)
+    if (!cheer) gathering.paintBubble(ctx)
     for (const { art } of flights) art.paint()
+    if (cheer) drawCottageConfetti(ctx, slot, cheer)
     const active = people[hovered] || people[selected]
     nameplate = null
     if (!active) return
@@ -525,9 +532,11 @@ export function createGraduationPlaza(canvas, atlas, snapshot, {
       const elapsed = (time - previous) / 1000
       const dt = Math.min(elapsed, 0.08)
       previous = time
-      stepGatherings(dt)
-      for (const p of people) {
-        if (!gathering.has(p.index)) step(p, dt, people, size)
+      if (!timeline.celebration) {
+        stepGatherings(dt)
+        for (const p of people) {
+          if (!gathering.has(p.index)) step(p, dt, people, size)
+        }
       }
       paint(elapsed)
     }
