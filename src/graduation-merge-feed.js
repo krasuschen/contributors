@@ -18,6 +18,43 @@ export function findMergeAuthor(record, byId, byLogin, memberId) {
   return byId.get(id) ?? (named != null && !githubId(memberId(named)) ? named : null)
 }
 
+// Use the same roster identity and release chronology for deliveries and the photo.
+export function createMergeRoster(contributors) {
+  const byId = new Map(), byLogin = new Map()
+  const memberId = index => contributors[index].githubId
+  contributors.forEach((person, index) => {
+    const login = person.login.toLowerCase(), id = githubId(person.githubId)
+    byLogin.set(login, byLogin.has(login) ? null : index)
+    if (id) byId.set(id, index)
+  })
+  const authorIndex = record => findMergeAuthor(record, byId, byLogin, memberId)
+
+  function ordered(records) {
+    const known = new Map()
+    for (const record of records) {
+      if (Number.isSafeInteger(record?.number) && record.number > 0 && Number.isFinite(Date.parse(record.mergedAt))) {
+        known.set(record.number, record)
+      }
+    }
+    const result = []
+    for (const record of chronologicalMerges(known.values())) {
+      const index = authorIndex(record)
+      if (index != null) result.push({ record, index, time: Date.parse(record.mergedAt) })
+    }
+    return result
+  }
+  return { authorIndex, ordered }
+}
+
+export function photoPRStacks(contributors, records) {
+  const stacks = contributors.map(() => ({ count: 0, number: null }))
+  for (const { record, index } of createMergeRoster(contributors).ordered(records)) {
+    stacks[index].count++
+    stacks[index].number = record.number
+  }
+  return stacks
+}
+
 // All release views share one request and polling timer for merged PRs.
 export function createMergeFeed() {
   const listeners = new Set()

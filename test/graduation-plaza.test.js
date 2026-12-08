@@ -186,35 +186,54 @@ test('the numbered PR leaves its walking author’s hand, crests above the stree
   assert.equal(flight.finished, true)
 })
 
-test('ranked seats and the exported PNG use the same published and default sprites', async t => {
-  const draws = []
+test('ranked seats and the exported PNG use the same sprites, held PR stacks and partial-data note', async t => {
+  const draws = [], papers = [], labels = []
+  let figure
   const ctx = new Proxy({
     createLinearGradient: () => ({ addColorStop() {} }),
     createRadialGradient: () => ({ addColorStop() {} }),
-    drawImage: (image, ...args) => draws.push([image, ...args.slice(0, 4)])
+    drawImage(image, ...args) { figure = image; draws.push([image, ...args.slice(0, 4)]) },
+    fill() {
+      if (this.fillStyle === '#fcfcff' || this.fillStyle === '#dce6fa') papers.push(figure)
+    },
+    fillText(label) { labels.push(label) }
   }, { get: (obj, key) => obj[key] ?? (() => {}) })
   const canvas = { getContext: () => ctx }
   const output = { ...canvas, toBlob: (callback, type) => callback(new Blob([], { type })) }
   const previousDoc = Object.getOwnPropertyDescriptor(globalThis, 'document')
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => output } })
   t.after(() => previousDoc ? Object.defineProperty(globalThis, 'document', previousDoc) : delete globalThis.document)
-  const contributors = [{ login: 'claimed', count: 3 }, { login: 'other', count: 1 }]
+  const contributors = [{ login: 'claimed', count: 3 }, { login: 'other', count: 1 }, { login: 'zero', count: 1 }]
   const atlas = { spriteFor: login => login === 'claimed' ? { sheet: 'custom', tile: 9 } : { sheet: 'default', tile: 5 } }
   const photo = createPhotoStage(canvas, atlas, { tag: 'v1.0.0', compareUrl: 'https://example.com/compare' })
-  photo.draw(contributors)
-  const expected = [['custom', 144, 168, 144, 168], ['default', 720, 0, 144, 168]]
+  const stacks = [{ count: 200, number: 14412 }, { count: 1, number: 100 }, { count: 0 }]
+  const note = 'More PRs are being verified.'
+  photo.draw(contributors, -1, stacks, note)
+  const expected = [['custom', 144, 168, 144, 168], ['default', 720, 0, 144, 168], ['default', 720, 0, 144, 168]]
+  const expectedPapers = [...Array(7).fill('custom'), 'default']
   assert.deepEqual(draws, expected)
-  draws.length = 0
+  assert.deepEqual(papers, expectedPapers)
+  assert.deepEqual(labels.filter(label => label.startsWith('#')), ['#14412', '#100'])
+  assert.ok(labels.includes(note))
+  draws.length = papers.length = labels.length = 0
   const png = await photo.exportPng()
   assert.equal(png.type, 'image/png')
   assert.deepEqual(draws, expected)
+  assert.deepEqual(papers, expectedPapers)
+  assert.deepEqual(labels.filter(label => label.startsWith('#')), ['#14412', '#100'])
+  assert.ok(labels.includes(note))
+  papers.length = labels.length = 0
+  photo.draw(contributors)
+  assert.equal(papers.length, 0)
+  assert.equal(labels.includes(note), false)
 })
 
 test('class photo keeps each contributor individually visible and selectable as the class grows', () => {
-  const placements = []
+  const placements = [], prLabels = []
   const ctx = new Proxy({
     createLinearGradient: () => ({ addColorStop() {} }),
     createRadialGradient: () => ({ addColorStop() {} }),
+    fillText(label) { if (label.startsWith('#')) prLabels.push(label) },
     drawImage(image, sx, sy, sw, sh, x, y, w, h) {
       placements.push({ index: image.index, x, y, w, h })
     }
@@ -223,9 +242,11 @@ test('class photo keeps each contributor individually visible and selectable as 
   const atlas = { spriteFor: (login, index) => ({ sheet: { index }, tile: 0 }) }
   const stage = createPhotoStage(canvas, atlas, { tag: 'v1.0.0', compareUrl: 'https://example.com/compare' })
   for (const count of [8, 12, 14, 20, 180]) {
-    placements.length = 0
-    stage.draw(Array.from({ length: count }, (_, index) => ({ login: `octocat-${index}`, count: count - index })))
+    placements.length = prLabels.length = 0
+    const people = Array.from({ length: count }, (_, index) => ({ login: `octocat-${index}`, count: count - index }))
+    stage.draw(people, -1, [{ count: 1, number: 14412 }])
     assert.equal(placements.length, count)
+    assert.deepEqual(prLabels, count === 180 ? [] : ['#14412'])
     for (const [i, { index, x, y, w, h }] of placements.entries()) {
       assert.ok(x >= 0 && x + w <= canvas.width && y >= 190 && y + h <= canvas.height - 67, `${count} contributors`)
       assert.equal(stage.hit((x + w / 2) / canvas.width, (y + h / 2) / canvas.height), index)

@@ -1,7 +1,7 @@
 import { arrangePhotoSeats, createPhotoStage, drawDifyLogo, drawPhotoFigure, drawPhotoRiser } from './graduation-stage.js'
 import { createPlazaCottage, drawPlazaFloor, plazaPoint } from './graduation-plaza.js'
 import { githubId } from './github.js'
-import { findMergeAuthor } from './graduation-merge-feed.js'
+import { findMergeAuthor, photoPRStacks } from './graduation-merge-feed.js'
 
 export { chronologicalMerges } from './graduation-merge-feed.js'
 
@@ -205,6 +205,7 @@ export function createPremiereStage(canvas, { snapshot, atlas, defaultAtlas = at
   let guestAtlas = defaultAtlas, guests = [], cast = new Map()
   function setRecords(records, groups) {
     ordered = records
+    photo = null
     tiles = records.map((_, index) => logoTile(index, records.length))
     image = tiles.length ? mosaicCanvas(tiles, logo) : null
     cast = new Map()
@@ -327,7 +328,8 @@ export function createPremiereStage(canvas, { snapshot, atlas, defaultAtlas = at
     if (fraction > .55) {
       if (!photo) {
         photo = drawingSurface()
-        createPhotoStage(photo, atlas, snapshot, logo, language).draw(snapshot.contributors)
+        const stacks = photoPRStacks(snapshot.contributors, ordered)
+        createPhotoStage(photo, atlas, snapshot, logo, language).draw(snapshot.contributors, -1, stacks)
       }
       ctx.globalAlpha = (fraction - .55) / .45
       ctx.drawImage(photo, 0, 0, width, height)

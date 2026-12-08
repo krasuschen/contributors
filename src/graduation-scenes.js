@@ -1,5 +1,6 @@
 import { createPhotoStage } from './graduation-stage.js'
 import { createGraduationPlaza } from './graduation-plaza.js'
+import { photoPRStacks } from './graduation-merge-feed.js'
 import { sceneMessages } from './graduation-scene-messages.js'
 import { houseMessages } from './graduation-house-messages.js'
 import { releaseScene, setReleaseDestination } from './graduation-navigation.js'
@@ -36,17 +37,56 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
   let activeScene = readScene()
   let communityScene = activeScene === 'photo' ? 'photo' : 'plaza'
   let plaza, photo, snapshot, context
+  let stopPhotoMerges, photoRecords, stacks, photoStatus = 'loading'
   let selected = 0
   let visualMessage = ''
   let visualKind = 'loading'
   let latestDelivery, displayedDelivery
   let deliveryState, gatheringText
 
+  function photoNote() {
+    if (photoStatus === 'ready') return ''
+    return photoStatus === 'error' ? copy.photoPRUnavailable : copy.photoPRPending
+  }
+
+  function drawPhoto() {
+    photo.draw(snapshot.contributors, selected, stacks, photoNote())
+    updateHint()
+  }
+
+  function syncPhotoFeed(active) {
+    if (!active || document.hidden) {
+      stopPhotoMerges?.()
+      stopPhotoMerges = undefined
+      if (active) drawPhoto()
+      return
+    }
+    if (stopPhotoMerges) {
+      drawPhoto()
+      return
+    }
+    const release = snapshot
+    stopPhotoMerges = subscribeMerges(state => {
+      if (snapshot !== release || activeScene !== 'photo' || !photo) return
+      if (state.records !== photoRecords) {
+        photoRecords = state.records
+        stacks = photoPRStacks(release.contributors, photoRecords)
+      }
+      photoStatus = state.status
+      drawPhoto()
+    })
+  }
+
   function updateHint() {
     const note = deliveryHints[deliveryState] || copy.deliveryHint
     const gatheringVisible = activeScene === 'plaza' && Boolean(gatheringText)
     hint.dataset.gathering = gatheringVisible ? 'active' : ''
-    const text = activeScene === 'photo' ? copy.photoHint : gatheringVisible ? gatheringText : copy.plazaHint + ' ' + note
+    let text = gatheringVisible ? gatheringText : copy.plazaHint + ' ' + note
+    if (activeScene === 'photo') {
+      const stack = stacks?.[selected]
+      const detail = photoNote() || (stack ? copy.photoPRCount(snapshot.contributors[selected].login, stack) : '')
+      text = [copy.photoHint, detail].filter(Boolean).join(' ')
+    }
     if (hint.textContent !== text) hint.textContent = text
   }
 
@@ -168,7 +208,7 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
       plaza.select(selected)
     }
     plaza?.setPaused(!canShowPeople || !wandering || paused)
-    if (canShowPeople && takingPhoto) photo.draw(snapshot.contributors, selected)
+    syncPhotoFeed(canShowPeople && takingPhoto)
 
     const panel = get(view + '-view')
     const stageHost = panel.querySelector?.('.graduation-stage') ?? panel
@@ -232,6 +272,9 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
     paused = event.matches
     updateView()
   })
+  document.addEventListener('visibilitychange', () => {
+    syncPhotoFeed(Boolean(photo && !visualMessage && activeScene === 'photo'))
+  })
 
   photoCanvas.addEventListener('click', event => {
     if (!photo) return
@@ -260,6 +303,9 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
   }
 
   function clear() {
+    syncPhotoFeed(false)
+    photoRecords = stacks = undefined
+    photoStatus = 'loading'
     plaza?.dispose()
     showDelivery(null)
     deliveryState = undefined
@@ -300,7 +346,7 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
     select(index, interactive = false) {
       selected = index
       plaza?.select(index)
-      if (activeScene === 'photo' && photo) photo.draw(snapshot.contributors, index)
+      if (activeScene === 'photo' && photo) drawPhoto()
       for (const story of stories.values()) story.select?.(index, interactive)
     }
   }

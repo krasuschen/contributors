@@ -211,6 +211,44 @@ export function drawPhotoFigure(ctx, seat, selected = false) {
   drawGraduationFigure(ctx, sprite.sheet, sprite.tile, x - w / 2, y - h * (165 / 168), w, h)
 }
 
+function drawHeldPapers(ctx, seat, stack) {
+  if (!stack?.count) return
+  // All atlas outfits share a baseline. Draw from the hands up, in tile units,
+  // keeping even the tallest stack below the figure's chin.
+  const layers = Math.min(7, stack.count)
+  ctx.save()
+  ctx.translate(seat.x, seat.y)
+  ctx.scale(seat.h / tileHeight, seat.h / tileHeight)
+  ctx.translate(6, -46)
+  ctx.rotate(-0.07)
+  ctx.lineWidth = 1.2
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = '#576c9b'
+  for (let i = 0; i < layers; i++) {
+    const x = (i % 2) * 1.5, y = -i * 2.2
+    ctx.beginPath()
+    ctx.moveTo(x - 21, y - 3)
+    ctx.lineTo(x - 16, y - 16)
+    ctx.lineTo(x + 22, y - 13)
+    ctx.lineTo(x + 18, y)
+    ctx.closePath()
+    ctx.fillStyle = i === layers - 1 ? '#fcfcff' : '#dce6fa'
+    ctx.fill()
+    ctx.stroke()
+  }
+  ctx.translate(((layers - 1) % 2) * 1.5, -(layers - 1) * 2.2)
+  // A blue index tab and the real PR number read as print on the top sheet.
+  ctx.fillStyle = '#3456cf'
+  ctx.fillRect(-15, -12, 5, 5)
+  if (seat.h >= 90 && stack.number) {
+    text(ctx, '#' + stack.number, 3.5, -7.5, 'bold 7.5px ui-monospace, monospace', '#344e86', 'center', 26)
+  } else {
+    ctx.fillRect(-6, -10, 18, 1.8)
+    ctx.fillRect(-7, -6.5, 12, 1.5)
+  }
+  ctx.restore()
+}
+
 function selection(ctx, seat) {
   const label = '@' + seat.person.login
   ctx.font = 'bold 22px "Helvetica Neue", sans-serif'
@@ -251,6 +289,7 @@ export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en')
   let source = []
   let rows = []
   let flat = []
+  let stacks, note
   let totals = copy.totals(0, 0)
   function paint(target, selectedIndex, download) {
     const ctx = target.getContext('2d')
@@ -260,7 +299,10 @@ export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en')
     const orderedRows = [...rows].reverse()
     for (const row of orderedRows) {
       drawPhotoRiser(ctx, row)
-      for (const seat of row.seats) drawPhotoFigure(ctx, seat, seat.index === selectedIndex)
+      for (const seat of row.seats) {
+        drawPhotoFigure(ctx, seat, seat.index === selectedIndex)
+        drawHeldPapers(ctx, seat, stacks?.[seat.index])
+      }
     }
     if (flat[selectedIndex]) selection(ctx, flat[selectedIndex])
     const rule = 973
@@ -268,14 +310,17 @@ export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en')
     ctx.fillRect(0, rule, width, height - rule)
     ctx.fillStyle = '#a8b3bf'
     ctx.fillRect(0, rule, width, 1)
-    text(ctx, totals, 46, 1008, 'bold 23px system-ui, sans-serif', '#283846', 'left', 860)
+    text(ctx, totals, 46, note ? 995 : 1008, 'bold 23px system-ui, sans-serif', '#283846', 'left', 860)
+    if (note) text(ctx, note, 46, 1022, '17px system-ui, sans-serif', '#384b5c', 'left', 860)
     const { repository, base, tag, compareUrl } = snapshot
     const range = base === null ? tag : `${base} → ${tag}`
     const attribution = download ? compareUrl.replace('https://', '') : `${repository}   /   ${range}`
     text(ctx, attribution, width - 46, 1008, '19px Menlo, monospace', '#384b5c', 'right', 800)
     ctx.restore()
   }
-  function draw(contributors, selectedIndex = -1) {
+  function draw(contributors, selectedIndex = -1, prStacks, prNote = '') {
+    stacks = prStacks
+    note = prNote
     if (source !== contributors) {
       source = contributors
       rows = arrangePhotoSeats(source, atlas)

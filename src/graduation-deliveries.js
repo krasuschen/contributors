@@ -1,5 +1,4 @@
-import { chronologicalMerges, findMergeAuthor } from './graduation-merge-feed.js'
-import { githubId } from './github.js'
+import { createMergeRoster } from './graduation-merge-feed.js'
 
 const nearbyWindow = 30 * 60 * 1000
 const groupSize = 4
@@ -13,13 +12,7 @@ function interval(from, to) {
 }
 
 export function createDeliveryTimeline(contributors) {
-  const byId = new Map(), byLogin = new Map()
-  const memberId = index => contributors[index].githubId
-  contributors.forEach((person, index) => {
-    const login = person.login.toLowerCase(), id = githubId(person.githubId)
-    byLogin.set(login, byLogin.has(login) ? null : index)
-    if (id) byId.set(id, index)
-  })
+  const roster = createMergeRoster(contributors)
 
   let queue = [], cursor = 0, remaining = 0, recent = []
 
@@ -43,7 +36,7 @@ export function createDeliveryTimeline(contributors) {
       const indices = new Set([index])
       for (const review of reviews) {
         if (!(Date.parse(review.submittedAt) <= time) || isBot(review.login)) continue
-        const reviewer = findMergeAuthor({ author: review.login, authorId: review.githubId }, byId, byLogin, memberId)
+        const reviewer = roster.authorIndex({ author: review.login, authorId: review.githubId })
         if (reviewer != null && !isBot(contributors[reviewer].login)) indices.add(reviewer)
         if (indices.size === groupSize) break
       }
@@ -51,17 +44,7 @@ export function createDeliveryTimeline(contributors) {
     },
     // Accept completed release records. Partial batches may still omit earlier merges.
     setRecords(records) {
-      const known = new Map()
-      for (const record of records) {
-        if (Number.isSafeInteger(record?.number) && record.number > 0 && Number.isFinite(Date.parse(record.mergedAt))) {
-          known.set(record.number, record)
-        }
-      }
-      const next = []
-      for (const record of chronologicalMerges(known.values())) {
-        const index = findMergeAuthor(record, byId, byLogin, memberId)
-        if (index != null) next.push({ record, index, time: Date.parse(record.mergedAt) })
-      }
+      const next = roster.ordered(records)
       const changed = next.length !== queue.length || next.some(({ record, index, time }, i) =>
         record.number !== queue[i].record.number || index !== queue[i].index || time !== queue[i].time)
       queue = next
