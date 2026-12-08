@@ -186,21 +186,30 @@ test('the numbered PR leaves its walking author’s hand, crests above the stree
   assert.equal(flight.finished, true)
 })
 
-test('ranked seats and the exported PNG show one large badge for each contributor’s first merged PR and partial-data note', async t => {
-  const draws = [], arms = [], badges = [], labels = [], numbered = []
+test('the class photo and its PNG show a loose armful of bricks with the first PR stamped at the front', async t => {
+  const draws = [], arms = [], bricks = [], labels = [], numbered = []
+  let position, brick
   const ctx = new Proxy({
     createLinearGradient: () => ({ addColorStop() {} }),
     createRadialGradient: () => ({ addColorStop() {} }),
     drawImage(image, x, y, w, h) {
+      brick = undefined
       if (w === 144 && h === 168) draws.push([image, x, y, w, h])
-      else arms.push({ image, x, y, h, afterBadges: badges.length })
+      else arms.push({ image, x, y, h, afterBricks: bricks.length })
     },
-    roundRect(x, y, w, h) {
-      if (x === -w / 2 && y === -h / 2) badges.push({ figure: draws.length - 1, w, h })
+    translate(x, y) { position = { x, y } },
+    rotate(angle) {
+      brick = { figure: draws.length - 1, ...position, angle, faces: 0, holes: 0 }
+    },
+    closePath() { if (brick) brick.faces++ },
+    ellipse() {
+      if (!brick || brick.faces < 3) return
+      if (!brick.holes) bricks.push(brick)
+      brick.holes++
     },
     fillText(label) {
       labels.push(label)
-      if (label.startsWith('#')) numbered.push([label, badges.length])
+      if (label.startsWith('#')) numbered.push([label, bricks.length])
     }
   }, { get: (obj, key) => obj[key] ?? (() => {}) })
   const canvas = { getContext: () => ctx }
@@ -209,44 +218,57 @@ test('ranked seats and the exported PNG show one large badge for each contributo
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => output } })
   t.after(() => previousDoc ? Object.defineProperty(globalThis, 'document', previousDoc) : delete globalThis.document)
   const contributors = [{ login: 'claimed', count: 3 }, { login: 'other', count: 1 }, { login: 'zero', count: 1 }]
-  const atlas = { spriteFor: login => login === 'claimed' ? { sheet: 'custom', tile: 9 } : { sheet: 'default', tile: 5 } }
+  const silhouette = new Uint8ClampedArray(144 * 30 * 4)
+  // Lower outlines of two hands centered at different heights and non-default x positions.
+  for (const [left, right, y] of [[32, 36, 23], [108, 114, 18]]) {
+    for (let x = left; x <= right; x++) silhouette[(y * 144 + x) * 4 + 3] = 255
+  }
+  const readTile = t.mock.fn(() => ({ data: silhouette }))
+  const custom = { getContext: () => ({ getImageData: readTile }) }
+  const atlas = { spriteFor: login => login === 'claimed' ? { sheet: custom, tile: 9 } : { sheet: 'default', tile: 5 } }
   const photo = createPhotoStage(canvas, atlas, { tag: 'v1.0.0', compareUrl: 'https://example.com/compare' })
-  const recordsByMember = [[{ number: 14412 }, { number: 14371 }], [{ number: 100 }], []]
+  const prolific = [14412, 14371, 14399, 14505, 14510, 14508, 14521, 14533]
+  const recordsByMember = [prolific.map(number => ({ number })), [{ number: 100 }], []]
   const note = 'More PRs are being verified.'
   photo.draw(contributors, -1, recordsByMember, note)
-  const expected = [['custom', 144, 168, 144, 168], ['default', 720, 0, 144, 168], ['default', 720, 0, 144, 168]]
+  const expected = [[custom, 144, 168, 144, 168], ['default', 720, 0, 144, 168], ['default', 720, 0, 144, 168]]
   assert.deepEqual(draws, expected)
-  assert.deepEqual(badges.map(badge => badge.figure), [0, 1])
-  assert.ok(badges.every(({ w, h }) => w >= 65 && h >= 38))
+  assert.deepEqual(bricks.map(brick => brick.figure), [0, 0, 0, 0, 0, 0, 1])
+  const armful = bricks.filter(brick => brick.figure === 0)
+  assert.ok(new Set(armful.map(brick => brick.x)).size >= 3)
+  assert.ok(new Set(armful.map(brick => brick.y)).size >= 2)
+  assert.ok(armful.some(brick => brick.angle < 0) && armful.some(brick => brick.angle > 0))
+  assert.ok(bricks.every(brick => brick.faces >= 3 && brick.holes >= 2))
   assert.deepEqual(labels.filter(label => label === 'PR'), ['PR', 'PR'])
-  const previewBadges = [...badges]
-  const expectedNumbers = [['#14412', 1], ['#100', 2]]
+  const previewBricks = [...bricks]
+  const expectedNumbers = [['#14412', 6], ['#100', 7]]
   assert.deepEqual(numbered, expectedNumbers)
   assert.equal(arms.length, 8)
-  for (const [index, sheet, afterBadges] of [[0, 'custom', 1], [4, 'default', 2]]) {
+  for (const [index, sheet, before, after] of [[0, custom, 0, 6], [4, 'default', 6, 7]]) {
     const pieces = arms.slice(index, index + 4)
-    assert.ok(pieces.every(piece => piece.image === sheet && piece.afterBadges === afterBadges))
-    assert.ok(pieces[0].x < pieces[2].x)
-    for (const start of [0, 2]) {
-      const sleeve = pieces[start], mitten = pieces[start + 1]
-      assert.equal(mitten.x, sleeve.x)
-      assert.equal(mitten.y, sleeve.y + sleeve.h)
-    }
+    assert.ok(pieces.every(piece => piece.image === sheet))
+    assert.deepEqual(pieces.map(piece => piece.afterBricks), [before, before, after, after])
+    assert.ok(pieces[0].x < pieces[1].x && pieces[2].x < pieces[3].x)
   }
+  assert.deepEqual(arms.slice(0, 4).map(({ x, y }) => [x, y]), [[167, 272], [244, 267], [170, 272], [247, 267]])
   const previewArms = [...arms]
   assert.ok(labels.includes(note))
-  draws.length = badges.length = labels.length = numbered.length = arms.length = 0
+  draws.length = bricks.length = labels.length = numbered.length = arms.length = 0
   const png = await photo.exportPng()
   assert.equal(png.type, 'image/png')
   assert.deepEqual(draws, expected)
-  assert.deepEqual(badges, previewBadges)
+  assert.deepEqual(bricks, previewBricks)
   assert.deepEqual(numbered, expectedNumbers)
   assert.deepEqual(arms, previewArms)
   assert.ok(labels.includes(note))
-  badges.length = labels.length = 0
+  bricks.length = labels.length = 0
+  photo.draw(contributors, -1, [recordsByMember[0].slice(0, 3)])
+  assert.equal(bricks.length, 3)
+  bricks.length = 0
   photo.draw(contributors)
-  assert.equal(badges.length, 0)
+  assert.equal(bricks.length, 0)
   assert.equal(labels.includes(note), false)
+  assert.deepEqual(readTile.mock.calls.map(call => call.arguments), [[144, 269, 144, 30]])
 })
 
 test('class photo keeps each contributor individually visible and selectable as the class grows', () => {
@@ -265,9 +287,9 @@ test('class photo keeps each contributor individually visible and selectable as 
   for (const count of [8, 12, 14, 20, 180]) {
     placements.length = prLabels.length = 0
     const people = Array.from({ length: count }, (_, index) => ({ login: `octocat-${index}`, count: count - index }))
-    stage.draw(people, -1, [[{ number: 14412 }, { number: 14413 }]])
+    stage.draw(people, -1, [[{ number: 14412 }, { number: 14413 }], [{ number: 200 }]])
     assert.equal(placements.length, count)
-    assert.deepEqual(prLabels, ['#14412'])
+    assert.deepEqual(prLabels.toSorted(), ['#14412', '#200'])
     assert.equal(stage.anchor(count), null)
     for (const [i, { index, x, y, w, h }] of placements.entries()) {
       assert.ok(x >= 0 && x + w <= canvas.width && y >= 190 && y + h <= canvas.height - 67, `${count} contributors`)
@@ -276,6 +298,9 @@ test('class photo keeps each contributor individually visible and selectable as 
       assert.ok(Math.abs(anchor.x * canvas.width - (x + w / 2)) < 0.01)
       assert.ok(anchor.y * canvas.height > y + h * 0.6 && anchor.y * canvas.height < y + h * 0.75)
       assert.equal(stage.hit(anchor.x, anchor.y), index)
+      const brickEndX = (x + w * 0.16) / canvas.width
+      assert.equal(stage.hit(brickEndX, anchor.y), index === 0 ? index : -1)
+      assert.equal(stage.hit(brickEndX, (y + h * 0.45) / canvas.height), -1)
       for (const other of placements.slice(i + 1)) {
         assert.ok(x + w <= other.x || x >= other.x + other.w || y + h <= other.y || y >= other.y + other.h, `${count} contributors`)
       }
