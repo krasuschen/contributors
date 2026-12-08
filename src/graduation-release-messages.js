@@ -15,7 +15,7 @@ const dictionaries = {
       compare: 'Commit diff on GitHub',
       method: ({ base, tag, totalCommits, botCommits, unattributedCommits }) => {
         const range = base === null ? `Through the first release (${tag})` : `From ${base} to ${tag}`
-        return `${range}, GitHub recorded ${count(totalCommits, 'commit')} (${number(botCommits)} by bots, ${number(unattributedCommits)} with no linked account). Bricks are placed in descending commit order, from the center of the bottom row outward and then up the wall.`
+        return `${range}, GitHub recorded ${count(totalCommits, 'commit')} (${number(botCommits)} by bots, ${number(unattributedCommits)} with no linked account). Contributor blocks are arranged by commit count, highest first. Each row fills from the center outward, starting with the bottom row.`
       },
       retry: 'Try again',
       cannotDraw: 'This browser cannot draw the scene. You can still explore commits in the roster.',
@@ -52,7 +52,7 @@ const dictionaries = {
       compare: '在 GitHub 查看提交差异',
       method: ({ base, tag, totalCommits, botCommits, unattributedCommits }) => {
         const range = base === null ? `截至首个版本 ${tag}` : `从 ${base} 到 ${tag}`
-        return `${range}，共 ${number(totalCommits)} 条提交，其中 ${number(botCommits)} 条来自机器人，${number(unattributedCommits)} 条未关联到个人账号。署名砖按本版提交数降序，从底排中央向两侧排列，排满后再往上砌。`
+        return `${range}，共 ${number(totalCommits)} 条提交，其中 ${number(botCommits)} 条来自机器人，${number(unattributedCommits)} 条未关联到个人账号。署名方块按本版提交数从多到少排列，从底排中央向两侧展开，再逐排向上。`
       },
       retry: '重新加载',
       cannotDraw: '当前浏览器无法绘制此场景，可在名册中查看提交记录。',
@@ -89,7 +89,7 @@ const dictionaries = {
       compare: 'GitHub で差分を見る',
       method: ({ base, tag, totalCommits, botCommits, unattributedCommits }) => {
         const range = base === null ? `最初のリリース ${tag} まで` : `${base} から ${tag} まで`
-        return `${range}のコミットは計${number(totalCommits)}件です。うち${number(botCommits)}件はボットによるもので、${number(unattributedCommits)}件は個人のアカウントに紐づいていません。レンガはコミット数の多い順に、最下段の中央から両端へ並び、段が埋まると一段上に続きます。`
+        return `${range}のコミットは計${number(totalCommits)}件です。うち${number(botCommits)}件はボットによるもので、${number(unattributedCommits)}件は個人のアカウントに紐づいていません。名前入りのブロックはコミット数の多い順に並びます。最下段から順に、各段の中央から両端へと並びます。`
       },
       retry: '再読み込み',
       cannotDraw: 'このブラウザではこのシーンを描画できません。コミット履歴は名簿から確認できます。',

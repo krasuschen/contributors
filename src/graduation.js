@@ -343,7 +343,7 @@ async function paintScenes(job, published) {
     }
   }
 
-  // The brick wall can be drawn and downloaded as soon as its logo is ready.
+  // The class photo can be drawn and downloaded as soon as its logo is ready.
   const atlasReady = loadAtlas()
   await brandReady
   if (pending !== job) return

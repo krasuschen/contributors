@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createGraduationPlaza } from '../src/graduation-plaza.js'
-import { arrangePhotoBricks } from '../src/graduation-brick-layout.js'
+import { arrangePhotoBlocks } from '../src/graduation-block-layout.js'
 import { createPhotoStage } from '../src/graduation-stage.js'
 import { tossPullRequest } from '../src/graduation-delivery-art.js'
 
@@ -190,20 +190,27 @@ test('the numbered PR leaves its walking author’s hand, crests above the stree
 function recordingPhotoCanvas() {
   const labels = [], images = []
   let origin = [0, 0]
-  const stamps = []
+  const stamps = [], fills = [], outlines = []
+  const origins = []
   const ctx = new Proxy({
     globalAlpha: 1,
     createLinearGradient: () => ({ addColorStop() {} }),
     createRadialGradient: () => ({ addColorStop() {} }),
     measureText: text => ({ width: text.length * 8 }),
     drawImage(...args) { images.push(args) },
-    translate(x, y) { origin = [x, y] },
+    save() { origins.push(origin) },
+    restore() { origin = origins.pop() },
+    translate(x, y) { origin = [origin[0] + x, origin[1] + y] },
+    fillRect(x, y, w, h) { fills.push({ x: origin[0] + x, y: origin[1] + y, w, h, color: this.fillStyle }) },
+    strokeRect(x, y, w, h) {
+      outlines.push({ x: origin[0] + x, y: origin[1] + y, w, h, color: this.strokeStyle, weight: this.lineWidth })
+    },
     fillText(text, x, y) {
       labels.push(text)
       if (/^[@#]/.test(text)) stamps.push({ text, x: origin[0] + x, y: origin[1] + y })
     }
   }, { get: (obj, key) => obj[key] ?? (() => {}) })
-  return { labels, images, stamps, getContext: () => ctx }
+  return { labels, images, stamps, fills, outlines, getContext: () => ctx }
 }
 
 function inscriptions(labels) {
@@ -212,7 +219,20 @@ function inscriptions(labels) {
   return { handles, numbers }
 }
 
-test('the photo and its PNG show a signed brick per contributor and up to two recent PRs', async t => {
+function blockFills(canvas, blocks) {
+  return blocks.map(({ x, y, w, h }) => {
+    const fills = canvas.fills.filter(rect => rect.x === x && rect.y === y && rect.w === w && rect.h === h)
+    assert.equal(fills.length, 1, 'one flat rectangle fills the contributor block')
+    return fills[0].color
+  })
+}
+
+function blockOutlines(canvas, { x, y, w, h }) {
+  return canvas.outlines.filter(rect => rect.x >= x && rect.y >= y && rect.x + rect.w <= x + w &&
+    rect.y + rect.h <= y + h && rect.w > w * .8 && rect.h > h * .8)
+}
+
+test('the photo and its PNG show a signed block per contributor and up to two recent PRs', async t => {
   const canvas = recordingPhotoCanvas(), pngCanvas = recordingPhotoCanvas()
   pngCanvas.toBlob = (callback, type) => callback(new Blob([], { type }))
   const previousDoc = Object.getOwnPropertyDescriptor(globalThis, 'document')
@@ -230,17 +250,30 @@ test('the photo and its PNG show a signed brick per contributor and up to two re
   const imprint = inscriptions(canvas.labels)
   assert.deepEqual(imprint.handles.toSorted(), ['@claimed', '@other', '@zero'])
   assert.deepEqual(imprint.numbers.toSorted(), ['#100', '#14412', '#14527'])
-  const onBrick = contributors.map(() => [])
+  const onBlock = contributors.map(() => [])
   for (const { text, x, y } of canvas.stamps) {
     const index = photo.hit(x / canvas.width, y / canvas.height)
     assert.ok(index >= 0, text)
-    onBrick[index].push(text)
+    onBlock[index].push(text)
   }
-  assert.deepEqual(onBrick, [['@claimed', '#14412', '#14527'], ['@other', '#100'], ['@zero']])
+  assert.deepEqual(onBlock, [['@claimed', '#14412', '#14527'], ['@other', '#100'], ['@zero']])
   assert.deepEqual(canvas.images.map(([image]) => image), [logo])
   assert.ok(canvas.labels.includes(note))
 
+  const blocks = arrangePhotoBlocks(contributors)
+  const fills = blockFills(canvas, blocks)
+  assert.deepEqual(new Set(fills), new Set(['#0033ff', '#fff']))
+  const selected = blocks[0]
+  const normalOutline = blockOutlines(canvas, selected)
+  canvas.outlines.length = 0
+  photo.draw(contributors, selected.index, records, note)
+  const activeOutline = blockOutlines(canvas, selected)
+  assert.ok(activeOutline.some(line => line.color !== fills[0] && line.weight > 0))
+  assert.notDeepEqual(activeOutline, normalOutline)
+
   const png = await photo.exportPng()
+  assert.deepEqual(blockFills(pngCanvas, blocks), fills)
+  assert.deepEqual(blockOutlines(pngCanvas, selected), normalOutline)
   assert.equal(png.type, 'image/png')
   assert.deepEqual([pngCanvas.width, pngCanvas.height], [3600, 2080])
   assert.deepEqual(inscriptions(pngCanvas.labels), imprint)
@@ -254,41 +287,41 @@ test('the photo and its PNG show a signed brick per contributor and up to two re
   assert.ok(!canvas.labels.includes(note))
 })
 
-test('the ranked brick wall keeps every member selectable, including small and crowded releases', () => {
+test('the ranked block layout keeps every member selectable, including small and crowded releases', () => {
   const canvas = recordingPhotoCanvas()
   const stage = createPhotoStage(canvas, { tag: 'v1.0.0' })
   for (const count of [0, 1, 4, 8, 14, 71, 180]) {
     const people = Array.from({ length: count }, (_, index) => ({ login: `dev${index}`, count: count - index }))
     canvas.labels.length = canvas.stamps.length = 0
     stage.draw(people)
-    const bricks = arrangePhotoBricks(people)
-    assert.equal(bricks.length, count)
+    const blocks = arrangePhotoBlocks(people)
+    assert.equal(blocks.length, count)
     assert.deepEqual(inscriptions(canvas.labels).handles.toSorted(), people.map(person => '@' + person.login).toSorted())
     assert.equal(stage.anchor(count), null)
     assert.equal(stage.hit(0, 0), -1)
-    for (const [i, { index, member, x, y, w, h }] of bricks.entries()) {
+    for (const [i, { index, member, x, y, w, h }] of blocks.entries()) {
       assert.equal(member, people[index])
       assert.ok(w > h && h > 0)
       assert.ok(x >= 0 && x + w <= canvas.width && y >= 190 && y + h <= canvas.height - 67)
       const anchor = stage.anchor(index)
       assert.equal(stage.hit(anchor.x, anchor.y), index)
-      // Both ends of the broad brick face are clickable.
+      // Both ends of the broad block face are clickable.
       for (const fraction of [.15, .5, .85]) {
         assert.equal(stage.hit((x + w * fraction) / canvas.width, (y + h / 2) / canvas.height), index)
       }
-      for (const other of bricks.slice(i + 1)) {
+      for (const other of blocks.slice(i + 1)) {
         assert.ok(x + w <= other.x || x >= other.x + other.w || y + h <= other.y || y >= other.y + other.h)
       }
     }
     if (count > 1) {
-      const frontY = Math.max(...bricks.map(brick => brick.y))
-      const front = bricks.filter(brick => brick.y === frontY).sort((a, b) => a.x - b.x)
-      const distance = brick => Math.abs(brick.x + brick.w / 2 - canvas.width / 2)
-      assert.ok(distance(front.find(brick => brick.index === 0)) <= Math.min(...front.map(distance)) + .001)
+      const frontY = Math.max(...blocks.map(block => block.y))
+      const front = blocks.filter(block => block.y === frontY).sort((a, b) => a.x - b.x)
+      const distance = block => Math.abs(block.x + block.w / 2 - canvas.width / 2)
+      assert.ok(distance(front.find(block => block.index === 0)) <= Math.min(...front.map(distance)) + .001)
       if (front.length > 1) {
         const [left, right] = front
-        const mortar = (left.x + left.w + right.x) / 2
-        assert.equal(stage.hit(mortar / canvas.width, (left.y + left.h / 2) / canvas.height), -1)
+        const gap = (left.x + left.w + right.x) / 2
+        assert.equal(stage.hit(gap / canvas.width, (left.y + left.h / 2) / canvas.height), -1)
       }
     }
   }

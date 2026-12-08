@@ -93,7 +93,7 @@ test('older scene links select the grouped views, and mode changes preserve rele
   assert.equal(plaza.getAttribute('aria-pressed'), 'true')
 })
 
-test('contributor bricks work without figures and keep the latest verified PRs across costume updates', t => {
+test('contributor blocks work without figures and keep the latest verified PRs across costume updates', t => {
   const { node, plaza, photo } = scenePage(t, 'photo')
   const labels = [], sheets = []
   const gradient = () => ({ addColorStop() {} })
@@ -129,7 +129,7 @@ test('contributor bricks work without figures and keep the latest verified PRs a
   assert.equal(node('photo-view').hidden, false)
   assert.equal(node('member-portrait').hidden, true)
   assert.equal(node('download').disabled, false)
-  assert.match(hint(), /brick/)
+  assert.match(hint(), /block/)
   plaza.dispatchEvent(new Event('click'))
   assert.equal(node('stage-state').dataset.kind, 'loading')
   scenes.show({ snapshot, atlas: null }, 0)

@@ -62,7 +62,7 @@ function drawingTest(t) {
   return { draws, canvas }
 }
 
-test('premiere exposes only delivered tiles and finishes on the signed class bricks', t => {
+test('premiere exposes only delivered tiles and finishes on the signed class blocks', t => {
   const { draws, canvas } = drawingTest(t)
   const records = [{ number: 1, author: 'a', mergedAt: '2025-03-01' }, { number: 3, author: null, mergedAt: '2025-03-02' }]
   const groups = [{ start: 0, end: 1, featured: [0] }, { start: 1, end: 2, featured: [1] }]
@@ -94,7 +94,7 @@ test('premiere exposes only delivered tiles and finishes on the signed class bri
 })
 
 
-test('non-roster PR authors deliver in their own outfits and leave the final class bricks to committers', t => {
+test('non-roster PR authors deliver in their own outfits and leave the final class blocks to committers', t => {
   const { canvas, draws } = drawingTest(t)
   const atlas = prefix => ({ spriteFor: (login, index, id) => ({ sheet: prefix + '/' + (id ?? login), tile: 0 }) })
   const snapshot = { tag: '1.0.0', repository: 'langgenius/dify', contributors: [{ login: 'committer', githubId: '1', count: 1 }] }

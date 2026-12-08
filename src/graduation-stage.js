@@ -1,6 +1,6 @@
 import { sceneMessages } from './graduation-scene-messages.js'
-import { drawContributorBrick, drawWallFooting } from './graduation-photo-bricks.js'
-import { arrangePhotoBricks } from './graduation-brick-layout.js'
+import { drawContributorBlock } from './graduation-photo-blocks.js'
+import { arrangePhotoBlocks } from './graduation-block-layout.js'
 
 // Coordinates describe the entire photograph, independent of its display size.
 const width = 1800
@@ -239,29 +239,35 @@ export function createPhotoStage(canvas, snapshot, logo, language = 'en') {
   canvas.width = width
   canvas.height = height
   let source = []
-  let bricks = []
+  let blocks = []
   let memberPRs, note
   let totals = copy.totals(0, 0)
   function paint(target, selectedIndex, download) {
     const ctx = target.getContext('2d')
     ctx.save()
     ctx.scale(target.width / width, target.height / height)
-    drawPhotoBackdrop(ctx, logo, title, language)
-    drawWallFooting(ctx, bricks)
-    for (const brick of bricks) {
-      drawContributorBrick(ctx, brick, memberPRs?.[brick.index], brick.index === selectedIndex)
+    ctx.fillStyle = '#edf1ff'
+    ctx.fillRect(0, 0, width, height)
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, width, 250)
+    ctx.fillStyle = '#dce2f0'
+    ctx.fillRect(0, 250, width, 2)
+    drawDifyLogo(ctx, logo, (width - 170) / 2, 36, 170)
+    text(ctx, title, width / 2, 178, '650 62px system-ui, sans-serif', '#101736', 'center', 1200)
+    for (const block of blocks) {
+      drawContributorBlock(ctx, block, memberPRs?.[block.index], block.index === selectedIndex)
     }
     const rule = 973
-    ctx.fillStyle = '#f6f6f0'
+    ctx.fillStyle = '#fff'
     ctx.fillRect(0, rule, width, height - rule)
-    ctx.fillStyle = '#a8b3bf'
+    ctx.fillStyle = '#dce2f0'
     ctx.fillRect(0, rule, width, 1)
-    text(ctx, totals, 46, note ? 995 : 1008, 'bold 23px system-ui, sans-serif', '#283846', 'left', 860)
-    if (note) text(ctx, note, 46, 1022, '17px system-ui, sans-serif', '#384b5c', 'left', 860)
+    text(ctx, totals, 46, note ? 995 : 1008, 'bold 23px system-ui, sans-serif', '#101736', 'left', 860)
+    if (note) text(ctx, note, 46, 1022, '17px system-ui, sans-serif', '#505b76', 'left', 860)
     const { repository, base, tag, compareUrl } = snapshot
     const range = base === null ? tag : `${base} → ${tag}`
     const attribution = download ? compareUrl.replace('https://', '') : `${repository}   /   ${range}`
-    text(ctx, attribution, width - 46, 1008, '19px Menlo, monospace', '#384b5c', 'right', 800)
+    text(ctx, attribution, width - 46, 1008, '19px Menlo, monospace', '#505b76', 'right', 800)
     ctx.restore()
   }
   function draw(contributors, selectedIndex = -1, recordsByMember, prNote = '') {
@@ -269,20 +275,20 @@ export function createPhotoStage(canvas, snapshot, logo, language = 'en') {
     note = prNote
     if (source !== contributors) {
       source = contributors
-      bricks = arrangePhotoBricks(source)
+      blocks = arrangePhotoBlocks(source)
       totals = copy.totals(source.length, source.reduce((sum, person) => sum + person.count, 0))
     }
     paint(canvas, selectedIndex, false)
   }
   function anchor(index) {
-    const brick = bricks.find(brick => brick.index === index)
-    if (!brick) return null
-    return { x: (brick.x + brick.w / 2) / width, y: (brick.y + brick.h / 2) / height }
+    const block = blocks.find(block => block.index === index)
+    if (!block) return null
+    return { x: (block.x + block.w / 2) / width, y: (block.y + block.h / 2) / height }
   }
   function hit(normalizedX, normalizedY) {
     const x = normalizedX * width, y = normalizedY * height
-    const brick = bricks.find(b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)
-    return brick?.index ?? -1
+    const block = blocks.find(b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)
+    return block?.index ?? -1
   }
   function exportPng() {
     const output = document.createElement('canvas')
