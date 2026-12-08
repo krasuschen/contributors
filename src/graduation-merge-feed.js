@@ -48,8 +48,9 @@ export function createMergeRoster(contributors) {
 
 export function photoPRsByMember(contributors, records) {
   const byMember = contributors.map(() => [])
-  for (const { record, index } of createMergeRoster(contributors).ordered(records)) {
-    byMember[index].push(record)
+  const newestFirst = createMergeRoster(contributors).ordered(records).reverse()
+  for (const { record, index } of newestFirst) {
+    if (byMember[index].length < 2) byMember[index].push(record)
   }
   return byMember
 }

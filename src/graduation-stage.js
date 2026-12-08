@@ -378,10 +378,7 @@ export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en')
       const h = seat.h
       const w = h * tileWidth / tileHeight
       const top = seat.y - h * (165 / 168)
-      const tileY = (y - top) * tileHeight / h
-      const overBricks = memberPRs?.[seat.index]?.length > 1 && tileY >= 84 && tileY <= 135
-      const reach = w * (overBricks ? 0.39 : 0.31)
-      if (Math.abs(x - seat.x) <= reach && y >= top + 0.016 * h && y <= seat.y + 0.012 * h) return seat.index
+      if (Math.abs(x - seat.x) <= w * 0.31 && y >= top + 0.016 * h && y <= seat.y + 0.012 * h) return seat.index
     }
     return -1
   }

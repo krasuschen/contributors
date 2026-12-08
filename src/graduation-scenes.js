@@ -13,7 +13,6 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
   const get = id => document.getElementById(id)
   const photoCanvas = get('stage'), plazaCanvas = get('wander-stage')
   const photoPRs = createPhotoPRPopover({ language, onReview })
-  const photoSummary = get('photo-pr-summary'), summaryMore = get('photo-pr-summary-more')
   const download = get('download'), motion = get('toggle-walk'), aquariumMotion = get('aquarium-toggle-walk')
   const tabs = [...get('scene-tabs').querySelectorAll('[role="tab"]')]
   const modes = [...get('scene-modes').querySelectorAll('button')]
@@ -54,22 +53,8 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
 
   function drawPhoto() {
     photo.draw(snapshot.contributors, selected, prsByMember, photoNote())
-    const records = prsByMember?.[selected]
-    photoSummary.hidden = !records?.length
-    if (records?.length) {
-      const [first] = records
-      get('photo-pr-summary-author').textContent = copy.photoPRSummary(snapshot.contributors[selected].login, records.length)
-      get('photo-pr-summary-title').textContent = `#${first.number} · ${first.title}`
-      summaryMore.hidden = records.length < 2
-      summaryMore.textContent = '+' + (records.length - 1).toLocaleString(language)
-    }
+    photoPRs.update(snapshot.contributors[selected]?.login, prsByMember?.[selected])
     updateHint()
-  }
-
-  function openSelectedPRs(opener) {
-    const records = prsByMember?.[selected]
-    if (records?.length) photoPRs.show(snapshot.contributors[selected].login, records, photo.anchor(selected), opener)
-    else photoPRs.hide()
   }
 
   function syncPhotoFeed(active) {
@@ -90,19 +75,17 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
     const release = snapshot
     stopPhotoMerges = subscribeMerges(state => {
       if (snapshot !== release || activeScene !== 'photo' || !photo) return
-      const refreshPopover = photoPRs.isOpen && photoRecords !== state.records
-      // A partial response can still be missing an earlier merge.
+      // A partial response can still be missing a newer merge.
       if (state.status !== 'ready') {
         photoRecords = prsByMember = undefined
-        photoPRs.hide()
       } else if (state.records !== photoRecords) {
         photoRecords = state.records
         prsByMember = photoPRsByMember(release.contributors, photoRecords)
       }
       photoStatus = state.status
       drawPhoto()
-      if (prsByMember && (pendingPhotoOpener || refreshPopover)) {
-        openSelectedPRs(pendingPhotoOpener)
+      if (pendingPhotoOpener && prsByMember) {
+        photoPRs.show(photo.anchor(selected), pendingPhotoOpener)
         pendingPhotoOpener = undefined
       }
     })
@@ -317,7 +300,6 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
       photoPRs.hide()
     }
   })
-  photoSummary.addEventListener('click', () => openSelectedPRs(photoSummary))
   download.addEventListener('click', async () => {
     if (!photo || download.disabled) return
     const active = photo, tag = snapshot.tag
@@ -342,7 +324,7 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
     syncPhotoFeed(false)
     photoRecords = prsByMember = undefined
     photoStatus = 'loading'
-    photoSummary.hidden = true
+    photoPRs.update()
     plaza?.dispose()
     showDelivery(null)
     deliveryState = undefined
@@ -391,7 +373,7 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
         drawPhoto()
         if (interactive) {
           const trigger = opener ?? photoCanvas
-          if (prsByMember) openSelectedPRs(trigger)
+          if (prsByMember) photoPRs.show(photo.anchor(selected), trigger)
           else pendingPhotoOpener = trigger
         }
       }

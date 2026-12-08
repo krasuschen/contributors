@@ -20,7 +20,7 @@ function scenePage(t, scene) {
             children.add(child)
           }
         },
-        replaceChildren(...values) { children.clear(); this.append(...values) },
+        replaceChildren(...values) { children.clear(); this.append(...values); this.firstElementChild = values[0] },
         _children: children,
         prepend() {},
         before() {}
@@ -93,7 +93,7 @@ test('older scene links select the grouped views, and mode changes preserve rele
   assert.equal(plaza.getAttribute('aria-pressed'), 'true')
 })
 
-test('class photo follows the visible release feed and keeps selected PR counts across costume redraws', t => {
+test('class photo shows the two latest verified PRs and keeps the selection across costume redraws', t => {
   const { node } = scenePage(t, 'photo')
   const labels = [], sheets = []
   const gradient = () => ({ addColorStop() {} })
@@ -112,8 +112,10 @@ test('class photo follows the visible release feed and keeps selected PR counts 
     state = { status, records }
     for (const listen of listeners) listen(state)
   }
+  const reviews = []
   const scenes = createGraduationScenes({
     language: 'en',
+    onReview(pr, button) { reviews.push([pr.number, button]) },
     subscribeMerges(listen) {
       listeners.add(listen)
       listen(state)
@@ -128,37 +130,36 @@ test('class photo follows the visible release feed and keeps selected PR counts 
   const pr = number => ({ number, title: 'Changes in ' + number, mergedAt: '2025-03-01', author: 'lin' })
   publish('pending', [pr(22)])
   assert.ok(!labels.includes('#22'))
-  assert.match(hint(), /still being counted/)
-  assert.equal(node('photo-pr-summary').hidden, true)
+  assert.match(hint(), /Checking recent merges/)
+  const panel = node('photo-pr-popover'), rows = () => [...node('photo-pr-records')._children]
+  assert.equal(panel.hidden, true)
   const trigger = node('lin-row')
   scenes.select(1, true, trigger)
-  assert.equal(node('photo-pr-popover').hidden, true)
-  publish('ready', [pr(22), pr(21)])
-  assert.equal(node('photo-pr-summary').hidden, false)
-  assert.match(node('photo-pr-summary-author').textContent, /@lin.*2/)
-  assert.equal(node('photo-pr-summary-title').textContent, '#21 · Changes in 21')
-  assert.equal(node('photo-pr-summary-more').textContent, '+1')
-  assert.equal(node('photo-pr-popover').hidden, false)
-  assert.equal(node('photo-pr-first').dataset.number, '21')
-  const [later] = node('photo-pr-others')._children
-  assert.equal([...later._children][0].dataset.number, '22')
+  assert.equal(panel.hidden, true)
+  publish('ready', [pr(22), pr(21), { ...pr(50), mergedAt: '2025-02-01' }])
+  assert.equal(panel.hidden, false)
+  assert.equal(panel.dataset.open, 'true')
+  assert.match(node('photo-pr-author').textContent, /@lin/)
+  assert.deepEqual(rows().map(row => row.dataset.number), ['22', '21'])
+  const [latest, second] = rows()
+  assert.equal([...latest._children][1], 'Changes in 22')
+  latest.dispatchEvent(new Event('click'))
+  second.dispatchEvent(new Event('click'))
+  assert.deepEqual(reviews, [[22, latest], [21, second]])
   node('photo-pr-close').dispatchEvent(new Event('click'))
   assert.equal(document.activeElement, trigger)
   labels.length = 0
   scenes.show({ snapshot, atlas: atlas('claimed') }, 1)
   assert.deepEqual([...listeners], [firstListener])
-  assert.ok(sheets.includes('claimed') && labels.includes('#21'))
-  assert.ok(!labels.includes('#22'))
-  assert.equal(node('photo-pr-popover').hidden, true)
-  node('photo-pr-summary').dispatchEvent(new Event('click'))
-  assert.equal(node('photo-pr-popover').hidden, false)
-  publish('ready', [pr(22), pr(21), { ...pr(50), mergedAt: '2025-02-01' }])
-  assert.equal(node('photo-pr-first').dataset.number, '50')
-  node('photo-pr-close').dispatchEvent(new Event('click'))
-  assert.equal(document.activeElement, node('photo-pr-summary'))
+  assert.ok(sheets.includes('claimed'))
+  assert.equal(panel.dataset.open, 'false')
+  assert.deepEqual(rows(), [latest, second])
+  second.focus()
+  publish('ready', [pr(22), pr(21), { ...pr(19), mergedAt: '2025-04-01' }])
+  assert.deepEqual(rows().map(row => row.dataset.number), ['19', '22'])
+  assert.equal(document.activeElement, rows()[0])
   scenes.select(0, true)
-  assert.equal(node('photo-pr-summary').hidden, true)
-  assert.equal(node('photo-pr-popover').hidden, true)
+  assert.equal(panel.hidden, true)
   assert.match(hint(), /@ada.*0/)
 
   document.hidden = true
@@ -172,7 +173,7 @@ test('class photo follows the visible release feed and keeps selected PR counts 
   labels.length = 0
   scenes.show({ snapshot: { ...snapshot, tag: '1.1.0' }, atlas: atlas('claimed') }, 1)
   previousReleaseListener({ status: 'ready', records: [pr(22)] })
-  assert.match(hint(), /still being counted/)
+  assert.match(hint(), /Checking recent merges/)
   assert.ok(!labels.includes('#22'))
   publish('ready', [])
   assert.match(hint(), /@lin.*0/)
