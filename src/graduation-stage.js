@@ -263,10 +263,10 @@ export function drawPhotoFigure(ctx, seat, selected = false, records) {
   ctx.scale(scale, scale)
   for (const { x, y, side } of hands) {
     // The upper sleeve drops behind the blocks, keeping the shoulder attached.
-    const start = y - 15, elbowX = tileWidth / 2 - side * 35
+    const start = y - 15, elbowX = tileWidth / 2 - side * 34
     ctx.save()
     ctx.translate(x, start)
-    ctx.transform(1, 0, (elbowX - x) / 10, (frontBlockY + 7 - start) / 10, 0, 0)
+    ctx.transform(1, 0, (elbowX - x) / 10, (frontBlockY + 12 - start) / 10, 0, 0)
     ctx.beginPath()
     ctx.roundRect(-11, 0, 22, 10, [1, 1, 4, 4])
     ctx.clip()
@@ -277,7 +277,7 @@ export function drawPhotoFigure(ctx, seat, selected = false, records) {
   for (const { x, y, side } of hands) {
     // Fold the cuff and mitten inward together, around the lower corner of the front block.
     ctx.save()
-    ctx.translate(tileWidth / 2 - side * 24, frontBlockY + 5)
+    ctx.translate(tileWidth / 2 - side * 21, frontBlockY + 12)
     ctx.rotate(-side * 1.68)
     ctx.beginPath()
     ctx.roundRect(-8, -15, 16, 22, 6)

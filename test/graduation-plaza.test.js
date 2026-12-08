@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createGraduationPlaza } from '../src/graduation-plaza.js'
 import { createPhotoStage, spriteIndex } from '../src/graduation-stage.js'
-import { floorPRBlocks } from '../src/graduation-photo-piles.js'
+import { containsFloorBlock, floorPRBlocks } from '../src/graduation-photo-piles.js'
+import { drawPRBlock } from '../src/graduation-photo-blocks.js'
 import { tossPullRequest } from '../src/graduation-delivery-art.js'
 
 test('wandering plaza delivers PRs, gathers their participants and releases its animation when paused, hidden or disposed', async t => {
@@ -187,9 +188,58 @@ test('the numbered PR leaves its walking author’s hand, crests above the stree
   assert.equal(flight.finished, true)
 })
 
-test('the photo and PNG keep blue and white PR blocks between the claimed figure’s arms', async t => {
+// Record filled polygons to check the visible faces, including their actual hit areas.
+function tracePolygons(onFace) {
+  let vertices = []
+  return {
+    beginPath() { vertices = [] },
+    moveTo(x, y) { vertices.push([x, y]) },
+    lineTo(x, y) { vertices.push([x, y]) },
+    fill() {
+      if (vertices.length >= 3) onFace({ vertices, color: this.fillStyle })
+    }
+  }
+}
+
+test('blue and white PR cubes have three distinct visible faces with matching rotated floor hits', () => {
+  const cube = { x: 69, y: 145, w: 38, h: 30, tilt: .22 }
+  function hits(x, y) {
+    const cos = Math.cos(cube.tilt), sin = Math.sin(cube.tilt)
+    return containsFloorBlock([cube], cube.x + x * cos - y * sin, cube.y + x * sin + y * cos)
+  }
+  for (const blue of [true, false]) {
+    const faces = [], stamps = []
+    const ctx = new Proxy({
+      ...tracePolygons(face => faces.push(face)),
+      fillText(text) { stamps.push({ text, ink: this.fillStyle }) }
+    }, { get: (obj, key) => obj[key] ?? (() => {}) })
+    drawPRBlock(ctx, 14478, 0, 0, cube.w, cube.h, 0, blue)
+    const centers = faces.map(({ vertices, color }) => ({
+      x: vertices.reduce((sum, [x]) => sum + x, 0) / vertices.length,
+      y: vertices.reduce((sum, [, y]) => sum + y, 0) / vertices.length,
+      color
+    }))
+    const face = centers.find(face => face.color === (blue ? '#0033ff' : '#fff'))
+    assert.ok(face)
+    const top = centers.find(f => f.y < face.y - cube.h * .25)
+    const side = centers.find(f => f.x > face.x + cube.w * .25)
+    assert.ok(top && side)
+    assert.equal(new Set([face.color, top.color, side.color]).size, 3)
+    assert.deepEqual(stamps.map(stamp => stamp.text), ['#14478'])
+    assert.notEqual(stamps[0].ink, face.color)
+    for (const surface of [face, top, side]) assert.ok(hits(surface.x, surface.y))
+    for (const { vertices } of faces) {
+      assert.ok(vertices.every(([x, y]) => Math.abs(x) <= cube.w / 2 + .001 && Math.abs(y) <= cube.h / 2 + .001))
+    }
+    // Empty upper-left and lower-right corners still fall inside the bounding rectangle.
+    assert.equal(hits(-cube.w * .48, -cube.h * .48), false)
+    assert.equal(hits(cube.w * .48, cube.h * .48), false)
+  }
+})
+
+test('the photo and PNG keep blue and white PR cubes between the claimed figure’s arms', async t => {
   const draws = [], arms = [], blocks = [], labels = []
-  let paint = {}
+  let paint = { faces: [] }
   const saved = []
   const ctx = new Proxy({
     createLinearGradient: () => ({ addColorStop() {} }),
@@ -198,16 +248,14 @@ test('the photo and PNG keep blue and white PR blocks between the claimed figure
     restore() { paint = saved.pop() },
     drawImage(image, x, y, w, h) {
       if (w === 144 && h === 168) draws.push([image, x, y, w, h])
-      else arms.push({ image, x, y, handX: paint.x, handY: paint.y, afterBlocks: blocks.length })
+      else arms.push({ image, x, y, w, h, handX: paint.x, handY: paint.y, afterBlocks: blocks.length })
     },
-    translate(x, y) { Object.assign(paint, { x, y }) },
-    fillRect(x, y, w, h) {
-      if (w > h && h > 0) Object.assign(paint, { face: this.fillStyle, width: w, height: h })
-    },
-    fillText(label) {
+    translate(x, y) { paint = { x, y, faces: [] } },
+    ...tracePolygons(face => paint.faces.push(face)),
+    fillText(label, labelX, labelY, labelWidth) {
       labels.push(label)
       if (label.startsWith('#')) {
-        blocks.push({ ...paint, figure: draws.length - 1, label, ink: this.fillStyle })
+        blocks.push({ ...paint, figure: draws.length - 1, label, labelX, labelWidth, ink: this.fillStyle })
       }
     }
   }, { get: (obj, key) => obj[key] ?? (() => {}) })
@@ -235,12 +283,14 @@ test('the photo and PNG keep blue and white PR blocks between the claimed figure
   assert.deepEqual(draws, expected)
   assert.deepEqual(blocks.map(block => block.figure), [0, 0, 1])
   const [previous, latest] = blocks
-  assert.notEqual(previous.x, latest.x)
-  assert.ok(previous.y < latest.y)
-  assert.deepEqual(blocks.map(({ label, face }) => [label, face]), [
-    ['#14527', '#fff'], ['#14412', '#0033ff'], ['#100', '#0033ff']
-  ])
-  assert.ok(blocks.every(({ face, ink }) => face !== ink))
+  const labelSeparation = Math.abs(previous.x + previous.labelX - latest.x - latest.labelX)
+  assert.ok(labelSeparation >= (previous.labelWidth + latest.labelWidth) / 2, 'the two recent numbers face out side by side')
+  assert.deepEqual(blocks.map(block => block.label), ['#14527', '#14412', '#100'])
+  for (const [i, { faces, ink }] of blocks.entries()) {
+    const frontColor = i === 0 ? '#fff' : '#0033ff'
+    assert.ok(faces.some(face => face.color === frontColor))
+    assert.notEqual(ink, frontColor)
+  }
   const previewBlocks = [...blocks]
   assert.equal(arms.length, 8)
   for (const [index, sheet, before, after] of [[0, custom, 0, 2], [4, 'default', 2, 3]]) {
@@ -249,11 +299,17 @@ test('the photo and PNG keep blue and white PR blocks between the claimed figure
     assert.deepEqual(pieces.map(piece => piece.afterBlocks), [before, before, after, after])
     assert.ok(pieces[0].x < pieces[1].x)
     const [leftHand, rightHand] = pieces.slice(2)
-    const front = blocks[after - 1]
-    assert.ok(leftHand.handX < front.x && front.x < rightHand.handX)
-    for (const hand of [leftHand, rightHand]) {
-      assert.ok(Math.abs(hand.handX - front.x) < front.width / 2, 'hand overlaps the side of the front PR')
-      assert.ok(hand.handY > front.y && hand.handY < front.y + front.height / 2, 'hand cradles the lower edge')
+    const supported = blocks.slice(before, after).sort((a, b) => a.x - b.x)
+    assert.ok(leftHand.handX < rightHand.handX)
+    // One cube rests on both hands. With two, each palm supports its own cube.
+    for (const [hand, cube] of [[leftHand, supported[0]], [rightHand, supported.at(-1)]]) {
+      const corners = cube.faces.flatMap(face => face.vertices)
+      const left = Math.min(...corners.map(([x]) => x)), right = Math.max(...corners.map(([x]) => x))
+      const top = Math.min(...corners.map(([, y]) => y)), bottom = Math.max(...corners.map(([, y]) => y))
+      assert.ok(right - left < 2 * (bottom - top), 'the held cube has depth')
+      assert.ok(hand.handX > cube.x + left && hand.handX < cube.x + right, 'hand is under its cube')
+      const palmRadius = Math.min(hand.w, hand.h) / 2
+      assert.ok(hand.handY > cube.y && hand.handY - palmRadius < cube.y + bottom, 'palm reaches the lower edge')
     }
   }
   assert.deepEqual(arms.slice(0, 4).map(({ x, y }) => [x, y]), [[167, 272], [244, 267], [170, 272], [247, 267]])
@@ -316,6 +372,7 @@ test('each contributor carries the latest five PRs and owns every remaining bloc
       assert.ok(held.x > 0 && held.x < 144 && held.y > 84 && held.y < 135, 'held against the torso')
     }
     const pile = floorPRBlocks(prs, spriteIndex(people[index].login))
+    assert.ok(pile.every(block => block.w > 0 && block.h > 0 && block.w < 2 * block.h))
     assert.deepEqual(pile.map(block => block.record.number).toSorted(), prs.slice(5).map(pr => pr.number).toSorted())
     assert.equal(new Set(pile.map(block => block.x + ',' + block.y)).size, pile.length)
     for (const { x: localX, y: localY, record } of pile) {
