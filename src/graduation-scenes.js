@@ -1,6 +1,7 @@
 import { createPhotoStage } from './graduation-stage.js'
 import { createGraduationPlaza } from './graduation-plaza.js'
 import { sceneMessages } from './graduation-scene-messages.js'
+import { houseMessages } from './graduation-house-messages.js'
 import { releaseScene, setReleaseDestination } from './graduation-navigation.js'
 import { versionLabel } from './graduation-data.js'
 import { saveFile } from './share.js'
@@ -13,6 +14,11 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
   const tabs = [...get('scene-tabs').querySelectorAll('[role="tab"]')]
   const modes = [...get('scene-modes').querySelectorAll('button')]
   const community = get('community-view'), stageState = get('stage-state'), stageMessage = get('stage-message')
+  const receipt = get('plaza-delivery'), deliveryPR = get('delivery-pr')
+  const deliveryAuthor = get('delivery-author'), deliveryTime = get('delivery-time')
+  const hint = get('scene-hint'), houseCopy = houseMessages[language]
+  const deliveryHints = { loading: houseCopy.loading, pending: houseCopy.preparing, error: houseCopy.unavailable, empty: copy.noDeliveries }
+  const mergeTime = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
   const stageRetry = get('stage-retry')
   const stories = new Map()
   const options = { language, onMember, onHouse, onReview, subscribeMerges, loadSnapshot }
@@ -32,6 +38,32 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
   let selected = 0
   let visualMessage = ''
   let visualKind = 'loading'
+  let latestDelivery, displayedDelivery
+  let deliveryState
+
+  function updateHint() {
+    const note = deliveryHints[deliveryState] || copy.deliveryHint
+    const text = activeScene === 'photo' ? copy.photoHint : copy.plazaHint + ' ' + note
+    if (hint.textContent !== text) hint.textContent = text
+  }
+
+  function showDelivery(record) {
+    latestDelivery = record
+    // Keep the review target stable while someone is about to open it.
+    if (record && displayedDelivery && receipt.matches(':hover, :focus')) return
+    displayedDelivery = record
+    receipt.hidden = !record
+    if (!record) return
+    deliveryPR.textContent = `#${record.number} · ${record.title}`
+    deliveryAuthor.textContent = record.author ? ' · @' + record.author : ''
+    deliveryTime.dateTime = record.mergedAt
+    deliveryTime.textContent = mergeTime.format(new Date(record.mergedAt)) + ' UTC'
+  }
+  receipt.addEventListener('pointerleave', () => showDelivery(latestDelivery))
+  receipt.addEventListener('blur', () => showDelivery(latestDelivery))
+  receipt.addEventListener('click', () => {
+    if (displayedDelivery) onReview(displayedDelivery, receipt)
+  })
 
   function activeView() {
     return Object.hasOwn(imports, activeScene) ? activeScene : 'community'
@@ -109,12 +141,13 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
       photo = createPhotoStage(photoCanvas, context.atlas, snapshot, context.logo, language)
       download.disabled = false
     }
-    const hint = get('scene-hint')
     hint.hidden = !canShowPeople || view !== 'community'
-    const hintText = takingPhoto ? copy.photoHint : copy.plazaHint
-    if (hint.textContent !== hintText) hint.textContent = hintText
+    updateHint()
     if (canShowPeople && wandering && !plaza) {
-      plaza = createGraduationPlaza(plazaCanvas, context.atlas, snapshot, { onMember, onHouse, logo: context.logo, language })
+      plaza = createGraduationPlaza(plazaCanvas, context.atlas, snapshot, {
+        onMember, onHouse, subscribeMerges, onDelivery: showDelivery, logo: context.logo, language,
+        onDeliveryState(state) { deliveryState = state; updateHint() }
+      })
       plaza.select(selected)
     }
     plaza?.setPaused(!canShowPeople || !wandering || paused)
@@ -211,6 +244,8 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
 
   function clear() {
     plaza?.dispose()
+    showDelivery(null)
+    deliveryState = undefined
     for (const story of stories.values()) story.dispose()
     stories.clear()
     plaza = photo = snapshot = context = null

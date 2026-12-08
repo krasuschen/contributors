@@ -178,6 +178,25 @@
 .download-format { display: none; }
 #toggle-walk > span, #aquarium-toggle-walk > span { display: inline-flex; align-items: center; gap: 6px; }
 .graduation-caption { padding: var(--space-3) 4px 0; color: var(--muted); font-size: .8125rem; line-height: 1.5; }
+.plaza-delivery {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--control-size);
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--brand);
+  text-align: start;
+}
+.plaza-delivery:hover { border-color: var(--line-strong); }
+.plaza-delivery svg { flex: none; }
+.plaza-delivery-copy { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.plaza-delivery-meta { color: var(--muted); font-size: var(--type-label); }
+.plaza-delivery-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .graduation-stage canvas {
   display: block;

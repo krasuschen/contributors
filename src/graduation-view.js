@@ -75,7 +75,17 @@ document.querySelector('#app').innerHTML = `
             ${icon('image', 32)}<p id="stage-message" role="status" aria-atomic="true"></p>
             <button id="stage-retry" class="soft" type="button" hidden>${scene.retry}</button>
           </div>
-          <div id="wander-view"><canvas id="wander-stage" width="1200" height="700" aria-label="${view.plazaCanvas}">${view.plazaCanvas}</canvas></div>
+          <div id="wander-view">
+            <canvas id="wander-stage" width="1200" height="700" aria-label="${view.plazaCanvas}">${view.plazaCanvas}</canvas>
+            <button type="button" class="plaza-delivery" id="plaza-delivery" aria-haspopup="dialog" hidden>
+              ${icon('pull', 20)}
+              <span class="plaza-delivery-copy">
+                <span class="plaza-delivery-meta">${scene.delivered}<span id="delivery-author"></span> · <time id="delivery-time"></time></span>
+                <strong id="delivery-pr"></strong>
+              </span>
+              ${icon('right', 16)}
+            </button>
+          </div>
           <div id="photo-view" hidden><canvas id="stage" width="1800" height="1040" aria-label="${view.photoCanvas}">${view.photoCanvas}</canvas></div>
           <figcaption class="graduation-caption" id="scene-hint" hidden></figcaption>
         </figure>

@@ -1,5 +1,7 @@
 import { drawDifyLogo, drawGraduationFigure } from './graduation-stage.js'
 import { sceneMessages } from './graduation-scene-messages.js'
+import { createDeliveryTimeline } from './graduation-deliveries.js'
+import { tossPullRequest } from './graduation-delivery-art.js'
 
 const width = 1200
 const height = 700
@@ -108,10 +110,17 @@ const obstacles = [
   ...benches.map(([u, v]) => [u - 0.032, v - 0.018, u + 0.075, v + 0.026])
 ]
 
+const cottageFootprint = { u: 0.523, v: 0.068, w: 0.306, d: 0.217 }
+const mailSlot = { left: 0.684, width: 0.137, bottom: 18, height: 4 }
+function frontPoint(t, z) {
+  const { u, v, w, d } = cottageFootprint
+  return point(u + w * t, v + d, z)
+}
+
 function cottage(ctx, label) {
-  const u = 0.523, v = 0.068, w = 0.306, d = 0.217, eave = 76
+  const { u, v, w, d } = cottageFootprint
+  const eave = 76
   const front = v + d
-  const frontPoint = (t, z) => point(u + w * t, front, z)
   const rightPoint = (t, z) => point(u + w, v + d * t, z)
   const frontRect = (x, y, w, h, color) => shape(ctx, [
     frontPoint(x, y), frontPoint(x + w, y), frontPoint(x + w, y + h), frontPoint(x, y + h)
@@ -132,6 +141,7 @@ function cottage(ctx, label) {
   frontRect(0.663, 9, 0.19, 49, '#adc9f2')
   frontRect(0.679, 28, 0.155, 26, '#deecff')
   frontRect(0.809, 22, 0.011, 7, ink)
+  frontRect(mailSlot.left, mailSlot.bottom, mailSlot.width, mailSlot.height, '#435b8d')
   for (const at of [0.19, 0.61]) {
     shape(ctx, [rightPoint(at, 26), rightPoint(at + 0.21, 26), rightPoint(at + 0.21, 51), rightPoint(at, 51)], '#889bc4')
     shape(ctx, [rightPoint(at + 0.021, 28), rightPoint(at + 0.189, 28), rightPoint(at + 0.189, 49), rightPoint(at + 0.021, 49)], '#cadfff')
@@ -304,7 +314,7 @@ function step(p, elapsed, people, size) {
   if (p.remaining <= 0) p.wait = 0.35 + Math.random() * 1.45
 }
 
-export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHouse, logo, language = 'en' }) {
+export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHouse, onDelivery, onDeliveryState, subscribeMerges, logo, language = 'en' }) {
   canvas.width = width
   canvas.height = height
   const ctx = canvas.getContext('2d')
@@ -324,15 +334,19 @@ export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHou
   }
   const size = Math.max(27, Math.min(99, Math.sqrt(200000 / Math.max(1, snapshot.contributors.length))))
   const people = walkers(snapshot.contributors, atlas, size, props)
+  const timeline = createDeliveryTimeline(snapshot.contributors)
+  const slot = frontPoint(mailSlot.left + mailSlot.width / 2, mailSlot.bottom + mailSlot.height / 2)
+  const isWalking = index => people[index].remaining > 0
   const items = [...props, ...people]
-  let selected = -1, hovered = -1, frame = 0, previous = 0, visible = true, disposed = false
-  let nameplate
+  let selected = -1, hovered = -1, frame = 0, previous = 0, visible = false, disposed = false
+  let nameplate, flight, lastDelivered, subscription, readyRecords
   let paused = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const paintProp = prop => ctx.drawImage(prop.image, prop.x, prop.y)
 
   function paintPerson(p) {
     const w = p.h * tileRatio
-    const focus = p.index === selected || p.index === hovered
+    const throwing = flight?.thrower === p
+    const focus = throwing || p.index === selected || p.index === hovered
     oval(ctx, p.x + 1, p.depth, w * 0.28, p.h * 0.05, '#7686ad45')
     if (focus) {
       ctx.strokeStyle = blue
@@ -343,12 +357,26 @@ export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHou
     }
     ctx.save()
     ctx.translate(p.x, p.feet)
+    if (throwing) ctx.rotate(flight.lean)
     if (p.flip) ctx.scale(-1, 1)
     drawGraduationFigure(ctx, p.sprite.sheet, p.sprite.tile, -w / 2, -p.h, w, p.h)
     ctx.restore()
   }
 
-  function paint() {
+  function advanceDelivery(seconds) {
+    if (flight) {
+      if (flight.advance(seconds)) {
+        lastDelivered = flight.record
+        onDelivery?.(lastDelivered)
+      }
+      if (flight.finished) flight = undefined
+      return
+    }
+    const next = timeline.advance(seconds, isWalking)
+    if (next) flight = tossPullRequest(ctx, next.record, people[next.index], slot)
+  }
+
+  function paint(seconds = 0) {
     paintProp(backdrop)
     for (const p of people) {
       const [x, y] = point(p.u, p.v)
@@ -357,8 +385,10 @@ export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHou
       p.h = personHeight(size, p.u, p.v)
       p.feet = y + p.h * 0.018 - (p.remaining > 0 ? Math.abs(Math.sin(p.phase)) * p.h * 0.04 : 0)
     }
+    if (seconds > 0) advanceDelivery(seconds)
     items.sort((a, b) => a.depth - b.depth)
     for (const item of items) item.image ? paintProp(item) : paintPerson(item)
+    flight?.paint()
     const active = people[hovered] || people[selected]
     nameplate = null
     if (!active) return
@@ -386,17 +416,46 @@ export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHou
       const dt = previous ? Math.min((time - previous) / 1000, 0.08) : 0
       previous = time
       for (const p of people) step(p, dt, people, size)
-      paint()
+      paint(dt)
     }
     frame = requestAnimationFrame(animate)
+  }
+
+  function receive(state) {
+    // Pending batches arrive newest-first, so wait until the full release is known.
+    if (state.status !== 'ready') onDeliveryState?.(state.status)
+    const records = state.status === 'ready' ? state.records : undefined
+    if (readyRecords === records) return
+    readyRecords = records
+    const changed = timeline.setRecords(records ?? [])
+    if (records) onDeliveryState?.(timeline.hasDeliveries ? 'ready' : 'empty')
+    if (!changed) return
+    if (lastDelivered) {
+      lastDelivered = undefined
+      onDelivery?.(null)
+    }
+    if (flight) {
+      flight = undefined
+      paint()
+    }
   }
 
   function schedule() {
     if (running()) {
       if (!frame) frame = requestAnimationFrame(animate)
+      if (subscribeMerges && !subscription) {
+        // subscribe() publishes its current state synchronously.
+        const current = {}
+        subscription = current
+        const stop = subscribeMerges(state => { if (current === subscription) receive(state) })
+        if (current === subscription) current.stop = stop
+        else stop()
+      }
     } else {
       cancelAnimationFrame(frame)
       frame = previous = 0
+      subscription?.stop?.()
+      subscription = undefined
     }
   }
 

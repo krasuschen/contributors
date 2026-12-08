@@ -1,6 +1,24 @@
 import { buildDemoMerges, demoCrowdCount } from './graduation-demo.js'
+import { githubId } from './github.js'
 
-// The cottage and premiere share one release-scoped request and polling timer.
+function compareMergeTime(a, b) {
+  return Date.parse(a.mergedAt) - Date.parse(b.mergedAt) || a.number - b.number
+}
+
+export function chronologicalMerges(records) {
+  return [...records].sort(compareMergeTime)
+}
+
+// A renamed GitHub account keeps its ID. Older records can still match a unique handle.
+export function findMergeAuthor(record, byId, byLogin, memberId) {
+  if (!record) return null
+  const named = typeof record.author === 'string' ? byLogin.get(record.author.toLowerCase()) : null
+  const id = githubId(record.authorId)
+  if (!id) return named ?? null
+  return byId.get(id) ?? (named != null && !githubId(memberId(named)) ? named : null)
+}
+
+// All release views share one request and polling timer for merged PRs.
 export function createMergeFeed() {
   const listeners = new Set()
   let release, revision, request, timer, progress, resumeAt = 0
@@ -62,7 +80,7 @@ export function createMergeFeed() {
           }
           const verified = new Map((data.status === 'pending' ? state.records : []).map(pr => [pr.number, pr]))
           for (const pr of data.records) verified.set(pr.number, pr)
-          const records = [...verified.values()].sort((a, b) => Date.parse(b.mergedAt) - Date.parse(a.mergedAt) || b.number - a.number)
+          const records = [...verified.values()].sort((a, b) => compareMergeTime(b, a))
           next = { status: data.status, records, retryAfter: wait }
           progress = data.status === 'pending' ? token : null
         }

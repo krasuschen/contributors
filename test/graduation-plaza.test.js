@@ -2,8 +2,14 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createGraduationPlaza } from '../src/graduation-plaza.js'
 import { createPhotoStage } from '../src/graduation-stage.js'
+import { tossPullRequest } from '../src/graduation-delivery-art.js'
 
 test('wandering plaza shows the whole roster and releases its animation when paused, hidden or disposed', t => {
+  let seed = 48
+  t.mock.method(Math, 'random', () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return seed / 4294967296
+  })
   const sheet = { width: 1152, height: 1008 }
   const claimedSheet = { width: 1152, height: 168 }
   const atlas = { spriteFor: login => login === 'person179' ? { sheet: claimedSheet, tile: 2 } : { sheet, tile: 0 } }
@@ -64,9 +70,22 @@ test('wandering plaza shows the whole roster and releases its animation when pau
   const contributors = Array.from({ length: 180 }, (_, i) => ({ login: 'person' + i }))
   const canvas = new Canvas()
   let selected
-  const scene = createGraduationPlaza(canvas, atlas, { contributors }, { onMember: i => { selected = i } })
+  const delivered = [], listeners = new Set()
+  const records = [2, 1].map(number => ({ number, author: 'person0', mergedAt: '2025-02-02T09:00:00Z' }))
+  let state = { status: 'pending', records: records.slice(0, 1) }
+  const scene = createGraduationPlaza(canvas, atlas, { contributors }, {
+    onMember: i => { selected = i },
+    onDelivery: record => delivered.push(record?.number ?? null),
+    subscribeMerges(listen) {
+      listeners.add(listen)
+      listen(state)
+      return () => listeners.delete(listen)
+    }
+  })
+  visibility([{ isIntersecting: true }])
   assert.equal(count, 180)
   assert.equal(frames.size, 0) // Reduced motion keeps the scene interactive.
+  assert.equal(listeners.size, 0)
   canvas.dispatchEvent(Object.assign(new Event('click'), claimedCenter))
   assert.equal(selected, 179)
   selected = null
@@ -77,27 +96,70 @@ test('wandering plaza shows the whole roster and releases its animation when pau
   assert.equal(selected, 179)
 
   scene.setPaused(false)
+  assert.equal(listeners.size, 1)
   const before = positions
-  for (let time = 1; time < 1200; time += 40) {
+  let time = 1
+  function tick() {
     const [id, callback] = frames.entries().next().value
     frames.delete(id)
     callback(time)
+    time += 40
   }
+  for (let i = 0; i < 125; i++) tick()
   assert.equal(count, 180)
   assert.notDeepEqual(positions, before)
+  assert.deepEqual(delivered, []) // A pending page may omit older merges.
+  state = { status: 'ready', records }
+  for (const listen of listeners) listen(state)
+  for (let i = 0; i < 180 && !delivered.length; i++) tick()
+  assert.deepEqual(delivered, [1])
   scene.setPaused(true)
   assert.equal(frames.size, 0)
+  assert.equal(listeners.size, 0)
   scene.setPaused(false)
   visibility([{ isIntersecting: false }])
   assert.equal(frames.size, 0)
+  assert.equal(listeners.size, 0)
   visibility([{ isIntersecting: true }])
   assert.equal(frames.size, 1)
+  assert.equal(listeners.size, 1)
+  for (let i = 0; i < 180 && delivered.length === 1; i++) tick()
+  assert.deepEqual(delivered, [1, 2])
+  for (const listen of listeners) listen({ status: 'loading', records: [] })
+  assert.deepEqual(delivered, [1, 2, null])
   scene.dispose()
   assert.equal(frames.size, 0)
+  assert.equal(listeners.size, 0)
   assert.equal(disconnected, true)
   selected = null
   canvas.dispatchEvent(click)
   assert.equal(selected, null)
+})
+
+test('the numbered PR leaves its walking author’s hand, crests above the street and lands in the slot once', () => {
+  let paper, number, arrival
+  const ctx = new Proxy({
+    translate(x, y) { paper = [x, y] },
+    fillText(label) { number = label },
+    ellipse(x, y) { arrival = [x, y] }
+  }, { get: (obj, key) => obj[key] ?? (() => {}) })
+  const author = { x: 275, feet: 365, h: 100, flip: true }
+  const target = [850, 365]
+  const flight = tossPullRequest(ctx, { number: 14412 }, author, target)
+  author.x += 100
+  flight.paint()
+  assert.deepEqual(paper, [252, 325])
+  assert.equal(number, '#14412')
+  assert.equal(flight.advance(0.75), false)
+  flight.paint()
+  assert.ok(paper[0] > 252 && paper[0] < target[0])
+  assert.ok(paper[1] < 325)
+  assert.equal(flight.advance(1), true)
+  flight.paint()
+  assert.deepEqual(arrival, target)
+  assert.equal(flight.finished, false)
+  assert.equal(flight.advance(0.5), false)
+  assert.equal(flight.finished, true)
 })
 
 test('ranked seats and the exported PNG use the same published and default sprites', async t => {
