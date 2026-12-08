@@ -24,7 +24,8 @@ function canvas(width, height) {
   return element
 }
 
-// Keep the 48 preset looks consistent across the plaza, roster and animated scenes.
+// The 48 preset looks every unclaimed contributor is drawn from. Exported so other
+// scenes bake the same figure a contributor sees in the roster, plaza and class photo.
 export function classLooks() {
   let seed = 941735
   function pick(count) {
@@ -69,7 +70,8 @@ function copyFigure(source, target, index) {
   target.drawImage(source.canvas, left, top, w, h, x, y, drawnWidth, drawnHeight)
 }
 
-// Draw the same studio colors on devices without WebGL.
+// A Canvas-only class photo keeps selection and PNG export usable on devices
+// without WebGL. Resolve colors with the same rules as the studio.
 function renderIllustrations(ctx, looks) {
   function oval(x, y, rx, ry, color) {
     ctx.fillStyle = color

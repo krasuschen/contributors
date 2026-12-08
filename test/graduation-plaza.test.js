@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createGraduationPlaza } from '../src/graduation-plaza.js'
-import { arrangePhotoBlocks } from '../src/graduation-block-layout.js'
 import { createPhotoStage } from '../src/graduation-stage.js'
 import { tossPullRequest } from '../src/graduation-delivery-art.js'
 
@@ -187,141 +186,129 @@ test('the numbered PR leaves its walking author’s hand, crests above the stree
   assert.equal(flight.finished, true)
 })
 
-function recordingPhotoCanvas() {
-  const labels = [], images = []
-  let origin = [0, 0]
-  const stamps = [], fills = [], outlines = []
-  const origins = []
+test('the photo and PNG show each figure holding up to two blue and white PR blocks between their arms', async t => {
+  const draws = [], arms = [], blocks = [], labels = []
+  let paint = {}
+  const saved = []
   const ctx = new Proxy({
-    globalAlpha: 1,
     createLinearGradient: () => ({ addColorStop() {} }),
     createRadialGradient: () => ({ addColorStop() {} }),
-    measureText: text => ({ width: text.length * 8 }),
-    drawImage(...args) { images.push(args) },
-    save() { origins.push(origin) },
-    restore() { origin = origins.pop() },
-    translate(x, y) { origin = [origin[0] + x, origin[1] + y] },
-    fillRect(x, y, w, h) { fills.push({ x: origin[0] + x, y: origin[1] + y, w, h, color: this.fillStyle }) },
-    strokeRect(x, y, w, h) {
-      outlines.push({ x: origin[0] + x, y: origin[1] + y, w, h, color: this.strokeStyle, weight: this.lineWidth })
+    save() { saved.push({ ...paint }) },
+    restore() { paint = saved.pop() },
+    drawImage(image, x, y, w, h) {
+      if (w === 144 && h === 168) draws.push([image, x, y, w, h])
+      else arms.push({ image, x, y, handX: paint.x, handY: paint.y, afterBlocks: blocks.length })
     },
-    fillText(text, x, y) {
-      labels.push(text)
-      if (/^[@#]/.test(text)) stamps.push({ text, x: origin[0] + x, y: origin[1] + y })
+    translate(x, y) { Object.assign(paint, { x, y }) },
+    fillRect(x, y, w, h) {
+      if (w > h && h > 0) Object.assign(paint, { face: this.fillStyle, width: w, height: h })
+    },
+    fillText(label) {
+      labels.push(label)
+      if (label.startsWith('#')) {
+        blocks.push({ ...paint, figure: draws.length - 1, label, ink: this.fillStyle })
+      }
     }
   }, { get: (obj, key) => obj[key] ?? (() => {}) })
-  return { labels, images, stamps, fills, outlines, getContext: () => ctx }
-}
-
-function inscriptions(labels) {
-  const handles = labels.filter(label => label.startsWith('@'))
-  const numbers = labels.flatMap(label => label.match(/#\d+/g) ?? [])
-  return { handles, numbers }
-}
-
-function blockFills(canvas, blocks) {
-  return blocks.map(({ x, y, w, h }) => {
-    const fills = canvas.fills.filter(rect => rect.x === x && rect.y === y && rect.w === w && rect.h === h)
-    assert.equal(fills.length, 1, 'one flat rectangle fills the contributor block')
-    return fills[0].color
-  })
-}
-
-function blockOutlines(canvas, { x, y, w, h }) {
-  return canvas.outlines.filter(rect => rect.x >= x && rect.y >= y && rect.x + rect.w <= x + w &&
-    rect.y + rect.h <= y + h && rect.w > w * .8 && rect.h > h * .8)
-}
-
-test('the photo and its PNG show a signed block per contributor and up to two recent PRs', async t => {
-  const canvas = recordingPhotoCanvas(), pngCanvas = recordingPhotoCanvas()
-  pngCanvas.toBlob = (callback, type) => callback(new Blob([], { type }))
+  const canvas = { getContext: () => ctx }
+  const output = { ...canvas, toBlob: (callback, type) => callback(new Blob([], { type })) }
   const previousDoc = Object.getOwnPropertyDescriptor(globalThis, 'document')
-  Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => pngCanvas } })
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => output } })
   t.after(() => previousDoc ? Object.defineProperty(globalThis, 'document', previousDoc) : delete globalThis.document)
-  const snapshot = { tag: 'v1.0.0', repository: 'example/project', base: 'v0.9.0', compareUrl: 'https://example.com/compare' }
-  const logo = { naturalWidth: 200, naturalHeight: 89 }
-  const contributors = [{ login: 'claimed', count: 3 }, { login: 'other', count: 2 }, { login: 'zero', count: 1 }]
-  const photo = createPhotoStage(canvas, snapshot, logo)
-  // The feed is ordered by merge time. A newer merge can have a lower PR number.
-  const records = [[14412, 14527, 14533, 14371], [100], []].map(list => list.map(number => ({ number })))
-  const note = 'More PRs are being verified.'
-  photo.draw(contributors, -1, records, note)
-
-  const imprint = inscriptions(canvas.labels)
-  assert.deepEqual(imprint.handles.toSorted(), ['@claimed', '@other', '@zero'])
-  assert.deepEqual(imprint.numbers.toSorted(), ['#100', '#14412', '#14527'])
-  const onBlock = contributors.map(() => [])
-  for (const { text, x, y } of canvas.stamps) {
-    const index = photo.hit(x / canvas.width, y / canvas.height)
-    assert.ok(index >= 0, text)
-    onBlock[index].push(text)
+  const contributors = [{ login: 'claimed', count: 3 }, { login: 'other', count: 1 }, { login: 'zero', count: 1 }]
+  const silhouette = new Uint8ClampedArray(144 * 30 * 4)
+  // Lower outlines of two hands centered at different heights and non-default x positions.
+  for (const [left, right, y] of [[32, 36, 23], [108, 114, 18]]) {
+    for (let x = left; x <= right; x++) silhouette[(y * 144 + x) * 4 + 3] = 255
   }
-  assert.deepEqual(onBlock, [['@claimed', '#14412', '#14527'], ['@other', '#100'], ['@zero']])
-  assert.deepEqual(canvas.images.map(([image]) => image), [logo])
-  assert.ok(canvas.labels.includes(note))
-
-  const blocks = arrangePhotoBlocks(contributors)
-  const fills = blockFills(canvas, blocks)
-  assert.deepEqual(new Set(fills), new Set(['#0033ff', '#fff']))
-  const selected = blocks[0]
-  const normalOutline = blockOutlines(canvas, selected)
-  canvas.outlines.length = 0
-  photo.draw(contributors, selected.index, records, note)
-  const activeOutline = blockOutlines(canvas, selected)
-  assert.ok(activeOutline.some(line => line.color !== fills[0] && line.weight > 0))
-  assert.notDeepEqual(activeOutline, normalOutline)
-
+  const readTile = t.mock.fn(() => ({ data: silhouette }))
+  const custom = { getContext: () => ({ getImageData: readTile }) }
+  const atlas = { spriteFor: login => login === 'claimed' ? { sheet: custom, tile: 9 } : { sheet: 'default', tile: 5 } }
+  const photo = createPhotoStage(canvas, atlas, { tag: 'v1.0.0', compareUrl: 'https://example.com/compare' })
+  // Newest first. An older PR can have a higher number.
+  const prolific = [14412, 14527, 14533, 14371]
+  const recordsByMember = [prolific.map(number => ({ number })), [{ number: 100 }], []]
+  const note = 'More PRs are being verified.'
+  photo.draw(contributors, -1, recordsByMember, note)
+  const expected = [[custom, 144, 168, 144, 168], ['default', 720, 0, 144, 168], ['default', 720, 0, 144, 168]]
+  assert.deepEqual(draws, expected)
+  assert.deepEqual(blocks.map(block => block.figure), [0, 0, 1])
+  const [previous, latest] = blocks
+  assert.notEqual(previous.x, latest.x)
+  assert.ok(previous.y < latest.y)
+  assert.deepEqual(blocks.map(({ label, face }) => [label, face]), [
+    ['#14527', '#fff'], ['#14412', '#0033ff'], ['#100', '#0033ff']
+  ])
+  assert.ok(blocks.every(({ face, ink }) => face !== ink))
+  const previewBlocks = [...blocks]
+  assert.equal(arms.length, 8)
+  for (const [index, sheet, before, after] of [[0, custom, 0, 2], [4, 'default', 2, 3]]) {
+    const pieces = arms.slice(index, index + 4)
+    assert.ok(pieces.every(piece => piece.image === sheet))
+    assert.deepEqual(pieces.map(piece => piece.afterBlocks), [before, before, after, after])
+    assert.ok(pieces[0].x < pieces[1].x)
+    const [leftHand, rightHand] = pieces.slice(2)
+    const front = blocks[after - 1]
+    assert.ok(leftHand.handX < front.x && front.x < rightHand.handX)
+    for (const hand of [leftHand, rightHand]) {
+      assert.ok(Math.abs(hand.handX - front.x) < front.width / 2, 'hand overlaps the side of the front PR')
+      assert.ok(hand.handY > front.y && hand.handY < front.y + front.height / 2, 'hand cradles the lower edge')
+    }
+  }
+  assert.deepEqual(arms.slice(0, 4).map(({ x, y }) => [x, y]), [[167, 272], [244, 267], [170, 272], [247, 267]])
+  const previewArms = [...arms]
+  assert.ok(labels.includes(note))
+  draws.length = blocks.length = labels.length = arms.length = 0
   const png = await photo.exportPng()
-  assert.deepEqual(blockFills(pngCanvas, blocks), fills)
-  assert.deepEqual(blockOutlines(pngCanvas, selected), normalOutline)
   assert.equal(png.type, 'image/png')
-  assert.deepEqual([pngCanvas.width, pngCanvas.height], [3600, 2080])
-  assert.deepEqual(inscriptions(pngCanvas.labels), imprint)
-  assert.deepEqual(pngCanvas.images.map(([image]) => image), [logo])
-  assert.ok(pngCanvas.labels.includes(note))
-  assert.ok(pngCanvas.labels.includes('example.com/compare'))
-
-  canvas.labels.length = 0
+  assert.deepEqual(draws, expected)
+  assert.deepEqual(blocks, previewBlocks)
+  assert.deepEqual([output.width, output.height], [3600, 2080])
+  assert.deepEqual(arms, previewArms)
+  assert.ok(labels.includes(note))
+  blocks.length = labels.length = 0
+  photo.draw(contributors, -1, [recordsByMember[0].slice(0, 2)])
+  assert.equal(blocks.length, 2)
+  blocks.length = draws.length = arms.length = 0
   photo.draw(contributors)
-  assert.deepEqual(inscriptions(canvas.labels), { handles: imprint.handles, numbers: [] })
-  assert.ok(!canvas.labels.includes(note))
+  assert.equal(blocks.length, 0)
+  assert.deepEqual(draws, expected)
+  assert.equal(arms.length, 0)
+  assert.equal(labels.includes(note), false)
+  assert.deepEqual(readTile.mock.calls.map(call => call.arguments), [[144, 269, 144, 30]])
 })
 
-test('the ranked block layout keeps every member selectable, including small and crowded releases', () => {
-  const canvas = recordingPhotoCanvas()
-  const stage = createPhotoStage(canvas, { tag: 'v1.0.0' })
-  for (const count of [0, 1, 4, 8, 14, 71, 180]) {
-    const people = Array.from({ length: count }, (_, index) => ({ login: `dev${index}`, count: count - index }))
-    canvas.labels.length = canvas.stamps.length = 0
-    stage.draw(people)
-    const blocks = arrangePhotoBlocks(people)
-    assert.equal(blocks.length, count)
-    assert.deepEqual(inscriptions(canvas.labels).handles.toSorted(), people.map(person => '@' + person.login).toSorted())
-    assert.equal(stage.anchor(count), null)
-    assert.equal(stage.hit(0, 0), -1)
-    for (const [i, { index, member, x, y, w, h }] of blocks.entries()) {
-      assert.equal(member, people[index])
-      assert.ok(w > h && h > 0)
-      assert.ok(x >= 0 && x + w <= canvas.width && y >= 190 && y + h <= canvas.height - 67)
-      const anchor = stage.anchor(index)
-      assert.equal(stage.hit(anchor.x, anchor.y), index)
-      // Both ends of the broad block face are clickable.
-      for (const fraction of [.15, .5, .85]) {
-        assert.equal(stage.hit((x + w * fraction) / canvas.width, (y + h / 2) / canvas.height), index)
-      }
-      for (const other of blocks.slice(i + 1)) {
-        assert.ok(x + w <= other.x || x >= other.x + other.w || y + h <= other.y || y >= other.y + other.h)
-      }
+test('class photo keeps each contributor individually visible and selectable as the class grows', () => {
+  const placements = [], prLabels = []
+  const ctx = new Proxy({
+    createLinearGradient: () => ({ addColorStop() {} }),
+    createRadialGradient: () => ({ addColorStop() {} }),
+    fillText(label) { if (label.startsWith('#')) prLabels.push(label) },
+    drawImage(image, sx, sy, sw, sh, x, y, w, h) {
+      if (sw === 144 && sh === 168) placements.push({ index: image.index, x, y, w, h })
     }
-    if (count > 1) {
-      const frontY = Math.max(...blocks.map(block => block.y))
-      const front = blocks.filter(block => block.y === frontY).sort((a, b) => a.x - b.x)
-      const distance = block => Math.abs(block.x + block.w / 2 - canvas.width / 2)
-      assert.ok(distance(front.find(block => block.index === 0)) <= Math.min(...front.map(distance)) + .001)
-      if (front.length > 1) {
-        const [left, right] = front
-        const gap = (left.x + left.w + right.x) / 2
-        assert.equal(stage.hit(gap / canvas.width, (left.y + left.h / 2) / canvas.height), -1)
+  }, { get: (obj, key) => obj[key] ?? (() => {}) })
+  const canvas = { getContext: () => ctx }
+  const atlas = { spriteFor: (login, index) => ({ sheet: { index }, tile: 0 }) }
+  const stage = createPhotoStage(canvas, atlas, { tag: 'v1.0.0', compareUrl: 'https://example.com/compare' })
+  for (const count of [8, 12, 14, 20, 180]) {
+    placements.length = prLabels.length = 0
+    const people = Array.from({ length: count }, (_, index) => ({ login: `octocat-${index}`, count: count - index }))
+    stage.draw(people, -1, [[{ number: 14412 }, { number: 14413 }], [{ number: 200 }]])
+    assert.equal(placements.length, count)
+    assert.deepEqual(prLabels.toSorted(), ['#14412', '#14413', '#200'])
+    assert.equal(stage.anchor(count), null)
+    for (const [i, { index, x, y, w, h }] of placements.entries()) {
+      assert.ok(x >= 0 && x + w <= canvas.width && y >= 190 && y + h <= canvas.height - 67, `${count} contributors`)
+      assert.equal(stage.hit((x + w / 2) / canvas.width, (y + h / 2) / canvas.height), index)
+      const anchor = stage.anchor(index)
+      assert.ok(Math.abs(anchor.x * canvas.width - (x + w / 2)) < 0.01)
+      assert.ok(anchor.y * canvas.height > y + h * 0.6 && anchor.y * canvas.height < y + h * 0.75)
+      assert.equal(stage.hit(anchor.x, anchor.y), index)
+      const outsideFigureX = (x + w * 0.16) / canvas.width
+      assert.equal(stage.hit(outsideFigureX, anchor.y), -1)
+      for (const other of placements.slice(i + 1)) {
+        assert.ok(x + w <= other.x || x >= other.x + other.w || y + h <= other.y || y >= other.y + other.h, `${count} contributors`)
       }
     }
   }

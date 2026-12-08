@@ -40,9 +40,9 @@ function installGlobals(t, replacements) {
 function drawingTest(t) {
   const draws = []
   function canvas() {
-    const labels = [], images = []
+    const labels = []
     const ctx = new Proxy({
-      drawImage(...args) { draws.push(args); images.push(args[0]) },
+      drawImage: (...args) => draws.push(args),
       fillText: value => labels.push(value),
       measureText: () => ({ width: 50 }),
       getImageData(x, y, w, h) {
@@ -54,7 +54,7 @@ function drawingTest(t) {
       createRadialGradient: () => ({ addColorStop() {} }),
       createLinearGradient: () => ({ addColorStop() {} })
     }, { get: (obj, key) => obj[key] ?? (() => {}) })
-    const element = Object.assign(new EventTarget(), { width: 0, height: 0, labels, images, getContext: () => ctx })
+    const element = Object.assign(new EventTarget(), { width: 0, height: 0, labels, getContext: () => ctx })
     ctx.canvas = element
     return element
   }
@@ -62,7 +62,7 @@ function drawingTest(t) {
   return { draws, canvas }
 }
 
-test('premiere exposes only delivered tiles and finishes on the signed class blocks', t => {
+test('premiere exposes only delivered tiles and finishes on the real class photograph', t => {
   const { draws, canvas } = drawingTest(t)
   const records = [{ number: 1, author: 'a', mergedAt: '2025-03-01' }, { number: 3, author: null, mergedAt: '2025-03-02' }]
   const groups = [{ start: 0, end: 1, featured: [0] }, { start: 1, end: 2, featured: [1] }]
@@ -78,9 +78,7 @@ test('premiere exposes only delivered tiles and finishes on the signed class blo
   assert.equal(stage.recordAt(320, 100), null)
   stage.draw(3)
   const finalStill = () => draws.findLast(([image]) => image?.width === 1800 && image.height === 1040)?.[0]
-  assert.ok(finalStill().labels.includes('@a'))
   assert.ok(finalStill().labels.includes('#1'))
-  assert.ok(!finalStill().images.includes('published'))
   assert.equal(stage.recordAt(655, 40), records[1])
   stage.draw(0.4)
   assert.equal(stage.recordAt(94, 100), null)
@@ -90,11 +88,11 @@ test('premiere exposes only delivered tiles and finishes on the signed class blo
   ])
   stage.draw(3)
   assert.notEqual(finalStill(), firstStill)
-  assert.deepEqual(finalStill().labels.flatMap(label => label.match(/#\d+/g) ?? []), ['#2', '#3'])
+  assert.deepEqual(finalStill().labels.filter(label => label.startsWith('#')), ['#3', '#2'])
 })
 
 
-test('non-roster PR authors deliver in their own outfits and leave the final class blocks to committers', t => {
+test('non-roster PR authors deliver in their own outfits and keep ranked photo seats exclusive to committers', t => {
   const { canvas, draws } = drawingTest(t)
   const atlas = prefix => ({ spriteFor: (login, index, id) => ({ sheet: prefix + '/' + (id ?? login), tile: 0 }) })
   const snapshot = { tag: '1.0.0', repository: 'langgenius/dify', contributors: [{ login: 'committer', githubId: '1', count: 1 }] }
@@ -110,13 +108,10 @@ test('non-roster PR authors deliver in their own outfits and leave the final cla
   stage.draw(0.6)
   assert.ok(draws.some(([image]) => image === 'claimed/23'))
   draws.length = 0
-  stage.draw(2.4)
-  assert.ok(draws.some(([image]) => image === 'roster/1'))
+  stage.draw(3.5)
   stage.draw(5)
+  assert.ok(draws.some(([image]) => image === 'roster/1'))
   assert.ok(!draws.some(([image]) => image === 'claimed/23'))
-  const photo = draws.findLast(([image]) => image?.width === 1800 && image.height === 1040)[0]
-  assert.deepEqual(photo.labels.filter(label => label.startsWith('@')), ['@committer'])
-  assert.ok(!photo.images.includes('roster/1'))
 })
 
 test('the montage groups all UTC merges into bounded chapters, sampling different authors', () => {

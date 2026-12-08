@@ -93,8 +93,8 @@ test('older scene links select the grouped views, and mode changes preserve rele
   assert.equal(plaza.getAttribute('aria-pressed'), 'true')
 })
 
-test('contributor blocks work without figures and keep the latest verified PRs across costume updates', t => {
-  const { node, plaza, photo } = scenePage(t, 'photo')
+test('class photo shows the two latest verified PRs and keeps the selection across costume redraws', t => {
+  const { node } = scenePage(t, 'photo')
   const labels = [], sheets = []
   const gradient = () => ({ addColorStop() {} })
   const ctx = new Proxy({
@@ -125,20 +125,7 @@ test('contributor blocks work without figures and keep the latest verified PRs a
   const atlas = sheet => ({ spriteFor: () => ({ sheet, tile: 0 }) })
   const snapshot = { tag: '1.0.0', repository: 'langgenius/dify',
     contributors: [{ login: 'ada', count: 8 }, { login: 'lin', count: 5 }] }
-  scenes.show({ snapshot }, 0)
-  assert.equal(node('photo-view').hidden, false)
-  assert.equal(node('member-portrait').hidden, true)
-  assert.equal(node('download').disabled, false)
-  assert.match(hint(), /block/)
-  plaza.dispatchEvent(new Event('click'))
-  assert.equal(node('stage-state').dataset.kind, 'loading')
-  scenes.show({ snapshot, atlas: null }, 0)
-  assert.equal(node('stage-state').dataset.kind, 'error')
-  assert.equal(node('wander-view').hidden, true)
-  photo.dispatchEvent(new Event('click'))
-  assert.equal(node('stage-state').hidden, true)
-  assert.equal(node('photo-view').hidden, false)
-  assert.equal(node('download').disabled, false)
+  scenes.show({ snapshot, atlas: atlas('default') }, 0)
   const [firstListener] = listeners
   const pr = number => ({ number, title: 'Changes in ' + number, mergedAt: '2025-03-01', author: 'lin' })
   publish('pending', [pr(22)])
@@ -164,18 +151,9 @@ test('contributor blocks work without figures and keep the latest verified PRs a
   labels.length = 0
   scenes.show({ snapshot, atlas: atlas('claimed') }, 1)
   assert.deepEqual([...listeners], [firstListener])
-  assert.ok(!sheets.includes('claimed'))
-  assert.ok(labels.includes('@lin'))
-  assert.equal(node('member-portrait').hidden, true)
+  assert.ok(sheets.includes('claimed'))
   assert.equal(panel.dataset.open, 'false')
   assert.deepEqual(rows(), [latest, second])
-  const portrait = node('member-portrait')
-  portrait.getContext = () => ctx
-  node('premiere-tab').dispatchEvent(new Event('click'))
-  assert.equal(portrait.hidden, false)
-  assert.ok(sheets.includes('claimed'))
-  photo.dispatchEvent(new Event('click'))
-  assert.equal(portrait.hidden, true)
   second.focus()
   publish('ready', [pr(22), pr(21), { ...pr(19), mergedAt: '2025-04-01' }])
   assert.deepEqual(rows().map(row => row.dataset.number), ['19', '22'])

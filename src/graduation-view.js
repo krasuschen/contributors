@@ -105,7 +105,7 @@ document.querySelector('#app').innerHTML = `
         <aside id="roster-panel" class="graduation-roster" aria-labelledby="roster-title" hidden>
           <div class="graduation-roster-heading"><h2 id="roster-title">${view.roster}</h2><span id="total"></span></div>
           <div class="graduation-selection" aria-live="polite" hidden>
-            <canvas id="member-portrait" class="portrait" width="144" height="168" aria-hidden="true" hidden></canvas>
+            <canvas class="portrait" width="144" height="168" aria-hidden="true"></canvas>
             <div><strong id="name"></strong><p class="result-meta" id="position"></p><a class="text-link" id="commit">${view.commit}</a></div>
           </div>
           <label class="roster-filter">
