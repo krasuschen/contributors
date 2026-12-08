@@ -1,7 +1,7 @@
 import { drawPRBlock } from './graduation-photo-blocks.js'
 
 // All positions use the plaza's 1200 × 700 projection, including the queue head.
-export function tossPullRequest(ctx, record, person, [doorX, doorY], head) {
+export function tossPullRequest(ctx, record, person, [doorX, doorY], head, duration) {
   const facing = person.flip ? -1 : 1
   let handX = person.x + facing * person.h * .23
   let handY = person.feet - person.h * .4
@@ -11,9 +11,9 @@ export function tossPullRequest(ctx, record, person, [doorX, doorY], head) {
   const blue = head?.blue ?? true
   const distance = Math.hypot(doorX - handX, doorY - handY)
   const lift = Math.min(160, 54 + distance * .12) + Math.random() * 18
-  const pickupTime = start ? .30 : 0
-  const flightTime = 1.25 + Math.min(.5, distance / 1050)
-  const landing = pickupTime + flightTime
+  const landing = duration ?? (1.25 + Math.min(.5, distance / 1050) + (start ? .30 : 0))
+  const pickupTime = start ? Math.min(.30, landing * .22) : 0
+  const flightTime = landing - pickupTime
   const arrivalTime = .4
   let age = 0
 

@@ -36,6 +36,27 @@ test('one throw removes one record immediately, then its followers close the gap
   assert.deepEqual(trail.update(person, prs).map(item => item.x), before)
 })
 
+test('a replay grows the queue from the walker outward, one ordered prefix at a time', () => {
+  const trail = createPRTrail(1)
+  const full = trail.update(person, prs).map(({ x, w }) => ({ x, w }))
+  trail.update(person, [])
+  assert.deepEqual(trail.update(person, prs, 0, 0), [])
+
+  const [head] = trail.update(person, prs, .1, .125)
+  assert.equal(head.record, prs[0])
+  assert.ok(head.x < person.x && head.x > full[0].x)
+  assert.equal(head.w, full[0].w / 2)
+
+  const prefix = trail.update(person, prs, .1, .375)
+  assert.deepEqual(prefix.map(item => item.record), prs.slice(0, 2))
+  assert.equal(prefix[0].x, full[0].x)
+  assert.ok(prefix[1].x < full[0].x && prefix[1].x > full[1].x)
+  const snapshot = items => items.map(({ x, w }) => ({ x, w }))
+  const paused = snapshot(prefix)
+  assert.deepEqual(snapshot(trail.update(person, prs, 0, .375)), paused)
+  assert.deepEqual(snapshot(trail.update(person, prs, .1, 1)), full)
+})
+
 test('initial long queues stay on the bounded pavement and keep every record in order', () => {
   const project = (u, v) => [1000 * u, 1000 * v]
   const walkable = (u, v) => u >= .44 && u < .67 && v >= .3 && v < .65 &&

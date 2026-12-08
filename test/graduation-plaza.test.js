@@ -17,13 +17,19 @@ test('wandering plaza shows paused queues, removes the thrown head before landin
   const atlas = { spriteFor: login => login === 'person179' ? { sheet: claimedSheet, tile: 2 } : { sheet, tile: 0 } }
   let count = 0, positions = [], origin, label, claimedCenter, maskSource, flightOrigin
   const paintedQueue = new Map()
+  const airborne = new Set()
   const ctx = new Proxy({
     createLinearGradient: () => ({ addColorStop() {} }),
     createRadialGradient: () => ({ addColorStop() {} }),
     measureText: text => ({ width: text.length * 10 }),
     translate: (x, y) => { origin = [x, y] },
     drawImage(image, ...args) {
-      if (args.length === 2 && image.width === 1200) { count = 0; positions = []; paintedQueue.clear() }
+      if (args.length === 2 && image.width === 1200) {
+        count = 0
+        positions = []
+        paintedQueue.clear()
+        airborne.clear()
+      }
       if (image.prLabel && args.length === 4) {
         const [x, y, w, h] = args
         paintedQueue.set(image.prLabel, [x + w / 2, y + h / 2])
@@ -56,8 +62,10 @@ test('wandering plaza shows paused queues, removes the thrown head before landin
       this.brush = Object.create(ctx)
       this.brush.fillText = (text, x, y) => {
         if (text.startsWith('#')) {
-          if (this === canvas) flightOrigin = origin
-          else this.prLabel = text
+          if (this === canvas) {
+            flightOrigin = origin
+            airborne.add(text)
+          } else this.prLabel = text
         }
         ctx.fillText(text, x, y)
       }
@@ -68,9 +76,11 @@ test('wandering plaza shows paused queues, removes the thrown head before landin
   const doc = new EventTarget()
   doc.createElement = () => new Canvas()
   const frames = new Map()
+  let time = 1
   let frameId = 0, visibility, disconnected = false
   const globals = {
     document: doc,
+    performance: { now: () => time },
     window: { matchMedia: () => ({ matches: true }) },
     requestAnimationFrame(callback) { frames.set(++frameId, callback); return frameId },
     cancelAnimationFrame(id) { frames.delete(id) },
@@ -133,12 +143,11 @@ test('wandering plaza shows paused queues, removes the thrown head before landin
   scene.setPaused(false)
   assert.equal(listeners.size, 1)
   const before = positions
-  let time = 1
-  function tick() {
+  function tick(milliseconds = 40) {
     const [id, callback] = frames.entries().next().value
     frames.delete(id)
+    time += milliseconds
     callback(time)
-    time += 40
   }
   for (let i = 0; i < 125; i++) tick()
   assert.equal(count, 180)
@@ -182,7 +191,7 @@ test('wandering plaza shows paused queues, removes the thrown head before landin
   visibility([{ isIntersecting: true }])
   assert.equal(frames.size, 1)
   assert.equal(listeners.size, 1)
-  for (let i = 0; i < 180 && delivered.length === 1; i++) tick()
+  for (let i = 0; i < 250 && delivered.length === 1; i++) tick()
   assert.deepEqual(delivered, [1, 2])
   assert.deepEqual(queues.at(-1), [0, []])
   for (const listen of listeners) listen({ status: 'loading', records: [] })
@@ -207,6 +216,66 @@ test('wandering plaza shows paused queues, removes the thrown head before landin
   for (const listen of listeners) listen({ status: 'loading', records: [] })
   assert.equal(groups.at(-1), null)
   assert.ok(queues.every(([index]) => index === 0))
+
+  await t.test('a dense release lands within a minute, regrows its trails and repeats in order at low frame rates', () => {
+    const merges = Array.from({ length: 180 }, (_, i) => ({
+      number: 1000 - i,
+      author: i % 7 === 0 ? 'person1' : 'person0',
+      mergedAt: new Date(Date.UTC(2025, 1, 4, 0, i)).toISOString()
+    }))
+    const expected = merges.map(pr => pr.number)
+    const authors = ['person0', 'person1'].map(login => merges.filter(pr => pr.author === login))
+    state = { status: 'ready', records: [...merges].reverse() }
+    for (const listen of listeners) listen(state)
+    const before = delivered.length
+    let pending = queues.at(-1)[1].length, overlap = false, regrew = false
+    for (let i = 1; i <= 300; i++) {
+      tick(400)
+      const landed = delivered.length - before
+      const nextPending = queues.at(-1)[1].length
+      overlap ||= airborne.size > 1
+      if (nextPending > pending) {
+        assert.ok(landed > 0 && landed % merges.length === 0, 'queues refill only after the last receipt')
+      }
+      pending = nextPending
+      if (landed === merges.length && pending === authors[0].length && paintedQueue.size > 0 && paintedQueue.size < merges.length) {
+        // On replay each author's visible cubes emerge from head to tail.
+        for (const records of authors) {
+          const visible = records.filter(pr => paintedQueue.has('#' + pr.number))
+          assert.deepEqual(visible, records.slice(0, visible.length))
+        }
+        regrew = true
+      }
+      if (i === 75) {
+        const arrivals = delivered.length
+        const selectedQueue = queues.at(-1)
+        doc.hidden = true
+        doc.dispatchEvent(new Event('visibilitychange'))
+        assert.equal(frames.size, 0)
+        time += 90000
+        doc.hidden = false
+        doc.dispatchEvent(new Event('visibilitychange'))
+        tick(0)
+        assert.equal(delivered.length, arrivals)
+        assert.equal(queues.at(-1), selectedQueue)
+      }
+      if (i % 150 === 0) {
+        assert.deepEqual(delivered.slice(before + (i / 150 - 1) * merges.length), expected)
+      }
+    }
+    assert.ok(overlap, 'several numbered cubes are in flight together')
+    assert.ok(regrew, 'the completed first round is followed by visible partial trails')
+
+    scene.setPaused(true)
+    for (const listen of listeners) {
+      listen({ status: 'loading', records: [] })
+      listen(state)
+    }
+    const receiptsBeforeResume = delivered.length
+    scene.setPaused(false)
+    tick(2500)
+    assert.deepEqual(delivered.slice(receiptsBeforeResume), [expected[0]], 'a delayed first frame counts from resume')
+  })
   scene.dispose()
   assert.equal(frames.size, 0)
   assert.equal(listeners.size, 0)

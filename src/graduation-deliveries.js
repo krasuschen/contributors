@@ -2,22 +2,34 @@ import { createMergeRoster } from './graduation-merge-feed.js'
 
 const nearbyWindow = 30 * 60 * 1000
 const groupSize = 4
-const leadIn = 0.6
+const leadIn = 1.2
+const regrowthSeconds = 1
+const landingPause = 1
 const emptyQueue = Object.freeze([])
 const mergeFields = ['number', 'title', 'author', 'authorId', 'mergedAt', 'mergeSha', 'url']
 const isBot = login => /\[bot\]$/i.test(login || '')
 
-// Seconds of idle time after a flight. A cluster of merges plays more quickly
-// than a quiet stretch, even when the real release covers weeks.
-function interval(from, to) {
-  const minutes = (to - from) / 60000
-  return 0.45 + Math.min(3, 0.45 * Math.log1p(minutes))
+function scheduleRound(queue) {
+  if (!queue.length) return null
+  const period = queue.length <= 5 ? 10 : queue.length <= 30 ? 30 : 60
+  // Equal flight durations preserve the order of arrivals even when throws overlap.
+  const flightSeconds = Math.max(.7, Math.min(1.9, 3 * period / queue.length))
+  const lastThrow = period - flightSeconds - landingPause
+  const offsets = [0]
+  let total = 0
+  for (let i = 1; i < queue.length; i++) {
+    const minutes = (queue[i].time - queue[i - 1].time) / 60000
+    total += 1 + Math.min(4, Math.log1p(minutes))
+    offsets.push(total)
+  }
+  const throws = offsets.map(weight => total ? leadIn + (lastThrow - leadIn) * weight / total : lastThrow)
+  return { period, flightSeconds, throws }
 }
 
 export function createDeliveryTimeline(contributors) {
   const roster = createMergeRoster(contributors)
 
-  let queue = [], cursor = 0, remaining = 0, recent = []
+  let queue = [], cursor = 0, elapsed = 0, recent = [], schedule, replay = false
   const pending = contributors.map(() => emptyQueue)
 
   function syncPending() {
@@ -49,6 +61,7 @@ export function createDeliveryTimeline(contributors) {
 
   return {
     get hasDeliveries() { return queue.length > 0 },
+    get regrowth() { return replay ? Math.min(1, elapsed / regrowthSeconds) : 1 },
     pendingFor(index) { return pending[index] ?? emptyQueue },
     reviewGathering(delivery, reviews) {
       const { index, record, time } = delivery
@@ -69,30 +82,40 @@ export function createDeliveryTimeline(contributors) {
         record.number !== queue[i].record.number || index !== queue[i].index || time !== queue[i].time)
       queue = next
       if (changed) {
+        schedule = scheduleRound(queue)
         cursor = 0
-        remaining = leadIn
+        elapsed = 0
+        replay = false
+        recent = []
       }
       syncPending()
       return changed
     },
-    // Advance only while the plaza is animating and the previous PR has landed.
-    advance(seconds, isWalking) {
-      if (!queue.length || !Number.isFinite(seconds) || seconds <= 0) return null
-      remaining = Math.max(0, remaining - seconds)
-      // Allow the replenished trails to appear before the first throw of a replay.
-      if (cursor === queue.length && remaining <= leadIn) {
-        cursor = 0
-        syncPending()
+    advance(seconds, onThrow, advanceFlights) {
+      if (!schedule || !Number.isFinite(seconds) || seconds <= 0) return
+      const { period, throws, flightSeconds } = schedule
+      // A suspended renderer can miss entire repeats. Resume at the right phase.
+      const delta = seconds >= 2 * period ? period + seconds % period : seconds
+      let end = elapsed + delta
+      let next = throws[cursor] ?? period
+      while (next <= end) {
+        advanceFlights?.(next - elapsed)
+        elapsed = next
+        if (cursor === queue.length) {
+          end -= period
+          elapsed = cursor = 0
+          recent = []
+          replay = true
+          syncPending()
+        } else {
+          const delivery = queue[cursor++]
+          pending[delivery.index] = pending[delivery.index].slice(1)
+          onThrow({ ...delivery, nearby: nearbyGathering(delivery) }, flightSeconds)
+        }
+        next = throws[cursor] ?? period
       }
-      if (remaining > 0) return null
-      const delivery = queue[cursor]
-      if (!isWalking(delivery.index)) return null
-      if (cursor === 0) recent = []
-      const nearby = nearbyGathering(delivery)
-      pending[delivery.index] = pending[delivery.index].slice(1)
-      cursor++
-      remaining = cursor < queue.length ? interval(delivery.time, queue[cursor].time) : 4
-      return { ...delivery, nearby }
+      advanceFlights?.(end - elapsed)
+      elapsed = end
     }
   }
 }

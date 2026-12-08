@@ -42,7 +42,7 @@ function initialPath(person, index, { walkable, project }) {
 export function createPRTrail(index, terrain = {}) {
   let path, tip, previousRecords, items = []
   return {
-    update(person, records, dt = 0) {
+    update(person, records, dt = 0, regrowth = 1) {
       if (!path) {
         path = initialPath(person, index, terrain)
         tip = path.at(-1)
@@ -73,11 +73,16 @@ export function createPRTrail(index, terrain = {}) {
       const reach = Math.min(maxLength, person.h * 4.8)
       const gap = Math.min(width + 2, (reach - head) / Math.max(1, items.length - 1))
       const ease = 1 - Math.exp(-Math.max(0, dt) / .09)
+      // On replay, grow the head out from the walker, then each next cube
+      // from its predecessor. Hidden cubes have no connector or hit target.
+      const wave = Math.max(0, Math.min(1, regrowth)) * items.length
+      const visible = wave < items.length ? items.slice(0, Math.ceil(wave)) : items
       let segment = path.length - 1
-      for (const [rank, item] of items.entries()) {
+      for (const [rank, item] of visible.entries()) {
         const target = head + rank * gap
         item.distance = item.distance === undefined ? target : item.distance + (target - item.distance) * ease
-        const s = tip.s - item.distance
+        const growth = Math.min(1, wave - rank)
+        const s = tip.s - item.distance + (1 - growth) * (rank ? gap : head)
         while (segment > 0 && path[segment].s > s) segment--
         const a = path[segment], b = path[segment + 1] ?? tip
         const f = b.s === a.s ? 0 : Math.max(0, Math.min(1, (s - a.s) / (b.s - a.s)))
@@ -85,11 +90,11 @@ export function createPRTrail(index, terrain = {}) {
         item.depth = a.y + (b.y - a.y) * f
         // Long releases still get one item per PR. Distant items pack more
         // tightly; the next PR always keeps its readable full-size face.
-        item.w = rank ? Math.max(width * .42, Math.min(width, gap * 1.22)) : width
+        item.w = growth * (rank ? Math.max(width * .42, Math.min(width, gap * 1.22)) : width)
         item.h = item.w / 1.33
         item.y = item.depth - item.h / 2 - 1
       }
-      return items
+      return visible
     }
   }
 }
