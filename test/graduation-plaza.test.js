@@ -358,6 +358,23 @@ test('the numbered queue head follows the moving hand, crests above the street a
   assert.equal(flight.finished, true)
 })
 
+test('an airborne PR gains its issue tag when enrichment arrives without relaunching it', () => {
+  const labels = []
+  const ctx = new Proxy({
+    canvas: { width: 1200 }, measureText: text => ({ width: 9 * text.length }),
+    fillText: text => labels.push(text)
+  }, { get: (obj, key) => obj[key] ?? (() => {}) })
+  const person = { x: 100, feet: 350, h: 70 }
+  const flight = tossPullRequest(ctx, { number: 13335 }, person, [850, 315], null, 1.2, 'langgenius/dify')
+  flight.advance(.6)
+  flight.paint()
+  assert.deepEqual(labels.splice(0), ['#13335'])
+  flight.paint([{ repository: 'langgenius/dify', number: 13279 }, { repository: 'octo/other', number: 2 }])
+  assert.deepEqual(labels.splice(0), ['#13335', 'Issue #13279 +1'])
+  flight.paint([{ repository: 'octo/other', number: 2 }])
+  assert.deepEqual(labels.splice(0), ['#13335', 'Issue octo/other#2'])
+})
+
 // Record filled polygons to check the visible faces, including their actual hit areas.
 function tracePolygons(onFace) {
   let vertices = []

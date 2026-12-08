@@ -56,6 +56,11 @@ test('each walker’s nearest pending PR is the next one they toss, including af
   assert.equal(timeline.setRecords(cloned), false)
   assert.equal(timeline.pendingFor(0), alicesQueue)
   assert.equal(timeline.pendingFor(1), bobsQueue)
+  const enriched = cloned.map(record => record.number === third.number
+    ? { ...record, issues: [{ repository: 'langgenius/dify', number: 17 }] } : record)
+  assert.equal(timeline.setRecords(enriched), false)
+  assert.equal(timeline.pendingFor(0)[0], enriched[0])
+  assert.equal(timeline.pendingFor(1), bobsQueue)
   const updated = cloned.map(record => record.number === third.number ? { ...record, title: 'Updated' } : record)
   assert.equal(timeline.setRecords(updated), false)
   const revisedQueue = timeline.pendingFor(0)

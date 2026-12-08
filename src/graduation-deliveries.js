@@ -1,4 +1,5 @@
 import { createMergeRoster } from './graduation-merge-feed.js'
+import { sameIssues } from './graduation-issue-links.js'
 
 const nearbyWindow = 30 * 60 * 1000
 const groupSize = 4
@@ -42,7 +43,7 @@ export function createDeliveryTimeline(contributors) {
       const current = pending[index]
       // A metadata edit needs fresh cube and review rows without restarting the playhead.
       const unchanged = current.length === records.length && records.every((pr, i) =>
-        pr === current[i] || mergeFields.every(field => pr[field] === current[i][field]))
+        pr === current[i] || (mergeFields.every(field => pr[field] === current[i][field]) && sameIssues(pr.issues, current[i].issues)))
       if (!unchanged) pending[index] = records.length ? records : emptyQueue
     })
   }

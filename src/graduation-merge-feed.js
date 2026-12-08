@@ -1,5 +1,6 @@
 import { buildDemoMerges, demoCrowdCount } from './graduation-demo.js'
 import { githubId } from './github.js'
+import { sameIssues, uniqueIssues } from './graduation-issue-links.js'
 
 function compareMergeTime(a, b) {
   return Date.parse(a.mergedAt) - Date.parse(b.mergedAt) || a.number - b.number
@@ -57,6 +58,7 @@ export function photoPRsByMember(contributors, records) {
 export function createMergeFeed() {
   const listeners = new Set()
   let release, revision, request, timer, progress, resumeAt = 0
+  let issuePage = 1, issueFailures = 0
   let state = { status: 'loading', records: [] }
 
   function publish(next) {
@@ -72,17 +74,71 @@ export function createMergeFeed() {
   }
 
   function schedule() {
-    if (!release || !listeners.size || request || timer || state.status === 'ready') return
+    if (!release || !listeners.size || request || timer) return
+    if (state.status === 'ready' && (!issuePage || !state.records.length)) return
     const remaining = resumeAt - Date.now()
     if (remaining > 0) {
       timer = setTimeout(() => { timer = undefined; schedule() }, remaining)
+    } else if (state.status === 'ready') {
+      loadIssues()
     } else {
       load()
     }
   }
 
+  // A release stays playable while the Worker fills in independently cached issue pages.
+  async function loadIssues() {
+    const job = new AbortController()
+    request = job
+    try {
+      const path = '/api/graduation/releases/' + encodeURIComponent(release.tag) + '/issues?page=' + issuePage
+      const response = await fetch(path, { cache: 'no-cache', signal: AbortSignal.any([job.signal, AbortSignal.timeout(75000)]) })
+      if (request !== job) return
+      const wait = Math.min(86400, Math.max(0, Number(response.headers.get('Retry-After')) || 0))
+      if (response.status === 202 || ([403, 429, 503].includes(response.status) && wait)) {
+        resumeAt = Date.now() + (wait || 3) * 1000
+        return
+      }
+      if (response.status >= 400 && response.status < 500 && response.status !== 429) {
+        issuePage = null
+        return
+      }
+      if (!response.ok) throw new Error('Issue links unavailable')
+      const page = await response.json()
+      if (request !== job) return
+      if (page.status !== 'ready' || !Array.isArray(page.records) ||
+          (page.nextPage !== null && (page.nextPage !== issuePage + 1 || page.nextPage > state.records.length))) {
+        throw new Error('Invalid issue page')
+      }
+      const links = new Map()
+      for (const row of page.records) {
+        if (!Number.isSafeInteger(row?.number) || row.number <= 0 || !Array.isArray(row.issues)) {
+          throw new Error('Invalid issue record')
+        }
+        links.set(row.number, uniqueIssues(row.issues))
+      }
+      issuePage = page.nextPage
+      issueFailures = resumeAt = 0
+      const records = state.records.map(pr => {
+        const issues = links.get(pr.number)
+        return issues && !sameIssues(issues, pr.issues) ? { ...pr, issues } : pr
+      })
+      if (records.some((pr, index) => pr !== state.records[index])) publish({ ...state, records })
+    } catch {
+      if (request !== job) return
+      if (++issueFailures >= 3) issuePage = null
+      else resumeAt = Date.now() + issueFailures * 15000
+    } finally {
+      if (request === job) {
+        request = undefined
+        schedule()
+      }
+    }
+  }
+
   async function load() {
     if (demoCrowdCount()) {
+      issuePage = null
       publish(buildDemoMerges(release))
       return
     }
@@ -114,7 +170,11 @@ export function createMergeFeed() {
             throw new Error('Invalid merge record')
           }
           const verified = new Map((data.status === 'pending' ? state.records : []).map(pr => [pr.number, pr]))
-          for (const pr of data.records) verified.set(pr.number, pr)
+          for (const row of data.records) {
+            const { referencedIssues, issues: unverified, ...pr } = row
+            if (Array.isArray(referencedIssues)) pr.issues = uniqueIssues(referencedIssues)
+            verified.set(pr.number, pr)
+          }
           const records = [...verified.values()].sort((a, b) => compareMergeTime(b, a))
           next = { status: data.status, records, retryAfter: wait }
           progress = data.status === 'pending' ? token : null
@@ -127,7 +187,7 @@ export function createMergeFeed() {
     } finally {
       if (request === job) {
         request = undefined
-        if (state.status === 'pending') schedule()
+        if (state.status !== 'error') schedule()
       }
     }
   }
@@ -140,6 +200,8 @@ export function createMergeFeed() {
       release = next
       revision = key
       progress = null
+      issuePage = 1
+      issueFailures = 0
       resumeAt = 0
       publish({ status: 'loading', records: [] })
       schedule()

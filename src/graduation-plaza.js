@@ -3,7 +3,8 @@ import { sceneMessages } from './graduation-scene-messages.js'
 import { createDeliveryTimeline } from './graduation-deliveries.js'
 import { createPRTrail } from './graduation-pr-trails.js'
 import { containsPRCube, drawPRBlock } from './graduation-photo-blocks.js'
-import { drawCottageConfetti, tossPullRequest } from './graduation-delivery-art.js'
+import { drawCottageConfetti, drawIssueMark, tossPullRequest } from './graduation-delivery-art.js'
+import { sameIssues } from './graduation-issue-links.js'
 import { createGatheringMotion } from './graduation-gathering-motion.js'
 import { createPlazaReviews } from './graduation-plaza-reviews.js'
 
@@ -394,6 +395,7 @@ export function createGraduationPlaza(canvas, atlas, snapshot, {
       oval(ctx, tile.x, tile.depth, tile.w * .53, tile.h * .13, '#0033ff55')
     }
     ctx.drawImage(sprite, tile.x - tile.w / 2, tile.y - tile.h / 2, tile.w, tile.h)
+    if (tile.record.issues?.length) drawIssueMark(ctx, tile.x + tile.w * .38, tile.y - tile.h * .29, tile.w * .18)
   }
 
   function addTrail(p, seconds) {
@@ -469,7 +471,7 @@ export function createGraduationPlaza(canvas, atlas, snapshot, {
   function launch(delivery, duration) {
     const person = people[delivery.index]
     const tile = person.queueTiles?.find(item => item.record.number === delivery.record.number)
-    const art = tossPullRequest(ctx, delivery.record, person, slot, tile, duration)
+    const art = tossPullRequest(ctx, delivery.record, person, slot, tile, duration, snapshot.repository)
     flights.push({ delivery, art })
   }
 
@@ -502,7 +504,7 @@ export function createGraduationPlaza(canvas, atlas, snapshot, {
     }
     notifyQueue()
     if (!cheer) gathering.paintBubble(ctx)
-    for (const { art } of flights) art.paint()
+    for (const { art, delivery } of flights) art.paint(delivery.record.issues)
     if (cheer) drawCottageConfetti(ctx, slot, cheer)
     const active = people[hovered] || people[selected]
     nameplate = null
@@ -552,6 +554,15 @@ export function createGraduationPlaza(canvas, atlas, snapshot, {
     const changed = timeline.setRecords(records ?? [])
     if (records) onDeliveryState?.(timeline.hasDeliveries ? 'ready' : 'empty')
     if (!changed) {
+      if (records) {
+        const byNumber = new Map(records.map(record => [record.number, record]))
+        for (const { delivery } of flights) delivery.record = byNumber.get(delivery.record.number) ?? delivery.record
+        const latest = lastDelivered && byNumber.get(lastDelivered.number)
+        if (latest && !sameIssues(latest.issues, lastDelivered.issues)) {
+          lastDelivered = latest
+          onDelivery?.(latest)
+        }
+      }
       paint()
       return
     }

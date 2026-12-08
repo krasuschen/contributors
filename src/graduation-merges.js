@@ -1,8 +1,10 @@
 import { githubId } from './github.js'
 import { graduationBatchSignal, graduationCooldown, graduationRequest } from './graduation-github.js'
 import { getGraduationPhoto } from './graduation-history.js'
+import { referencedIssues } from './graduation-issue-references.js'
 
 const perPage = 100
+const pullMedia = 'application/vnd.github.full+json'
 const shaPattern = /^[a-f0-9]{40}$/
 
 function response(status, records, retryAfter = 2) {
@@ -67,10 +69,12 @@ function recordMerges(pulls, repository, range, records) {
     if (!range.has(pr.merge_commit_sha) || !Number.isFinite(Date.parse(pr.merged_at)) ||
         pr.base?.repo?.full_name?.toLowerCase() !== repository.toLowerCase() || !Number.isSafeInteger(pr.number) ||
         pr.number <= 0 || !pr.title) continue
+    const references = referencedIssues(pr, repository) ?? records.get(pr.number)?.referencedIssues
     records.set(pr.number, {
       number: pr.number, title: pr.title, author: pr.user?.login || null,
       ...(githubId(pr.user?.id) && { authorId: githubId(pr.user.id) }),
       mergedAt: pr.merged_at, mergeSha: pr.merge_commit_sha,
+      ...(references && { referencedIssues: references }),
       url: 'https://github.com/' + repository + '/pull/' + pr.number
     })
   }
@@ -85,7 +89,7 @@ async function nextBatch(get, work, repository, records) {
   const range = new Set(work.shas)
   const page = !work.firstLook && clusteredPage(work)
   if (page) {
-    const pulls = await get('pulls?state=all&sort=created&direction=asc&per_page=' + perPage + '&page=' + page)
+    const pulls = await get('pulls?state=all&sort=created&direction=asc&per_page=' + perPage + '&page=' + page, pullMedia)
     const oldest = pulls[0]?.number, newest = pulls.at(-1)?.number
     work.pages.push({ page, first: oldest || null, last: newest || null })
     const listed = new Set(pulls.map(pr => pr.number))
@@ -96,7 +100,7 @@ async function nextBatch(get, work, repository, records) {
   if (work.numbers.length) {
     // A first small batch returns real rows quickly while the rest of a large room fills.
     const batch = work.numbers.slice(-3)
-    const results = await Promise.allSettled(batch.map(number => get('pulls/' + number)))
+    const results = await Promise.allSettled(batch.map(number => get('pulls/' + number, pullMedia)))
     let failure
     for (const [index, result] of results.entries()) {
       if (result.status === 'fulfilled') recordMerges([result.value], repository, range, records)
@@ -116,7 +120,7 @@ async function nextBatch(get, work, repository, records) {
   work.associations ??= unmatchedCommits(work, records)
   const batch = work.associations.slice(0, 3)
   const results = await Promise.allSettled(batch.map(({ sha, page }) =>
-    get('commits/' + sha + '/pulls?per_page=' + perPage + '&page=' + page)))
+    get('commits/' + sha + '/pulls?per_page=' + perPage + '&page=' + page, pullMedia)))
   let failure
   for (const [index, result] of results.entries()) {
     if (result.status === 'rejected') {

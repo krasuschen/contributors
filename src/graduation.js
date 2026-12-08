@@ -66,6 +66,7 @@ function loadRoundtable() {
   roundtableJob ??= import('./graduation-roundtable.js').then(({ createRoundtable }) => {
     roundtable = createRoundtable({
       language: graduationLanguage,
+      subscribeMerges: feed.subscribe,
       onDismiss: dismissReview,
       async getAtlas(members, signal) {
         const [{ fallback, createClaimedAtlas }, published] = await Promise.all([loadAtlas(), currentClaims])

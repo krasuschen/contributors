@@ -1,6 +1,7 @@
 import { createPhotoStage } from './graduation-stage.js'
 import { createGraduationPlaza } from './graduation-plaza.js'
 import { photoPRsByMember } from './graduation-merge-feed.js'
+import { issueLabel, validIssue } from './graduation-issue-links.js'
 import { createPhotoPRPopover } from './graduation-photo-prs.js'
 import { sceneMessages } from './graduation-scene-messages.js'
 import { houseMessages } from './graduation-house-messages.js'
@@ -18,6 +19,7 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
   const modes = [...get('scene-modes').querySelectorAll('button')]
   const community = get('community-view'), stageState = get('stage-state'), stageMessage = get('stage-message')
   const receipt = get('plaza-delivery'), deliveryPR = get('delivery-pr')
+  const deliveryIssues = get('delivery-issues')
   const deliveryAuthor = get('delivery-author'), deliveryTime = get('delivery-time')
   const queuePanel = get('plaza-queue'), queueSummary = get('plaza-queue-summary')
   const queueList = get('plaza-queue-records'), queueEmpty = get('plaza-queue-empty')
@@ -120,6 +122,13 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
     updateHint()
   }
 
+  function issueSummary(record) {
+    const issues = record.issues?.filter(validIssue)
+    if (!issues?.length) return ''
+    const first = issueLabel(issues[0], snapshot.repository)
+    return copy.linkedIssues + ' · ' + first + (issues.length > 1 ? ' +' + (issues.length - 1) : '')
+  }
+
   function showQueue(index, records) {
     const login = snapshot?.contributors[index]?.login
     queuePanel.hidden = !login || !records
@@ -151,7 +160,16 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
         const number = document.createElement('span')
         number.className = 'house-record-number'
         number.textContent = '#' + pr.number
-        button.append(number, pr.title)
+        const detail = document.createElement('span')
+        detail.textContent = pr.title
+        const summary = issueSummary(pr)
+        if (summary) {
+          const issues = document.createElement('span')
+          issues.className = 'house-record-meta'
+          issues.textContent = summary
+          detail.append(document.createElement('br'), issues)
+        }
+        button.append(number, detail)
         button.addEventListener('click', () => onReview(pr, button))
         return button
       })
@@ -166,11 +184,13 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
   function showDelivery(record) {
     latestDelivery = record
     // Keep the review target stable while someone is about to open it.
-    if (record && displayedDelivery && receipt.matches(':hover, :focus')) return
+    if (record && displayedDelivery && record.number !== displayedDelivery.number && receipt.matches(':hover, :focus')) return
     displayedDelivery = record
     receipt.hidden = !record
     if (!record) return
     deliveryPR.textContent = `#${record.number} · ${record.title}`
+    deliveryIssues.textContent = issueSummary(record)
+    deliveryIssues.hidden = !deliveryIssues.textContent
     deliveryAuthor.textContent = record.author ? ' · @' + record.author : ''
     deliveryTime.dateTime = record.mergedAt
     deliveryTime.textContent = mergeTime.format(new Date(record.mergedAt)) + ' UTC'

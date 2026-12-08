@@ -84,6 +84,7 @@ document.querySelector('#app').innerHTML = `
               <span class="plaza-delivery-copy">
                 <span class="plaza-delivery-meta">${scene.delivered}<span id="delivery-author"></span> · <time id="delivery-time"></time></span>
                 <strong id="delivery-pr"></strong>
+                <span class="plaza-delivery-meta" id="delivery-issues" hidden></span>
               </span>
               ${icon('right', 16)}
             </button>
