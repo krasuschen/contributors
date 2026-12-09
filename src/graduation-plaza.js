@@ -427,6 +427,7 @@ export function createGraduationPlaza(canvas, atlas, snapshot, {
 
   function gatherFor(delivery) {
     if (people.length < 2) return
+    timeline.issueMeetings.land()
     if (delivery.nearby) waitingGroups.set('nearby', delivery.nearby)
     // Overlapping deliveries can reach the cottage while a review request is still in flight.
     if (reviewLookup) return
@@ -444,6 +445,11 @@ export function createGraduationPlaza(canvas, atlas, snapshot, {
     const wasActive = gathering.active
     gathering.advance(dt)
     if (gathering.active) return
+    const shared = timeline.issueMeetings.take()
+    if (shared && gathering.start(shared.indices, shared.kind, shared.issue.number)) {
+      onGathering?.(shared)
+      return
+    }
     // Let everyone meet before the next group sets off. Keep only the most recent
     // event of each kind while the plaza is busy.
     for (const [kind, group] of waitingGroups) {

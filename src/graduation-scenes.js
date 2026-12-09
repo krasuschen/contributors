@@ -116,7 +116,10 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
         gatheringText = copy.reviewGathering(group.numbers[0], names[0], peopleList.format(names.slice(1)))
       } else {
         const prs = names.map((name, index) => `${name} (#${group.numbers[index]})`)
-        gatheringText = copy.nearbyGathering(peopleList.format(prs))
+        const participants = peopleList.format(prs)
+        gatheringText = group.kind === 'issue'
+          ? copy.issueGathering(issueLabel(group.issue, snapshot.repository), participants)
+          : copy.nearbyGathering(participants)
       }
     }
     updateHint()

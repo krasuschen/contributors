@@ -1,5 +1,6 @@
 import { createMergeRoster } from './graduation-merge-feed.js'
 import { sameIssues } from './graduation-issue-links.js'
+import { createIssueMeetings } from './graduation-issue-meetings.js'
 
 const nearbyWindow = 30 * 60 * 1000
 const groupSize = 4
@@ -29,6 +30,7 @@ function scheduleRound(queue) {
 
 export function createDeliveryTimeline(contributors) {
   const roster = createMergeRoster(contributors)
+  const issueMeetings = createIssueMeetings(contributors)
 
   let queue = [], cursor = 0, elapsed = 0, recent = [], schedule, replay = false
   const pending = contributors.map(() => emptyQueue)
@@ -61,6 +63,7 @@ export function createDeliveryTimeline(contributors) {
   }
 
   return {
+    issueMeetings,
     get hasDeliveries() { return queue.length > 0 },
     get celebration() {
       if (!schedule || cursor < queue.length) return 0
@@ -86,6 +89,7 @@ export function createDeliveryTimeline(contributors) {
       const changed = next.length !== queue.length || next.some(({ record, index, time }, i) =>
         record.number !== queue[i].record.number || index !== queue[i].index || time !== queue[i].time)
       queue = next
+      issueMeetings.setRecords(next, changed)
       if (changed) {
         schedule = scheduleRound(queue)
         cursor = 0

@@ -222,6 +222,23 @@ test('wandering plaza shows paused queues, removes the thrown head before landin
   assert.equal(groups.at(-1), null)
   assert.ok(queues.every(([index]) => index === 0))
 
+  await t.test('authors of merges days apart meet when their delivered PRs acquire the same issue', () => {
+    const merges = [
+      { number: 400, author: 'person0', mergedAt: '2025-02-01T00:00:00Z' },
+      { number: 401, author: 'person3', mergedAt: '2025-02-05T00:00:00Z' }
+    ]
+    for (const listen of listeners) listen({ status: 'ready', records: merges })
+    for (let i = 0; i < 300 && delivered.at(-1) !== 401; i++) tick()
+    assert.deepEqual(delivered.slice(-2), [400, 401])
+    assert.ok(!groups.some(group => group?.kind === 'issue'))
+    const issue = { repository: 'langgenius/dify', number: 13088 }
+    const linked = merges.map(pr => ({ ...pr, issues: [issue] }))
+    for (const listen of listeners) listen({ status: 'ready', records: linked })
+    for (let i = 0; i < 60 && groups.at(-1)?.kind !== 'issue'; i++) tick()
+    assert.deepEqual(groups.at(-1), { kind: 'issue', indices: [0, 3], numbers: [400, 401], issue })
+    for (const listen of listeners) listen({ status: 'loading', records: [] })
+  })
+
   await t.test('a dense release lands within a minute, regrows its trails and repeats in order at low frame rates', () => {
     const merges = Array.from({ length: 180 }, (_, i) => ({
       number: 1000 - i,

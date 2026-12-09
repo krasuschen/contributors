@@ -1,3 +1,5 @@
+import { drawIssueMark } from './graduation-delivery-art.js'
+
 // A straight walk must miss the open interior of every planter, bench and building.
 function crosses(a, b, [left, top, right, bottom]) {
   let enter = 0, exit = 1
@@ -66,7 +68,7 @@ export function createGatheringMotion(people, { walkable, project, obstacles, si
     party = null
   }
 
-  function start(indices, kind = 'nearby') {
+  function start(indices, kind = 'nearby', issueNumber) {
     if (indices.length < 2 || indices.length > 4 || new Set(indices).size !== indices.length ||
       indices.some(i => !Number.isInteger(i) || !people[i])) return false
     const ordered = indices.map(index => ({ index, from: location(people[index].u, people[index].v) }))
@@ -99,7 +101,7 @@ export function createGatheringMotion(people, { walkable, project, obstacles, si
         member.person.wait = 0
         member.person.remaining = member.length / member.speed
       }
-      party = { kind, center, members, elapsed: 0, duration: travel + 2 }
+      party = { kind, issueNumber, center, members, elapsed: 0, duration: travel + 2 }
       return true
     }
     return false
@@ -164,19 +166,30 @@ export function createGatheringMotion(people, { walkable, project, obstacles, si
       ctx.lineWidth = 2.3
       ctx.strokeStyle = '#3456cf'
       ctx.fillStyle = '#fff'
+      const issueText = party.kind === 'issue' ? '#' + party.issueNumber : ''
+      ctx.font = '600 16px system-ui, sans-serif'
+      const w = issueText ? Math.min(110, 19 + ctx.measureText(issueText).width / 2) : 24
       ctx.beginPath()
-      ctx.moveTo(-13, -14)
-      ctx.arcTo(24, -14, 24, 14, 11)
-      ctx.arcTo(24, 14, 13, 14, 11)
+      ctx.moveTo(0, -14)
+      ctx.arcTo(w, -14, w, 14, 11)
+      ctx.arcTo(w, 14, 5, 14, 11)
       ctx.lineTo(5, 14)
       ctx.lineTo(0, 21)
       ctx.lineTo(-5, 14)
-      ctx.arcTo(-24, 14, -24, -14, 11)
-      ctx.arcTo(-24, -14, -13, -14, 11)
+      ctx.arcTo(-w, 14, -w, -14, 11)
+      ctx.arcTo(-w, -14, 0, -14, 11)
       ctx.closePath()
       ctx.fill()
       ctx.stroke()
       ctx.fillStyle = '#0033ff'
+      if (issueText) {
+        drawIssueMark(ctx, -w + 12, 0, 5.5)
+        ctx.textAlign = 'left'
+        ctx.textBaseline = 'middle'
+        ctx.fillText(issueText, -w + 23, 0, 2 * w - 29)
+        ctx.restore()
+        return
+      }
       const review = party.kind === 'review'
       if (!review) {
         ctx.beginPath()

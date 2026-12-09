@@ -67,26 +67,28 @@ test('invalid or unreachable groups leave walkers alone and cancellation keeps t
   assert.deepEqual(people.map(position), before)
 })
 
-test('a review conversation or merge glyph appears above the party only after everyone arrives', () => {
-  for (const kind of ['nearby', 'review']) {
+test('the gathering bubble identifies the meeting only after everyone arrives', () => {
+  for (const kind of ['nearby', 'review', 'issue']) {
     const people = [walker(0.19, 0.25), walker(0.81, 0.83)]
     const motion = createGatheringMotion(people, { project, walkable, obstacles, size: 55 })
-    let bubble, dots = 0, branches = 0
+    let bubble, caption, dots = 0, branches = 0
     const ctx = new Proxy({
       translate(x, y) { bubble = [x, y] },
+      measureText: () => ({ width: 60 }), fillText(text) { caption = text },
       arc() { dots++ }, quadraticCurveTo() { branches++ }
     }, { get: (obj, key) => obj[key] ?? (() => {}) })
-    motion.start([0, 1], kind)
+    motion.start([0, 1], kind, 13088)
     motion.advance(0.3)
     motion.paintBubble(ctx)
     assert.equal(bubble, undefined)
     for (let i = 0; i < 150 && people.some(p => p.remaining > 0); i++) motion.advance(0.04)
     motion.paintBubble(ctx)
     assert.ok(bubble[1] < Math.min(...people.map(p => position(p)[1] - 55)))
-    assert.equal(dots, 3)
+    assert.equal(dots, kind === 'issue' ? 2 : 3)
+    assert.equal(caption, kind === 'issue' ? '#13088' : undefined)
     assert.equal(branches, kind === 'nearby' ? 1 : 0)
     motion.advance(3)
     motion.paintBubble(ctx)
-    assert.equal(dots, 3)
+    assert.equal(dots, kind === 'issue' ? 2 : 3)
   }
 })
