@@ -129,8 +129,8 @@ function withCooldown(env, repository, read) {
   }
 }
 
-export function graduationRequest(env, repository, request, signal) {
-  return withCooldown(env, repository, (path, media) =>
+export function graduationRequest(env, repository, request, signal, cooldownKey = repository) {
+  return withCooldown(env, cooldownKey, (path, media) =>
     graduationGithub(repository, path, env.GITHUB_TOKEN, request, media, signal))
 }
 

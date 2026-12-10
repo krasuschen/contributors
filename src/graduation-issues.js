@@ -10,6 +10,7 @@ const fullPull = 'application/vnd.github.full+json'
 
 async function fetchClosingIssues(read, repository, progress) {
   const pending = progress.filter(item => !item.done)
+  if (!pending.length) return
   const [owner, name] = repository.split('/')
   const variables = { owner, name }
   const declarations = ['$owner:String!', '$name:String!']
@@ -18,7 +19,7 @@ async function fetchClosingIssues(read, repository, progress) {
     variables['after' + i] = item.cursor ?? null
     return `pr${i}:pullRequest(number:${item.number}) {
       number ${item.cursor ? '' : 'bodyHTML'} closingIssuesReferences(first:100,after:$after${i}) {
-        nodes { number title repository { nameWithOwner visibility } }
+        nodes { number title state stateReason labels(first:100) { nodes { name } } repository { nameWithOwner visibility } }
         pageInfo { hasNextPage endCursor }
       }
     }`
@@ -47,6 +48,8 @@ async function fetchClosingIssues(read, repository, progress) {
       if (issue?.repository?.visibility !== 'PUBLIC') continue
       const link = { repository: issue.repository.nameWithOwner, number: issue.number, title: issue.title }
       if (!validIssue(link)) throw new Error('Invalid GitHub issue')
+      link.labels = (issue.labels?.nodes ?? []).map(label => label.name)
+      if (issue.state === 'CLOSED' && issue.stateReason === 'COMPLETED') link.completed = true
       issues.push(link)
     }
     const { hasNextPage, endCursor } = connection.pageInfo
@@ -80,6 +83,42 @@ async function fetchBodyIssues(read, repository, progress) {
   }
 }
 
+// Body references contain only an issue number. Look up each distinct same-repo
+// issue once per page, anonymously so only public metadata can enter the cache.
+async function enrichReferences(read, repository, progress) {
+  const grouped = new Map()
+  for (const { issues } of progress) {
+    for (const issue of issues) {
+      if (issue.repository.toLowerCase() !== repository.toLowerCase()) continue
+      if (!grouped.has(issue.number)) grouped.set(issue.number, [])
+      grouped.get(issue.number).push(issue)
+    }
+  }
+  let reads = 0
+  for (const [number, links] of grouped) {
+    if (links.every(link => link.labels)) continue
+    let metadata = links.find(link => link.labels)
+    if (!metadata) {
+      if (reads++ >= 8) return 'more'
+      try {
+        const detail = await read('issues/' + number)
+        metadata = { labels: [] }
+        if (detail.number === number && !detail.pull_request && Array.isArray(detail.labels)) {
+          metadata.labels = detail.labels.map(label => label.name)
+          metadata.completed = detail.state === 'closed' && detail.state_reason === 'completed'
+        }
+      } catch (error) {
+        if (error.status !== 404 && error.status !== 410) return 'unavailable'
+        metadata = { labels: [] }
+      }
+    }
+    for (const link of links) {
+      link.labels = metadata.labels
+      if (metadata.completed) link.completed = true
+    }
+  }
+}
+
 export async function getGraduationIssues(env, release, page, options = {}) {
   if (!Number.isSafeInteger(page) || page < 1) return { status: 'missing' }
   const signal = options.signal ?? graduationBatchSignal()
@@ -98,7 +137,7 @@ export async function getGraduationIssues(env, release, page, options = {}) {
   if (!batch.length) return page === 1 ? { status: 'ready', records: [], nextPage: null } : { status: 'missing' }
   const nextPage = page * pageSize < ordered.length ? page + 1 : null
   const authenticated = Boolean(env.GITHUB_TOKEN)
-  const revision = JSON.stringify([baseSha, headSha, photo.entry.updatedAt, authenticated, batch.map(pr => pr.number)])
+  const revision = JSON.stringify([baseSha, headSha, photo.entry.updatedAt, authenticated, 'labels-v1', batch.map(pr => pr.number)])
   const keys = [repository, tag, page, revision]
   const db = env.DB
   const read = () => db.prepare(`SELECT body,owner,locked_until,fresh_until FROM graduation_issue_pages
@@ -136,7 +175,7 @@ export async function getGraduationIssues(env, release, page, options = {}) {
     const embedded = !authenticated && !lease.body && Array.isArray(pr.referencedIssues)
     return { number: pr.number, issues: embedded ? pr.referencedIssues : [], done: embedded }
   })
-  let delay = 0
+  let delay = 0, enrichment
   try {
     const request = options.fetch || fetch
     if (authenticated) {
@@ -147,10 +186,16 @@ export async function getGraduationIssues(env, release, page, options = {}) {
         await fetchBodyIssues(graduationRequest({ DB: db }, repository, request, signal), repository, progress)
       }
     } else await fetchBodyIssues(graduationRequest(env, repository, request, signal), repository, progress)
+    if (progress.every(item => item.done)) {
+      // Anonymous label quota must not suspend the authenticated merge and review feeds.
+      const cooldownKey = authenticated ? repository + '/anonymous-labels' : repository
+      const readPublic = graduationRequest({ DB: db }, repository, request, signal, cooldownKey)
+      enrichment = await enrichReferences(readPublic, repository, progress)
+    }
   } catch (error) {
     delay = Math.max(1, Math.min(86400, Math.ceil(error.retryAfter || 30)))
   }
-  if (delay || progress.some(item => !item.done)) {
+  if (delay || enrichment === 'more' || progress.some(item => !item.done)) {
     await db.prepare(`UPDATE graduation_issue_pages SET progress=?,locked_until=?,owner=NULL
       WHERE repository=? AND tag=? AND page=? AND revision=? AND owner=?`)
       .bind(JSON.stringify(progress), delay ? Date.now() + delay * 1000 : 0, ...keys, owner).run()
@@ -159,6 +204,6 @@ export async function getGraduationIssues(env, release, page, options = {}) {
   const records = progress.map(({ number, issues }) => ({ number, issues }))
   const saved = await db.prepare(`UPDATE graduation_issue_pages SET body=?,progress=NULL,fresh_until=?,owner=NULL,locked_until=0
     WHERE repository=? AND tag=? AND page=? AND revision=? AND owner=? RETURNING page`)
-    .bind(JSON.stringify(records), Date.now() + day, ...keys, owner).first()
+    .bind(JSON.stringify(records), Date.now() + (enrichment === 'unavailable' ? 300000 : day), ...keys, owner).first()
   return saved ? { status: 'ready', records, nextPage } : { status: 'pending', retryAfter: 2 }
 }

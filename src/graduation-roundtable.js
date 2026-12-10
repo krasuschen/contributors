@@ -3,7 +3,7 @@ import { keepDialogFocus } from './dialog-focus.js'
 import { fetchReviewPage, roundtableCast, roundtableSeats } from './graduation-roundtable-data.js'
 import { roundtableMessages } from './graduation-roundtable-messages.js'
 import { sceneMessages } from './graduation-scene-messages.js'
-import { issueLabel, sameIssues, validIssue } from './graduation-issue-links.js'
+import { issueEncounter, issueLabel, sameIssues, validIssue } from './graduation-issue-links.js'
 import { icon } from './icons.js'
 import './graduation-roundtable.css'
 
@@ -82,6 +82,8 @@ export function createRoundtable({ language, getAtlas, onDismiss, subscribeMerge
       anchor.rel = 'noopener noreferrer'
       anchor.href = `https://github.com/${issue.repository}/issues/${issue.number}`
       anchor.textContent = issueLabel(issue, session.snapshot.repository) + (issue.title ? ' · ' + issue.title : '')
+      const action = sceneMessages[language].issueActions[issueEncounter(issue)]
+      if (action) anchor.textContent += ' · ' + action
       row.append(anchor)
       return row
     })

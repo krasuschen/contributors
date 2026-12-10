@@ -52,8 +52,9 @@ test('anonymous historical pages backfill legacy records, reuse embedded links, 
   records[0] = pr(1)
   records[10].referencedIssues = [ref(55)]
   const { db, load } = cache(t, records.reverse(), (url, { headers }) => {
-    assert.equal(headers.Accept, 'application/vnd.github.full+json')
     const number = Number(new URL(url).pathname.split('/').at(-1))
+    if (url.includes('/issues/')) return Response.json({ number, labels: [{ name: '🐞 bug' }], state: 'open' })
+    assert.equal(headers.Accept, 'application/vnd.github.full+json')
     seen.push(number)
     return Response.json(full(number, link(target)))
   })
@@ -63,24 +64,25 @@ test('anonymous historical pages backfill legacy records, reuse embedded links, 
   const first = await load()
   assert.equal(first.nextPage, 2)
   assert.deepEqual(first.records.map(row => row.number), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
-  assert.deepEqual(first.records[0].issues, [ref(41)])
+  assert.deepEqual(first.records[0].issues, [{ ...ref(41), labels: ['🐞 bug'] }])
   assert.deepEqual(await load(), first)
   const second = await load(2)
-  assert.deepEqual(second.records, [{ number: 11, issues: [ref(55)] }])
+  assert.deepEqual(second.records, [{ number: 11, issues: [{ ...ref(55), labels: ['🐞 bug'] }] }])
   assert.equal(second.nextPage, null)
   assert.deepEqual(seen, [1])
   db.prepare('UPDATE graduation_issue_pages SET fresh_until=? WHERE page=2').run(Date.now() - 500)
   const stale = await load(2, true)
   assert.ok(stale.needsRefresh && stale.stale)
   target = 60
-  assert.deepEqual((await load(2)).records[0].issues, [ref(60)])
+  assert.deepEqual((await load(2)).records[0].issues, [{ ...ref(60), labels: ['🐞 bug'] }])
   assert.deepEqual(seen, [1, 11])
 })
 
 test('authenticated lookup merges body and closing links, filters private issues, and resumes long connections', async t => {
   const requests = []
-  const node = (number, nameWithOwner, visibility) => ({ number, title: 'Issue ' + number, repository: { nameWithOwner, visibility } })
+  const node = (number, nameWithOwner, visibility) => ({ number, title: 'Issue ' + number, labels: { nodes: [{ name: 'bug' }] }, state: 'CLOSED', stateReason: 'COMPLETED', repository: { nameWithOwner, visibility } })
   const { env, db, load } = cache(t, [{ ...pr(1), referencedIssues: [] }, { ...pr(2), referencedIssues: [] }], (url, options) => {
+    if (url.endsWith('/issues/12')) return Response.json({ number: 12, state: 'open', labels: [] })
     assert.equal(url, 'https://api.github.com/graphql')
     assert.equal(options.headers.Authorization, 'Bearer test-token')
     const { query, variables } = JSON.parse(options.body)
@@ -97,7 +99,7 @@ test('authenticated lookup merges body and closing links, filters private issues
   assert.equal((await load()).status, 'pending')
   const ready = await load()
   assert.deepEqual(ready.records, [{ number: 1, issues: [
-    { ...ref(7), title: 'Issue 7' }, { repository: 'other/repo', number: 10, title: 'Issue 10' }
+    { ...ref(7), title: 'Issue 7', completed: true, labels: ['bug'] }, { repository: 'other/repo', number: 10, title: 'Issue 10', completed: true, labels: ['bug'] }
   ] }, { number: 2, issues: [] }])
   assert.equal(requests.length, 2)
   assert.equal(requests[1].after0, 'first')
@@ -106,7 +108,7 @@ test('authenticated lookup merges body and closing links, filters private issues
   assert.deepEqual((await load()).records.map(row => row.issues), [[], []])
   // Key membership and ordering must invalidate a completed page, even if the tag is unchanged.
   db.prepare('UPDATE graduation_merge_history SET records=?').run(JSON.stringify([{ ...pr(3), referencedIssues: [ref(12)] }]))
-  assert.deepEqual((await load()).records, [{ number: 3, issues: [ref(12)] }])
+  assert.deepEqual((await load()).records, [{ number: 3, issues: [{ ...ref(12), labels: [] }] }])
 })
 
 test('issue page lease coalesces concurrent requests and GraphQL rate failures share worker cooldown', async t => {
@@ -149,8 +151,44 @@ test('a rejected publication credential can still read public rendered PR refere
     requests.push(url)
     if (url.endsWith('/graphql')) return new Response(null, { status: 401 })
     assert.equal(options.headers.Authorization, undefined)
+    if (url.endsWith('/issues/90')) return Response.json({ number: 90, labels: [{ name: 'perf' }], state: 'closed', state_reason: 'not_planned' })
     return Response.json(full(1, link(90)))
   }, 'expired')
-  assert.deepEqual((await load()).records[0].issues, [ref(90)])
-  assert.deepEqual(requests, ['https://api.github.com/graphql', 'https://api.github.com/repos/langgenius/dify/pulls/1'])
+  assert.deepEqual((await load()).records[0].issues, [{ ...ref(90), labels: ['perf'] }])
+  assert.deepEqual(requests, ['https://api.github.com/graphql', 'https://api.github.com/repos/langgenius/dify/pulls/1',
+    'https://api.github.com/repos/langgenius/dify/issues/90'])
+})
+
+test('many body references resume in bounded batches and reuse metadata for a shared issue', async t => {
+  const links = Array.from({ length: 10 }, (_, i) => ref(100 + i))
+  const reads = []
+  const { load } = cache(t, [
+    { ...pr(1), referencedIssues: links }, { ...pr(2), referencedIssues: [links[0]] }
+  ], url => {
+    const number = Number(url.split('/').at(-1))
+    reads.push(number)
+    return Response.json({ number, state: 'open', labels: [{ name: 'feat:webapp' }] })
+  })
+  assert.equal((await load()).status, 'pending')
+  assert.equal(reads.length, 8)
+  const { records } = await load()
+  assert.deepEqual(reads, links.map(link => link.number))
+  assert.deepEqual(records[0].issues[0], records[1].issues[0])
+  assert.deepEqual(records[0].issues[9].labels, ['feat:webapp'])
+})
+
+test('an optional label lookup failure leaves the issue association available', async t => {
+  const { load } = cache(t, [{ ...pr(1), referencedIssues: [ref(24)] }], () => new Response(null, { status: 502 }))
+  assert.deepEqual((await load()).records, [{ number: 1, issues: [ref(24)] }])
+})
+
+test('an anonymous label rate limit cannot suspend authenticated release requests', async t => {
+  const { load, db } = cache(t, [pr(1)], url => {
+    if (url.endsWith('/graphql')) return Response.json({ data: { repository: { visibility: 'PUBLIC',
+      pr0: { number: 1, bodyHTML: link(88), closingIssuesReferences: { nodes: [], pageInfo: { hasNextPage: false } } }
+    } } })
+    return new Response(null, { status: 429, headers: { 'Retry-After': '60' } })
+  }, 'token')
+  assert.deepEqual((await load()).records, [{ number: 1, issues: [ref(88)] }])
+  assert.equal(db.prepare('SELECT retry_until FROM graduation_github_cooldown WHERE repository=?').get(repository), undefined)
 })

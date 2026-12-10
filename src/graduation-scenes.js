@@ -1,7 +1,7 @@
 import { createPhotoStage } from './graduation-stage.js'
 import { createGraduationPlaza } from './graduation-plaza.js'
 import { photoPRsByMember } from './graduation-merge-feed.js'
-import { issueLabel, validIssue } from './graduation-issue-links.js'
+import { featuredIssue, issueEncounter, issueLabel, validIssue } from './graduation-issue-links.js'
 import { createPhotoPRPopover } from './graduation-photo-prs.js'
 import { sceneMessages } from './graduation-scene-messages.js'
 import { houseMessages } from './graduation-house-messages.js'
@@ -47,7 +47,7 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
   let selected = 0
   let visualMessage = ''
   let visualKind = 'loading'
-  let latestDelivery, displayedDelivery
+  let latestDelivery, latestTurn, displayedDelivery
   let deliveryState, gatheringText, queueOwner, queuedRecords
 
   function photoNote() {
@@ -125,10 +125,12 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
     updateHint()
   }
 
-  function issueSummary(record) {
+  function issueSummary(record, turn) {
     const issues = record.issues?.filter(validIssue)
     if (!issues?.length) return ''
-    const first = issueLabel(issues[0], snapshot.repository)
+    const issue = featuredIssue(issues, turn)
+    const action = copy.issueActions[issueEncounter(issue)]
+    const first = issueLabel(issue, snapshot.repository) + (action ? ' · ' + action : '')
     return copy.linkedIssues + ' · ' + first + (issues.length > 1 ? ' +' + (issues.length - 1) : '')
   }
 
@@ -184,22 +186,23 @@ export function createGraduationScenes({ onMember, onHouse, onReview, onNavigate
     queuedRecords = records
   }
 
-  function showDelivery(record) {
+  function showDelivery(record, turn = 0) {
     latestDelivery = record
+    latestTurn = turn
     // Keep the review target stable while someone is about to open it.
     if (record && displayedDelivery && record.number !== displayedDelivery.number && receipt.matches(':hover, :focus')) return
     displayedDelivery = record
     receipt.hidden = !record
     if (!record) return
     deliveryPR.textContent = `#${record.number} · ${record.title}`
-    deliveryIssues.textContent = issueSummary(record)
+    deliveryIssues.textContent = issueSummary(record, turn)
     deliveryIssues.hidden = !deliveryIssues.textContent
     deliveryAuthor.textContent = record.author ? ' · @' + record.author : ''
     deliveryTime.dateTime = record.mergedAt
     deliveryTime.textContent = mergeTime.format(new Date(record.mergedAt)) + ' UTC'
   }
-  receipt.addEventListener('pointerleave', () => showDelivery(latestDelivery))
-  receipt.addEventListener('blur', () => showDelivery(latestDelivery))
+  receipt.addEventListener('pointerleave', () => showDelivery(latestDelivery, latestTurn))
+  receipt.addEventListener('blur', () => showDelivery(latestDelivery, latestTurn))
   receipt.addEventListener('click', () => {
     if (displayedDelivery) onReview(displayedDelivery, receipt)
   })

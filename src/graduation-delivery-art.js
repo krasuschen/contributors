@@ -1,5 +1,6 @@
 import { drawPRBlock } from './graduation-photo-blocks.js'
-import { issueLabel } from './graduation-issue-links.js'
+import { paintIssueAction, paintIssueProp } from './graduation-issue-props.js'
+import { featuredIssue, issueEncounter, issueLabel } from './graduation-issue-links.js'
 
 const paperColors = ['#0033ff', '#8eb4ff', '#fff', '#587af0']
 
@@ -18,8 +19,8 @@ export function drawIssueMark(ctx, x, y, r) {
   ctx.fill()
 }
 
-function drawIssueTag(ctx, issues, repository, x, y, cubeWidth, t) {
-  const label = 'Issue ' + issueLabel(issues[0], repository) + (issues.length > 1 ? ' +' + (issues.length - 1) : '')
+function drawIssueTag(ctx, issue, count, kind, repository, x, y, cubeWidth, t) {
+  const label = 'Issue ' + issueLabel(issue, repository) + (count > 1 ? ' +' + (count - 1) : '')
   ctx.save()
   ctx.globalAlpha = Math.min(1, t * 9, (1 - t) * 9)
   ctx.font = '600 16px system-ui, sans-serif'
@@ -37,7 +38,8 @@ function drawIssueTag(ctx, issues, repository, x, y, cubeWidth, t) {
   ctx.roundRect(left, top, w, 24, 12)
   ctx.fill()
   ctx.stroke()
-  drawIssueMark(ctx, left + 12, top + 12, 5.6)
+  if (kind) paintIssueProp(ctx, kind, left + 12, top + 12, 8)
+  else drawIssueMark(ctx, left + 12, top + 12, 5.6)
   ctx.fillStyle = '#183879'
   ctx.textBaseline = 'middle'
   ctx.textAlign = 'left'
@@ -63,7 +65,7 @@ export function drawCottageConfetti(ctx, [x, y], progress) {
 }
 
 // All positions use the plaza's 1200 × 700 projection, including the queue head.
-export function tossPullRequest(ctx, record, person, [doorX, doorY], head, duration, repository) {
+export function tossPullRequest(ctx, record, person, [doorX, doorY], head, duration, repository, turn = 0) {
   const facing = person.flip ? -1 : 1
   let handX = person.x + facing * person.h * .23
   let handY = person.feet - person.h * .4
@@ -77,9 +79,20 @@ export function tossPullRequest(ctx, record, person, [doorX, doorY], head, durat
   const pickupTime = start ? Math.min(.30, landing * .22) : 0
   const flightTime = landing - pickupTime
   const arrivalTime = .4
-  let age = 0
+  const actionTime = Math.min(1.15, landing)
+  let age = 0, lastIssues, issue, kind
+  function updateIssues(issues) {
+    if (issues !== lastIssues) {
+      lastIssues = issues
+      issue = featuredIssue(issues, turn)
+      kind = issueEncounter(issue)
+    }
+  }
+  updateIssues(record.issues)
 
   function paint(issues = record.issues) {
+    updateIssues(issues)
+    if (kind && age < actionTime) paintIssueAction(ctx, kind, person, age / actionTime)
     if (age < pickupTime) {
       const t = age / pickupTime
       const blend = t * t * (3 - 2 * t)
@@ -108,7 +121,7 @@ export function tossPullRequest(ctx, record, person, [doorX, doorY], head, durat
       const scale = 1 + 1.6 * Math.sin(Math.PI * t) - .80 * t * t
       const tilt = Math.sin(t * Math.PI * 2) * Math.sign(dx) * .16
       drawPRBlock(ctx, record.number, x, y, handWidth * scale, handHeight * scale, tilt, blue)
-      if (issues?.length) drawIssueTag(ctx, issues, repository, x, y, handWidth * scale, t)
+      if (issue) drawIssueTag(ctx, issue, issues.length, kind, repository, x, y, handWidth * scale, t)
     } else {
       const progress = Math.min(1, (age - landing) / arrivalTime)
       ctx.globalAlpha = 1 - progress
@@ -124,7 +137,11 @@ export function tossPullRequest(ctx, record, person, [doorX, doorY], head, durat
   return {
     record,
     paint,
-    get thrower() { return age < pickupTime + .5 ? person : null },
+    get thrower() { return age < Math.max(pickupTime + .5, kind ? actionTime : 0) ? person : null },
+    get hop() {
+      const t = age / actionTime
+      return kind === 'stomp' && t < .62 ? Math.sin(Math.PI * t / .62) * person.h * .30 : 0
+    },
     get lean() {
       return .16 * Math.sign(doorX - handX) * Math.sin(Math.PI * Math.max(0, age - pickupTime) / .5)
     },

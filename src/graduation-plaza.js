@@ -350,9 +350,10 @@ export function createGraduationPlaza(canvas, atlas, snapshot, {
   const cubeSprites = new Map()
   const throwing = new Map()
   let flights = []
+  const deliveryTurns = new Map()
   const items = []
   let selected = -1, hovered = -1, frame = 0, previous = 0, visible = false, disposed = false
-  let nameplate, lastDelivered, subscription, readyRecords
+  let nameplate, lastDelivered, lastTurn, subscription, readyRecords
   let reviewLookup, notifiedIndex, notifiedRecords
   let activeScene = true
   let paused = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -372,7 +373,7 @@ export function createGraduationPlaza(canvas, atlas, snapshot, {
       ctx.stroke()
     }
     ctx.save()
-    ctx.translate(p.x, p.feet)
+    ctx.translate(p.x, p.feet - (flight?.hop || 0))
     if (flight) ctx.rotate(flight.lean)
     if (p.flip) ctx.scale(-1, 1)
     drawGraduationFigure(ctx, p.sprite.sheet, p.sprite.tile, -w / 2, -p.h, w, p.h)
@@ -464,10 +465,11 @@ export function createGraduationPlaza(canvas, atlas, snapshot, {
 
   function advanceFlights(seconds) {
     if (!seconds || !flights.length) return
-    for (const { art, delivery } of flights) {
+    for (const { art, delivery, turn } of flights) {
       if (art.advance(seconds)) {
         lastDelivered = delivery.record
-        onDelivery?.(lastDelivered)
+        lastTurn = turn
+        onDelivery?.(lastDelivered, turn)
         gatherFor(delivery)
       }
     }
@@ -477,8 +479,10 @@ export function createGraduationPlaza(canvas, atlas, snapshot, {
   function launch(delivery, duration) {
     const person = people[delivery.index]
     const tile = person.queueTiles?.find(item => item.record.number === delivery.record.number)
-    const art = tossPullRequest(ctx, delivery.record, person, slot, tile, duration, snapshot.repository)
-    flights.push({ delivery, art })
+    const turn = deliveryTurns.get(delivery.record.number) || 0
+    deliveryTurns.set(delivery.record.number, turn + 1)
+    const art = tossPullRequest(ctx, delivery.record, person, slot, tile, duration, snapshot.repository, turn)
+    flights.push({ delivery, art, turn })
   }
 
   function paint(seconds = 0) {
@@ -566,7 +570,7 @@ export function createGraduationPlaza(canvas, atlas, snapshot, {
         const latest = lastDelivered && byNumber.get(lastDelivered.number)
         if (latest && !sameIssues(latest.issues, lastDelivered.issues)) {
           lastDelivered = latest
-          onDelivery?.(latest)
+          onDelivery?.(latest, lastTurn)
         }
       }
       paint()
@@ -586,6 +590,7 @@ export function createGraduationPlaza(canvas, atlas, snapshot, {
       onDelivery?.(null)
     }
     flights = []
+    deliveryTurns.clear()
     paint()
   }
 
