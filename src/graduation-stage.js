@@ -1,4 +1,6 @@
 import { sceneMessages } from './graduation-scene-messages.js'
+import { drawHeldPRBlocks, frontBlockY } from './graduation-photo-blocks.js'
+import { containsFloorBlock, drawFloorPile, floorPRBlocks } from './graduation-photo-piles.js'
 
 // Coordinates describe the entire photograph, independent of its display size.
 const width = 1800
@@ -197,9 +199,40 @@ function riser(ctx, row, topWidth) {
   ctx.stroke()
 }
 
-export function drawPhotoFigure(ctx, seat, selected = false) {
+const neutralHands = [{ x: 42, y: 118, side: 1 }, { x: 102, y: 118, side: -1 }]
+const handPositions = new WeakMap()
+
+// Each outfit has a different arm span. Follow the bottom silhouette inwards
+// from each edge until the rounded hand ends and a gap or the torso begins.
+function carryingHands({ sheet, tile }) {
+  if (!sheet.getContext) return neutralHands
+  if (!handPositions.has(sheet)) handPositions.set(sheet, new Map())
+  const tiles = handPositions.get(sheet)
+  if (tiles.has(tile)) return tiles.get(tile)
+  const scanY = 101, rows = 30
+  const tileX = tile % atlasColumns * tileWidth, tileY = Math.floor(tile / atlasColumns) * tileHeight
+  const pixels = sheet.getContext('2d').getImageData(tileX, tileY + scanY, tileWidth, rows).data
+  const hands = neutralHands.map(hand => {
+    let lowest = -1, first, last
+    for (let edge = 22; edge <= 55; edge++) {
+      const x = hand.side === 1 ? edge : tileWidth - 1 - edge
+      let y = rows - 1
+      while (y >= 0 && pixels[(y * tileWidth + x) * 4 + 3] < 150) y--
+      if (lowest >= 0 && (y < lowest - 2 || y === rows - 1)) break
+      if (y < 7 || y >= rows - 3) continue
+      if (y > lowest) { lowest = y; first = x }
+      if (y === lowest) last = x
+    }
+    return lowest < 0 ? hand : { x: Math.round((first + last) / 2), y: scanY + lowest - 5, side: hand.side }
+  })
+  tiles.set(tile, hands)
+  return hands
+}
+
+export function drawPhotoFigure(ctx, seat, selected = false, records) {
   const { x, y, h, sprite } = seat
-  const w = (h * tileWidth) / tileHeight
+  const scale = h / tileHeight, w = scale * tileWidth
+  const left = x - w / 2, top = y - scale * 165
   ellipse(ctx, x + 1, y - 1, w * 0.29, h * 0.043, '#5a65863b')
   if (selected) {
     ctx.lineWidth = 4
@@ -208,7 +241,51 @@ export function drawPhotoFigure(ctx, seat, selected = false) {
     ctx.ellipse(x, y - 2, w * 0.38, h * 0.056, 0, 0, Math.PI * 2)
     ctx.stroke()
   }
-  drawGraduationFigure(ctx, sprite.sheet, sprite.tile, x - w / 2, y - h * (165 / 168), w, h)
+  if (!records?.length) {
+    drawGraduationFigure(ctx, sprite.sheet, sprite.tile, left, top, w, h)
+    return
+  }
+
+  const hands = carryingHands(sprite)
+  const tileX = sprite.tile % atlasColumns * tileWidth, tileY = Math.floor(sprite.tile / atlasColumns) * tileHeight
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(left, top, w, h)
+  for (const hand of hands) {
+    ctx.roundRect(left + (hand.x - 11) * scale, top + (hand.y - 15) * scale, 22 * scale, 24 * scale, 4 * scale)
+  }
+  ctx.clip('evenodd')
+  drawGraduationFigure(ctx, sprite.sheet, sprite.tile, left, top, w, h)
+  ctx.restore()
+
+  ctx.save()
+  ctx.translate(left, top)
+  ctx.scale(scale, scale)
+  for (const { x, y, side } of hands) {
+    // The upper sleeve drops behind the blocks, keeping the shoulder attached.
+    const start = y - 15, elbowX = tileWidth / 2 - side * 34
+    ctx.save()
+    ctx.translate(x, start)
+    ctx.transform(1, 0, (elbowX - x) / 10, (frontBlockY + 12 - start) / 10, 0, 0)
+    ctx.beginPath()
+    ctx.roundRect(-11, 0, 22, 10, [1, 1, 4, 4])
+    ctx.clip()
+    ctx.drawImage(sprite.sheet, tileX + x - 11, tileY + start, 22, 10, -11, 0, 22, 10)
+    ctx.restore()
+  }
+  drawHeldPRBlocks(ctx, records, spriteIndex(seat.person.login))
+  for (const { x, y, side } of hands) {
+    // Fold the cuff and mitten inward together, around the lower corner of the front block.
+    ctx.save()
+    ctx.translate(tileWidth / 2 - side * 21, frontBlockY + 12)
+    ctx.rotate(-side * 1.68)
+    ctx.beginPath()
+    ctx.roundRect(-8, -15, 16, 22, 6)
+    ctx.clip()
+    ctx.drawImage(sprite.sheet, tileX + x - 8, tileY + y - 15, 16, 22, -8, -15, 16, 22)
+    ctx.restore()
+  }
+  ctx.restore()
 }
 
 function selection(ctx, seat) {
@@ -251,6 +328,8 @@ export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en')
   let source = []
   let rows = []
   let flat = []
+  let piles = []
+  let memberPRs, note
   let totals = copy.totals(0, 0)
   function paint(target, selectedIndex, download) {
     const ctx = target.getContext('2d')
@@ -260,7 +339,18 @@ export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en')
     const orderedRows = [...rows].reverse()
     for (const row of orderedRows) {
       drawPhotoRiser(ctx, row)
-      for (const seat of row.seats) drawPhotoFigure(ctx, seat, seat.index === selectedIndex)
+      for (const seat of row.seats) {
+        drawPhotoFigure(ctx, seat, seat.index === selectedIndex, memberPRs?.[seat.index])
+        const pile = piles[seat.index]
+        if (pile?.length) {
+          const scale = seat.h / tileHeight
+          ctx.save()
+          ctx.translate(seat.x - tileWidth / 2 * scale, seat.y - 165 * scale)
+          ctx.scale(scale, scale)
+          drawFloorPile(ctx, pile)
+          ctx.restore()
+        }
+      }
     }
     if (flat[selectedIndex]) selection(ctx, flat[selectedIndex])
     const rule = 973
@@ -268,21 +358,33 @@ export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en')
     ctx.fillRect(0, rule, width, height - rule)
     ctx.fillStyle = '#a8b3bf'
     ctx.fillRect(0, rule, width, 1)
-    text(ctx, totals, 46, 1008, 'bold 23px system-ui, sans-serif', '#283846', 'left', 860)
+    text(ctx, totals, 46, note ? 995 : 1008, 'bold 23px system-ui, sans-serif', '#283846', 'left', 860)
+    if (note) text(ctx, note, 46, 1022, '17px system-ui, sans-serif', '#384b5c', 'left', 860)
     const { repository, base, tag, compareUrl } = snapshot
     const range = base === null ? tag : `${base} → ${tag}`
     const attribution = download ? compareUrl.replace('https://', '') : `${repository}   /   ${range}`
     text(ctx, attribution, width - 46, 1008, '19px Menlo, monospace', '#384b5c', 'right', 800)
     ctx.restore()
   }
-  function draw(contributors, selectedIndex = -1) {
-    if (source !== contributors) {
+  function draw(contributors, selectedIndex = -1, recordsByMember, prNote = '') {
+    const rosterChanged = source !== contributors
+    note = prNote
+    if (rosterChanged) {
       source = contributors
       rows = arrangePhotoSeats(source, atlas)
       flat = rows.flatMap(row => row.seats)
       totals = copy.totals(source.length, source.reduce((sum, person) => sum + person.count, 0))
     }
+    if (rosterChanged || memberPRs !== recordsByMember) {
+      memberPRs = recordsByMember
+      piles = flat.map(seat => floorPRBlocks(memberPRs?.[seat.index], spriteIndex(seat.person.login)))
+    }
     paint(canvas, selectedIndex, false)
+  }
+  function anchor(index) {
+    const seat = flat[index]
+    if (!seat) return null
+    return { x: seat.x / width, y: (seat.y + (frontBlockY - 165) * seat.h / tileHeight) / height }
   }
   function hit(normalizedX, normalizedY) {
     const x = normalizedX * width
@@ -292,6 +394,9 @@ export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en')
       const w = h * tileWidth / tileHeight
       const top = seat.y - h * (165 / 168)
       if (Math.abs(x - seat.x) <= w * 0.31 && y >= top + 0.016 * h && y <= seat.y + 0.012 * h) return seat.index
+      const localX = (x - seat.x) * tileHeight / h + tileWidth / 2
+      const localY = (y - top) * tileHeight / h
+      if (containsFloorBlock(piles[seat.index], localX, localY)) return seat.index
     }
     return -1
   }
@@ -305,5 +410,5 @@ export function createPhotoStage(canvas, atlas, snapshot, logo, language = 'en')
       output.toBlob(blob => blob ? resolve(blob) : reject(new Error(copy.exportError)), 'image/png')
     })
   }
-  return { draw, hit, exportPng }
+  return { draw, hit, anchor, exportPng }
 }

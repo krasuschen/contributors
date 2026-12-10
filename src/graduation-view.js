@@ -3,11 +3,13 @@ import { messages } from './locale.js'
 import { languagePicker, rememberLanguage } from './language-picker.js'
 import { graduationLanguage, viewStrings as view } from './graduation-language.js'
 import { sceneMessages } from './graduation-scene-messages.js'
+import { houseMessages } from './graduation-house-messages.js'
 import { siteNavigation } from './site-navigation.js'
 
 const home = import.meta.env.BASE_URL + '?lang=' + graduationLanguage
 const site = messages[graduationLanguage]
 const scene = sceneMessages[graduationLanguage]
+const house = houseMessages[graduationLanguage]
 document.documentElement.lang = graduationLanguage
 
 const tabs = [
@@ -75,8 +77,35 @@ document.querySelector('#app').innerHTML = `
             ${icon('image', 32)}<p id="stage-message" role="status" aria-atomic="true"></p>
             <button id="stage-retry" class="soft" type="button" hidden>${scene.retry}</button>
           </div>
-          <div id="wander-view"><canvas id="wander-stage" width="1200" height="700" aria-label="${view.plazaCanvas}">${view.plazaCanvas}</canvas></div>
-          <div id="photo-view" hidden><canvas id="stage" width="1800" height="1040" aria-label="${view.photoCanvas}">${view.photoCanvas}</canvas></div>
+          <div id="wander-view">
+            <canvas id="wander-stage" width="1200" height="700" tabindex="-1" aria-label="${view.plazaCanvas}">${view.plazaCanvas}</canvas>
+            <button type="button" class="plaza-delivery" id="plaza-delivery" aria-haspopup="dialog" hidden>
+              ${icon('pull', 20)}
+              <span class="plaza-delivery-copy">
+                <span class="plaza-delivery-meta">${scene.delivered}<span id="delivery-author"></span> · <time id="delivery-time"></time></span>
+                <strong id="delivery-pr"></strong>
+                <span class="plaza-delivery-meta" id="delivery-issues" hidden></span>
+              </span>
+              ${icon('right', 16)}
+            </button>
+            <details id="plaza-queue" class="plaza-queue" hidden>
+              <summary id="plaza-queue-summary"></summary>
+              <div id="plaza-queue-records"></div>
+              <p id="plaza-queue-empty" class="result-meta" hidden>${scene.queueEmpty}</p>
+            </details>
+          </div>
+          <div id="photo-view" hidden>
+            <div class="photo-pr-stage">
+              <canvas id="stage" width="1800" height="1040" tabindex="-1" aria-label="${view.photoCanvas}">${view.photoCanvas}</canvas>
+              <section id="photo-pr-popover" class="photo-pr-popover" aria-labelledby="photo-pr-author" hidden>
+                <header class="photo-pr-heading">
+                  <strong id="photo-pr-author"></strong>
+                  <button type="button" class="soft" id="photo-pr-close" aria-label="${house.close}" hidden>${icon('close', 17)}</button>
+                </header>
+                <div id="photo-pr-records"></div>
+              </section>
+            </div>
+          </div>
           <figcaption class="graduation-caption" id="scene-hint" hidden></figcaption>
         </figure>
         <aside id="roster-panel" class="graduation-roster" aria-labelledby="roster-title" hidden>

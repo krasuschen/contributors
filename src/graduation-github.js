@@ -55,20 +55,9 @@ async function secondaryLimit(response) {
   }
 }
 
-export async function graduationGithub(repository, path, token, request, media = 'application/vnd.github+json', signal = AbortSignal.timeout(30000)) {
-  const headers = { Accept: media, 'User-Agent': 'Dify-Contributor-Plaza', 'X-GitHub-Api-Version': '2022-11-28' }
-  if (token) headers.Authorization = 'Bearer ' + token
-  let response
-  try {
-    signal.throwIfAborted()
-    response = await request('https://api.github.com/repos/' + repository + '/' + path, {
-      headers, redirect: 'manual', signal
-    })
-  } catch (error) {
-    throw unavailable(error)
-  }
+async function checkGithubResponse(response, endpoint, signal) {
   if (!response.ok) {
-    const error = new Error('GitHub returned ' + response.status + ' for ' + path)
+    const error = new Error('GitHub returned ' + response.status + ' for ' + endpoint)
     error.status = response.status
     const retry = retrySeconds(response.headers.get('Retry-After'))
     const exhausted = response.headers.get('X-RateLimit-Remaining') === '0'
@@ -87,6 +76,21 @@ export async function graduationGithub(repository, path, token, request, media =
     error.restart = response.status === 404 || response.status === 422
     throw error
   }
+}
+
+export async function graduationGithub(repository, path, token, request, media = 'application/vnd.github+json', signal = AbortSignal.timeout(30000)) {
+  const headers = { Accept: media, 'User-Agent': 'Dify-Contributor-Plaza', 'X-GitHub-Api-Version': '2022-11-28' }
+  if (token) headers.Authorization = 'Bearer ' + token
+  let response
+  try {
+    signal.throwIfAborted()
+    response = await request('https://api.github.com/repos/' + repository + '/' + path, {
+      headers, redirect: 'manual', signal
+    })
+  } catch (error) {
+    throw unavailable(error)
+  }
+  await checkGithubResponse(response, path, signal)
   try {
     if (media === 'application/vnd.github.sha') {
       const sha = (await response.text()).trim()
@@ -105,14 +109,14 @@ export async function graduationCooldown(env, repository) {
   return Math.max(0, Math.ceil(((row?.retry_until || 0) - Date.now()) / 1000))
 }
 
-export function graduationRequest(env, repository, request, signal) {
+function withCooldown(env, repository, read) {
   let cooldown
   let blocked
-  return async (path, media) => {
+  return async (...args) => {
     const delay = blocked || await (cooldown ??= graduationCooldown(env, repository))
     if (delay) throw Object.assign(new Error('GitHub rate limit'), { rateLimited: true, retryAfter: delay })
     try {
-      return await graduationGithub(repository, path, env.GITHUB_TOKEN, request, media, signal)
+      return await read(...args)
     } catch (error) {
       if (error.rateLimited) {
         blocked = Math.max(blocked || 0, error.retryAfter)
@@ -123,4 +127,37 @@ export function graduationRequest(env, repository, request, signal) {
       throw error
     }
   }
+}
+
+export function graduationRequest(env, repository, request, signal) {
+  return withCooldown(env, repository, (path, media) =>
+    graduationGithub(repository, path, env.GITHUB_TOKEN, request, media, signal))
+}
+
+export function graduationGraphqlRequest(env, repository, request, signal) {
+  return withCooldown(env, repository, async (query, variables) => {
+    const headers = { Authorization: 'Bearer ' + env.GITHUB_TOKEN, 'Content-Type': 'application/json', 'User-Agent': 'Dify-Contributor-Plaza' }
+    const response = await request('https://api.github.com/graphql', {
+      method: 'POST', headers, body: JSON.stringify({ query, variables }), signal, redirect: 'manual'
+    })
+    await checkGithubResponse(response, 'graphql', signal)
+    const result = await response.json()
+    if (result.errors?.length) {
+      const limited = result.errors.some(error => error.type === 'RATE_LIMITED' || error.extensions?.code === 'RATE_LIMITED' ||
+        /rate limit|abuse detection/i.test(error.message || ''))
+      const reset = Math.ceil((Number(response.headers.get('X-RateLimit-Reset')) * 1000 - Date.now()) / 1000)
+      if (limited) throw Object.assign(new Error('GitHub GraphQL rate limit'), {
+        status: 429, rateLimited: true, retryAfter: Math.max(reset, retrySeconds(response.headers.get('Retry-After')), 60)
+      })
+      // A removed PR nulls just its alias. The other public PRs in the batch still have data.
+      const unresolved = result.errors.every(error => error.type === 'NOT_FOUND' && error.path?.[0] === 'repository' &&
+        (error.path.length === 1 ? result.data?.repository === null :
+          error.path.length === 2 && result.data?.repository?.[error.path[1]] === null))
+      if (!unresolved) {
+        const forbidden = result.errors.some(error => error.type === 'FORBIDDEN')
+        throw Object.assign(new Error('GitHub GraphQL request failed'), { status: forbidden ? 403 : 502, retryAfter: 30 })
+      }
+    }
+    return result.data
+  })
 }

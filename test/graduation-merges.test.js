@@ -79,7 +79,8 @@ test('release room verifies merged SHAs, finds unlisted and custom-message pulls
   f.pulls.set(33, pull(33, 9000)) // merged elsewhere, but mentioned by the release
   f.pulls.set(34, pull(34, 1, { merged_at: null }))
   f.pulls.set(35, pull(35, 2, { base: { repo: { full_name: 'other/repo' } } }))
-  f.associations.set(sha(80), [pull(90, 80, { user: null }), pull(91, 8500)])
+  const body_html = '<a data-hovercard-type="issue" href="https://github.com/langgenius/dify/issues/86">#86</a>'
+  f.associations.set(sha(80), [pull(90, 80, { user: null, body_html }), pull(91, 8500)])
   const result = await finish(f)
   assert.equal(result.records.length, 14)
   assert.equal(result.records[0].number, 31)
@@ -87,6 +88,7 @@ test('release room verifies merged SHAs, finds unlisted and custom-message pulls
   assert.ok(f.calls.includes('pulls'))
   assert.ok(f.calls.includes('commits/' + sha(80) + '/pulls'))
   assert.equal(result.records.find(row => row.number === 90).author, null)
+  assert.deepEqual(result.records.find(row => row.number === 90).referencedIssues, [{ repository, number: 86 }])
   assert.equal(result.records[0].url, 'https://github.com/langgenius/dify/pull/31')
   assert.deepEqual(result.records.map(r => r.number).filter(n => [33, 34, 35, 91].includes(n)), [])
   f.calls.length = 0

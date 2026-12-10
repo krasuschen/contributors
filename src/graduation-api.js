@@ -2,6 +2,7 @@ import { cachedGraduationResponse, graduationCacheKey, releaseDigest } from './g
 import { readPreparedDirectory, readPreparedPhoto } from './graduation-assets.js'
 import { getGraduationCatalog } from './graduation-catalog.js'
 import { getGraduationPhoto } from './graduation-history.js'
+import { getGraduationIssues } from './graduation-issues.js'
 import { getGraduationMerges } from './graduation-merges.js'
 import { getGraduationReviews } from './graduation-reviews.js'
 import { isGraduationTag } from './graduation-releases.js'
@@ -43,18 +44,23 @@ export async function graduationApi(request, env, ctx) {
   const path = url.pathname
   let tag = null
   let merges = false
+  let issues = false
   let reviewNumber, page
   if (path !== graduationApiPath) {
     const parts = path.slice(graduationApiPath.length + 1).split('/')
     merges = parts.length === 2 && parts[1] === 'merges'
+    issues = parts.length === 2 && parts[1] === 'issues'
     if (parts.length === 4 && parts[1] === 'merges' && parts[3] === 'reviews' && /^[1-9]\d*$/.test(parts[2])) {
       reviewNumber = Number(parts[2])
+      if (!Number.isSafeInteger(reviewNumber)) return invalid('unknownReviewPage')
+    } else if (parts.length !== 1 && !merges && !issues) return invalid('unknownRelease')
+    if (issues || reviewNumber) {
       const value = url.searchParams.get('page') ?? '1'
       page = Number(value)
-      if (!Number.isSafeInteger(reviewNumber) || !/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(page)) {
-        return invalid('unknownReviewPage')
+      if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(page)) {
+        return invalid(issues ? 'unknownIssuePage' : 'unknownReviewPage')
       }
-    } else if (parts.length !== 1 && !merges) return invalid('unknownRelease')
+    }
     try {
       tag = decodeURIComponent(parts[0])
     } catch {
@@ -64,7 +70,7 @@ export async function graduationApi(request, env, ctx) {
   }
   const repository = env.SOURCE_REPOSITORY || defaultRepository
   const route = tag === null ? graduationApiPath : graduationApiPath + '/' + encodeURIComponent(tag)
-  const canonicalPath = reviewNumber ? `${route}/merges/${reviewNumber}/reviews` : merges ? route + '/merges' : route
+  const canonicalPath = reviewNumber ? `${route}/merges/${reviewNumber}/reviews` : issues ? route + '/issues' : merges ? route + '/merges' : route
   const key = graduationCacheKey(url, canonicalPath, repository, page)
   return cachedGraduationResponse(request, key, ctx, load)
 
@@ -103,16 +109,19 @@ export async function graduationApi(request, env, ctx) {
       readPreparedPhoto(env, request.url, repository, entry)
     ])
     const photo = saved?.status === 'ready' && (!bundled || (saved.verifiedAt || 0) >= bundled.verifiedAt) ? saved : bundled
-    if (!merges && !reviewNumber && photo) {
+    if (!merges && !reviewNumber && !issues && photo) {
       if (photo === saved && saved.needsRefresh) prepare(() => getGraduationPhoto(env, entry))
       return json({ status: photo.status, entry: photo.entry, snapshot: photo.snapshot }, 200, {}, photo.stale ? 0 : 60)
     }
-    if ((merges || reviewNumber) && env.DB && photo) {
-      const load = cacheOnly => reviewNumber
-        ? getGraduationReviews(env, entry, reviewNumber, page, { photo, cacheOnly })
-        : getGraduationMerges(env, entry, { photo, cacheOnly })
+    if ((merges || reviewNumber || issues) && env.DB && photo) {
+      function load(cacheOnly) {
+        const options = { photo, cacheOnly }
+        if (issues) return getGraduationIssues(env, entry, page, options)
+        if (reviewNumber) return getGraduationReviews(env, entry, reviewNumber, page, options)
+        return getGraduationMerges(env, entry, options)
+      }
       const result = await withReleaseStorage(() => load(true))
-      if (result?.status === 'missing') return json({ error: 'unknownReviewPage' }, 404)
+      if (result?.status === 'missing') return json({ error: issues ? 'unknownIssuePage' : 'unknownReviewPage' }, 404)
       if (result?.status === 'ready') {
         const { needsRefresh, ...body } = result
         if (needsRefresh) prepare(() => load(false))

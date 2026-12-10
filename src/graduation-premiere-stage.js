@@ -1,15 +1,14 @@
 import { arrangePhotoSeats, createPhotoStage, drawDifyLogo, drawPhotoFigure, drawPhotoRiser } from './graduation-stage.js'
 import { createPlazaCottage, drawPlazaFloor, plazaPoint } from './graduation-plaza.js'
 import { githubId } from './github.js'
+import { findMergeAuthor, photoPRsByMember } from './graduation-merge-feed.js'
+
+export { chronologicalMerges } from './graduation-merge-feed.js'
 
 const width = 1200, height = 700
 const clamp = x => Math.max(0, Math.min(1, x))
 const mix = (a, b, t) => a + (b - a) * t
 const ease = x => x * x * (3 - 2 * x)
-
-export function chronologicalMerges(records) {
-  return [...records].sort((a, b) => Date.parse(a.mergedAt) - Date.parse(b.mergedAt) || a.number - b.number)
-}
 
 // Each PR owns one tile, even when a row has fewer cells than its neighbors.
 export function logoTile(index, count) {
@@ -40,11 +39,7 @@ function audience(seats) {
 }
 
 export function findPremiereAuthor(record, byId, byLogin) {
-  if (!record) return null
-  const byName = byLogin.get(record.author?.toLowerCase())
-  const id = githubId(record.authorId)
-  if (!id) return byName ?? null
-  return byId.get(id) ?? (byName && !githubId(byName.seat.person.githubId) ? byName : null)
+  return findMergeAuthor(record, byId, byLogin, member => member.seat.person.githubId)
 }
 
 function board(finale, logo, wide = 300) {
@@ -210,6 +205,7 @@ export function createPremiereStage(canvas, { snapshot, atlas, defaultAtlas = at
   let guestAtlas = defaultAtlas, guests = [], cast = new Map()
   function setRecords(records, groups) {
     ordered = records
+    photo = null
     tiles = records.map((_, index) => logoTile(index, records.length))
     image = tiles.length ? mosaicCanvas(tiles, logo) : null
     cast = new Map()
@@ -332,7 +328,8 @@ export function createPremiereStage(canvas, { snapshot, atlas, defaultAtlas = at
     if (fraction > .55) {
       if (!photo) {
         photo = drawingSurface()
-        createPhotoStage(photo, atlas, snapshot, logo, language).draw(snapshot.contributors)
+        const prsByMember = photoPRsByMember(snapshot.contributors, ordered)
+        createPhotoStage(photo, atlas, snapshot, logo, language).draw(snapshot.contributors, -1, prsByMember)
       }
       ctx.globalAlpha = (fraction - .55) / .45
       ctx.drawImage(photo, 0, 0, width, height)

@@ -1,5 +1,12 @@
 import { drawDifyLogo, drawGraduationFigure } from './graduation-stage.js'
 import { sceneMessages } from './graduation-scene-messages.js'
+import { createDeliveryTimeline } from './graduation-deliveries.js'
+import { createPRTrail } from './graduation-pr-trails.js'
+import { containsPRCube, drawPRBlock } from './graduation-photo-blocks.js'
+import { drawCottageConfetti, drawIssueMark, tossPullRequest } from './graduation-delivery-art.js'
+import { sameIssues } from './graduation-issue-links.js'
+import { createGatheringMotion } from './graduation-gathering-motion.js'
+import { createPlazaReviews } from './graduation-plaza-reviews.js'
 
 const width = 1200
 const height = 700
@@ -108,10 +115,17 @@ const obstacles = [
   ...benches.map(([u, v]) => [u - 0.032, v - 0.018, u + 0.075, v + 0.026])
 ]
 
+const cottageFootprint = { u: 0.523, v: 0.068, w: 0.306, d: 0.217 }
+const mailSlot = { left: 0.684, width: 0.137, bottom: 18, height: 4 }
+function frontPoint(t, z) {
+  const { u, v, w, d } = cottageFootprint
+  return point(u + w * t, v + d, z)
+}
+
 function cottage(ctx, label) {
-  const u = 0.523, v = 0.068, w = 0.306, d = 0.217, eave = 76
+  const { u, v, w, d } = cottageFootprint
+  const eave = 76
   const front = v + d
-  const frontPoint = (t, z) => point(u + w * t, front, z)
   const rightPoint = (t, z) => point(u + w, v + d * t, z)
   const frontRect = (x, y, w, h, color) => shape(ctx, [
     frontPoint(x, y), frontPoint(x + w, y), frontPoint(x + w, y + h), frontPoint(x, y + h)
@@ -132,6 +146,7 @@ function cottage(ctx, label) {
   frontRect(0.663, 9, 0.19, 49, '#adc9f2')
   frontRect(0.679, 28, 0.155, 26, '#deecff')
   frontRect(0.809, 22, 0.011, 7, ink)
+  frontRect(mailSlot.left, mailSlot.bottom, mailSlot.width, mailSlot.height, '#435b8d')
   for (const at of [0.19, 0.61]) {
     shape(ctx, [rightPoint(at, 26), rightPoint(at + 0.21, 26), rightPoint(at + 0.21, 51), rightPoint(at, 51)], '#889bc4')
     shape(ctx, [rightPoint(at + 0.021, 28), rightPoint(at + 0.189, 28), rightPoint(at + 0.189, 49), rightPoint(at + 0.021, 49)], '#cadfff')
@@ -304,7 +319,10 @@ function step(p, elapsed, people, size) {
   if (p.remaining <= 0) p.wait = 0.35 + Math.random() * 1.45
 }
 
-export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHouse, logo, language = 'en' }) {
+export function createGraduationPlaza(canvas, atlas, snapshot, {
+  onMember, onHouse, onReview, onDelivery, onDeliveryState, onGathering, onQueueChange, subscribeMerges,
+  reviews = createPlazaReviews(snapshot), logo, language = 'en'
+}) {
   canvas.width = width
   canvas.height = height
   const ctx = canvas.getContext('2d')
@@ -324,16 +342,28 @@ export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHou
   }
   const size = Math.max(27, Math.min(99, Math.sqrt(200000 / Math.max(1, snapshot.contributors.length))))
   const people = walkers(snapshot.contributors, atlas, size, props)
-  const items = [...props, ...people]
-  let selected = -1, hovered = -1, frame = 0, previous = 0, visible = true, disposed = false
-  let nameplate
+  const gathering = createGatheringMotion(people, { walkable, project: point, size, obstacles })
+  const waitingGroups = new Map()
+  const timeline = createDeliveryTimeline(snapshot.contributors)
+  const slot = frontPoint(mailSlot.left + mailSlot.width / 2, mailSlot.bottom + mailSlot.height / 2)
+  const trails = people.map(p => createPRTrail(p.index, { project: point, walkable }))
+  const cubeSprites = new Map()
+  const throwing = new Map()
+  let flights = []
+  const items = []
+  let selected = -1, hovered = -1, frame = 0, previous = 0, visible = false, disposed = false
+  let nameplate, lastDelivered, subscription, readyRecords
+  let reviewLookup, notifiedIndex, notifiedRecords
+  let activeScene = true
   let paused = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const paintProp = prop => ctx.drawImage(prop.image, prop.x, prop.y)
 
-  function paintPerson(p) {
+  function paintPerson(p, lift) {
     const w = p.h * tileRatio
-    const focus = p.index === selected || p.index === hovered
-    oval(ctx, p.x + 1, p.depth, w * 0.28, p.h * 0.05, '#7686ad45')
+    const flight = throwing.get(p)
+    const focus = flight || gathering.has(p.index) || p.index === selected || p.index === hovered
+    const shadowScale = 1 - 0.35 * lift
+    oval(ctx, p.x + 1, p.depth, w * 0.28 * shadowScale, p.h * 0.05 * shadowScale, '#7686ad45')
     if (focus) {
       ctx.strokeStyle = blue
       ctx.lineWidth = 2.5
@@ -343,12 +373,115 @@ export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHou
     }
     ctx.save()
     ctx.translate(p.x, p.feet)
+    if (flight) ctx.rotate(flight.lean)
     if (p.flip) ctx.scale(-1, 1)
     drawGraduationFigure(ctx, p.sprite.sheet, p.sprite.tile, -w / 2, -p.h, w, p.h)
     ctx.restore()
   }
 
-  function paint() {
+  function paintCube(tile) {
+    // Rasterize a numbered cube once per palette for the animation loop.
+    const key = tile.blue ? tile.record.number : -tile.record.number
+    let sprite = cubeSprites.get(key)
+    if (!sprite) {
+      sprite = document.createElement('canvas')
+      sprite.width = 80
+      sprite.height = 60
+      const brush = sprite.getContext('2d')
+      drawPRBlock(brush, tile.record.number, sprite.width / 2, sprite.height / 2, sprite.width, sprite.height, 0, tile.blue)
+      cubeSprites.set(key, sprite)
+    }
+    if (tile.owner.index === (hovered < 0 ? selected : hovered)) {
+      oval(ctx, tile.x, tile.depth, tile.w * .53, tile.h * .13, '#0033ff55')
+    }
+    ctx.drawImage(sprite, tile.x - tile.w / 2, tile.y - tile.h / 2, tile.w, tile.h)
+    if (tile.record.issues?.length) drawIssueMark(ctx, tile.x + tile.w * .38, tile.y - tile.h * .29, tile.w * .18)
+  }
+
+  function addTrail(p, seconds) {
+    const tiles = trails[p.index].update(p, timeline.pendingFor(p.index), seconds, timeline.regrowth)
+    p.queueTiles = tiles
+    if (!tiles.length) return
+    const focus = p.index === (hovered < 0 ? selected : hovered)
+    ctx.beginPath()
+    ctx.moveTo(p.x, p.depth)
+    for (const [i, tile] of tiles.entries()) {
+      ctx.lineTo(tile.x, tile.depth)
+      tile.owner = p
+      tile.blue = i === 0
+      items.push(tile)
+    }
+    ctx.lineWidth = focus ? 2.3 : 1.4
+    ctx.strokeStyle = focus ? '#0033ff' : '#687fa9a6'
+    ctx.stroke()
+  }
+
+  function notifyQueue() {
+    if (selected < 0) return
+    const records = readyRecords && timeline.pendingFor(selected)
+    if (notifiedIndex === selected && notifiedRecords === records) return
+    notifiedIndex = selected
+    notifiedRecords = records
+    onQueueChange?.(selected, records)
+  }
+
+  function gatherFor(delivery) {
+    if (people.length < 2) return
+    timeline.issueMeetings.land()
+    if (delivery.nearby) waitingGroups.set('nearby', delivery.nearby)
+    // Overlapping deliveries can reach the cottage while a review request is still in flight.
+    if (reviewLookup) return
+    const lookup = reviews.forDelivery(delivery.record)
+    reviewLookup = lookup
+    lookup.then(submitted => {
+      if (reviewLookup !== lookup || !running()) return
+      reviewLookup = null
+      const group = timeline.reviewGathering(delivery, submitted)
+      if (group) waitingGroups.set('review', group)
+    })
+  }
+
+  function stepGatherings(dt) {
+    const wasActive = gathering.active
+    gathering.advance(dt)
+    if (gathering.active) return
+    const shared = timeline.issueMeetings.take()
+    if (shared && gathering.start(shared.indices, shared.kind, shared.issue.number)) {
+      onGathering?.(shared)
+      return
+    }
+    // Let everyone meet before the next group sets off. Keep only the most recent
+    // event of each kind while the plaza is busy.
+    for (const [kind, group] of waitingGroups) {
+      waitingGroups.delete(kind)
+      if (gathering.start(group.indices, kind)) {
+        onGathering?.(group)
+        return
+      }
+    }
+    if (wasActive) onGathering?.(null)
+  }
+
+  function advanceFlights(seconds) {
+    if (!seconds || !flights.length) return
+    for (const { art, delivery } of flights) {
+      if (art.advance(seconds)) {
+        lastDelivered = delivery.record
+        onDelivery?.(lastDelivered)
+        gatherFor(delivery)
+      }
+    }
+    flights = flights.filter(({ art }) => !art.finished)
+  }
+
+  function launch(delivery, duration) {
+    const person = people[delivery.index]
+    const tile = person.queueTiles?.find(item => item.record.number === delivery.record.number)
+    const art = tossPullRequest(ctx, delivery.record, person, slot, tile, duration, snapshot.repository)
+    flights.push({ delivery, art })
+  }
+
+  function paint(seconds = 0) {
     paintProp(backdrop)
     for (const p of people) {
       const [x, y] = point(p.u, p.v)
@@ -357,8 +490,28 @@ export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHou
       p.h = personHeight(size, p.u, p.v)
       p.feet = y + p.h * 0.018 - (p.remaining > 0 ? Math.abs(Math.sin(p.phase)) * p.h * 0.04 : 0)
     }
+    timeline.advance(seconds, launch, advanceFlights)
+    const cheer = timeline.celebration
+    const lift = 4 * cheer * (1 - cheer)
+    throwing.clear()
+    for (const { art } of flights) if (art.thrower) throwing.set(art.thrower, art)
+    gathering.paint(ctx)
+    items.length = 0
+    items.push(...props, ...people)
+    for (const p of people) {
+      if (lift) p.feet = p.depth + p.h * (0.018 - 0.5 * lift)
+      addTrail(p, seconds)
+    }
     items.sort((a, b) => a.depth - b.depth)
-    for (const item of items) item.image ? paintProp(item) : paintPerson(item)
+    for (const item of items) {
+      if (item.owner) paintCube(item)
+      else if (item.image) paintProp(item)
+      else paintPerson(item, lift)
+    }
+    notifyQueue()
+    if (!cheer) gathering.paintBubble(ctx)
+    for (const { art, delivery } of flights) art.paint(delivery.record.issues)
+    if (cheer) drawCottageConfetti(ctx, slot, cheer)
     const active = people[hovered] || people[selected]
     nameplate = null
     if (!active) return
@@ -377,26 +530,89 @@ export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHou
     ctx.fillText(label, x, y + 1, w - 14)
   }
 
-  function running() { return !disposed && !paused && !document.hidden && visible && people.length > 0 }
+  function onScreen() { return !disposed && activeScene && !document.hidden && visible && people.length > 0 }
+  function running() { return onScreen() && !paused }
 
   function animate(time) {
     frame = 0
     if (!running()) return
-    if (!previous || time - previous >= 30) {
-      const dt = previous ? Math.min((time - previous) / 1000, 0.08) : 0
+    if (time - previous >= 30) {
+      const elapsed = (time - previous) / 1000
+      const dt = Math.min(elapsed, 0.08)
       previous = time
-      for (const p of people) step(p, dt, people, size)
-      paint()
+      if (!timeline.celebration) {
+        stepGatherings(dt)
+        for (const p of people) {
+          if (!gathering.has(p.index)) step(p, dt, people, size)
+        }
+      }
+      paint(elapsed)
     }
     frame = requestAnimationFrame(animate)
   }
 
+  function receive(state) {
+    // Pending batches arrive newest-first, so wait until the full release is known.
+    if (state.status !== 'ready') onDeliveryState?.(state.status)
+    const records = state.status === 'ready' ? state.records : undefined
+    if (readyRecords === records) return
+    readyRecords = records
+    const changed = timeline.setRecords(records ?? [])
+    if (records) onDeliveryState?.(timeline.hasDeliveries ? 'ready' : 'empty')
+    if (!changed) {
+      if (records) {
+        const byNumber = new Map(records.map(record => [record.number, record]))
+        for (const { delivery } of flights) delivery.record = byNumber.get(delivery.record.number) ?? delivery.record
+        const latest = lastDelivered && byNumber.get(lastDelivered.number)
+        if (latest && !sameIssues(latest.issues, lastDelivered.issues)) {
+          lastDelivered = latest
+          onDelivery?.(latest)
+        }
+      }
+      paint()
+      return
+    }
+    if (running()) previous = performance.now()
+    cubeSprites.clear()
+    waitingGroups.clear()
+    reviewLookup = null
+    reviews.cancel()
+    if (gathering.active) {
+      gathering.clear()
+      onGathering?.(null)
+    }
+    if (lastDelivered) {
+      lastDelivered = undefined
+      onDelivery?.(null)
+    }
+    flights = []
+    paint()
+  }
+
   function schedule() {
     if (running()) {
-      if (!frame) frame = requestAnimationFrame(animate)
+      if (!frame) {
+        previous = performance.now()
+        frame = requestAnimationFrame(animate)
+      }
     } else {
       cancelAnimationFrame(frame)
       frame = previous = 0
+      reviewLookup = null
+      reviews.cancel()
+    }
+    if (onScreen()) {
+      if (subscribeMerges && !subscription) {
+        // subscribe() publishes its current state synchronously.
+        const current = {}
+        subscription = current
+        const stop = subscribeMerges(state => { if (current === subscription) receive(state) })
+        if (current === subscription) current.stop = stop
+        else stop()
+      }
+    } else {
+      subscription?.stop?.()
+      subscription = undefined
     }
   }
 
@@ -409,7 +625,9 @@ export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHou
     }
     for (let i = items.length - 1; i >= 0; i--) {
       const p = items[i]
-      if (p.image) {
+      if (p.owner) {
+        if (containsPRCube(x - p.x, y - p.y, p.w, p.h)) return p
+      } else if (p.image) {
         if (p.contains(x, y)) return p
       } else {
         const u = 0.5 + (p.flip ? -1 : 1) * (x - p.x) / (p.h * tileRatio)
@@ -425,12 +643,15 @@ export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHou
   function click(event) {
     const hit = target(event)
     if (hit === house) onHouse()
-    else if (hit?.index !== undefined) onMember(hit.index)
+    else if (hit?.owner) {
+      if (onReview) onReview(hit.record, canvas)
+      else onMember(hit.owner.index)
+    } else if (hit?.index !== undefined) onMember(hit.index)
   }
   function hover(event) {
     const hit = target(event)
-    canvas.style.cursor = hit === house || hit?.index !== undefined ? 'pointer' : 'default'
-    const next = hit?.index ?? -1
+    const next = hit?.owner?.index ?? hit?.index ?? -1
+    canvas.style.cursor = hit === house || next >= 0 ? 'pointer' : 'default'
     if (next !== hovered) { hovered = next; paint() }
   }
   function leave() { if (hovered !== -1) { hovered = -1; paint() } }
@@ -449,10 +670,16 @@ export function createGraduationPlaza(canvas, atlas, snapshot, { onMember, onHou
       paint()
     },
     select(index) { selected = index; paint() },
-    setPaused(value) { paused = value; schedule() },
+    setPaused(value, active = true) {
+      paused = value
+      activeScene = active
+      schedule()
+    },
     dispose() {
       disposed = true
       schedule()
+      if (selected >= 0) onQueueChange?.(selected, undefined)
+      cubeSprites.clear()
       observer.disconnect()
       document.removeEventListener('visibilitychange', schedule)
       canvas.removeEventListener('click', click)

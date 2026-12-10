@@ -2,18 +2,25 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createGraduationScenes } from '../src/graduation-scenes.js'
 
-test('older scene links select the grouped views, and mode changes preserve release context', t => {
+function scenePage(t, scene) {
   const nodes = new Map()
   function node(id) {
     if (!nodes.has(id)) {
       const children = new Set()
       nodes.set(id, Object.assign(new EventTarget(), {
         dataset: {},
+        style: { setProperty() {} },
+        setAttribute() {},
+        focus() { document.activeElement = this },
+        scrollIntoView() {},
         contains: child => children.has(child),
-        append: child => {
-          for (const host of nodes.values()) host._children?.delete(child)
-          children.add(child)
+        append: (...values) => {
+          for (const child of values) {
+            for (const host of nodes.values()) host._children?.delete(child)
+            children.add(child)
+          }
         },
+        replaceChildren(...values) { children.clear(); this.append(...values); this.firstElementChild = values[0] },
         _children: children,
         prepend() {},
         before() {}
@@ -34,10 +41,11 @@ test('older scene links select the grouped views, and mode changes preserve rele
   node('scene-tabs').querySelectorAll = () => tabs
   node('scene-modes').querySelectorAll = () => [plaza, photo]
 
-  const url = new URL('https://example.org/graduation.html?release=1.0.0&lang=ja&scene=premiere')
+  const url = new URL('https://example.org/graduation.html?release=1.0.0&lang=ja')
+  url.searchParams.set('scene', scene)
   const history = { state: null, pushState(state, _, next) { this.state = state; url.href = next.href } }
   for (const [key, value] of Object.entries({
-    document: { getElementById: node }, location: url, history,
+    document: Object.assign(new EventTarget(), { getElementById: node, createElement: tag => node(Symbol(tag)) }), location: url, history,
     matchMedia: () => Object.assign(new EventTarget(), { matches: false })
   })) {
     const previous = Object.getOwnPropertyDescriptor(globalThis, key)
@@ -45,6 +53,11 @@ test('older scene links select the grouped views, and mode changes preserve rele
     t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key])
   }
 
+  return { node, url, history, plaza, photo }
+}
+
+test('older scene links select the grouped views, and mode changes preserve release context', t => {
+  const { node, url, history, plaza, photo } = scenePage(t, 'premiere')
   const scenes = createGraduationScenes({ language: 'ja' })
   scenes.restoreLocation()
   assert.equal(node('premiere-view').hidden, false)
@@ -78,4 +91,95 @@ test('older scene links select the grouped views, and mode changes preserve rele
   history.state = null
   scenes.restoreLocation()
   assert.equal(plaza.getAttribute('aria-pressed'), 'true')
+})
+
+test('class photo lists every verified PR newest first and keeps the selection across costume redraws', t => {
+  const { node } = scenePage(t, 'photo')
+  const labels = [], sheets = []
+  const gradient = () => ({ addColorStop() {} })
+  const ctx = new Proxy({
+    fillText: value => labels.push(value),
+    drawImage: sheet => sheets.push(sheet),
+    measureText: () => ({ width: 50 }),
+    createLinearGradient: gradient,
+    createRadialGradient: gradient
+  }, { get: (target, key) => target[key] ?? (() => {}) })
+  node('stage').getContext = () => ctx
+  const hint = () => node('scene-hint').textContent
+  const listeners = new Set()
+  let state = { status: 'loading', records: [] }
+  function publish(status, records) {
+    state = { status, records }
+    for (const listen of listeners) listen(state)
+  }
+  const reviews = []
+  const scenes = createGraduationScenes({
+    language: 'en',
+    onReview(pr, button) { reviews.push([pr.number, button]) },
+    subscribeMerges(listen) {
+      listeners.add(listen)
+      listen(state)
+      return () => listeners.delete(listen)
+    }
+  })
+  const atlas = sheet => ({ spriteFor: () => ({ sheet, tile: 0 }) })
+  const snapshot = { tag: '1.0.0', repository: 'langgenius/dify',
+    contributors: [{ login: 'ada', count: 8 }, { login: 'lin', count: 5 }] }
+  scenes.show({ snapshot, atlas: atlas('default') }, 0)
+  const [firstListener] = listeners
+  const pr = number => ({ number, title: 'Changes in ' + number, mergedAt: '2025-03-01', author: 'lin' })
+  publish('pending', [pr(22)])
+  assert.ok(!labels.includes('#22'))
+  assert.match(hint(), /Checking merged PRs/)
+  const panel = node('photo-pr-popover'), rows = () => [...node('photo-pr-records')._children]
+  assert.equal(panel.hidden, true)
+  const trigger = node('lin-row')
+  scenes.select(1, true, trigger)
+  assert.equal(panel.hidden, true)
+  publish('ready', [pr(22), pr(21), pr(20), pr(18), pr(17), { ...pr(50), mergedAt: '2025-02-01' }])
+  assert.equal(panel.hidden, false)
+  assert.equal(panel.dataset.open, 'true')
+  assert.match(node('photo-pr-author').textContent, /@lin.*6 merged PRs/)
+  assert.deepEqual(rows().map(row => row.dataset.number), ['22', '21', '20', '18', '17', '50'])
+  const originalRows = rows()
+  const [latest, second] = originalRows
+  const oldest = originalRows.at(-1)
+  assert.equal([...latest._children][1], 'Changes in 22')
+  latest.dispatchEvent(new Event('click'))
+  second.dispatchEvent(new Event('click'))
+  oldest.dispatchEvent(new Event('click'))
+  assert.deepEqual(reviews, [[22, latest], [21, second], [50, oldest]])
+  node('photo-pr-close').dispatchEvent(new Event('click'))
+  assert.equal(document.activeElement, trigger)
+  labels.length = 0
+  scenes.show({ snapshot, atlas: atlas('claimed') }, 1)
+  assert.deepEqual([...listeners], [firstListener])
+  assert.ok(sheets.includes('claimed'))
+  assert.equal(panel.dataset.open, 'false')
+  assert.deepEqual(rows(), originalRows)
+  oldest.focus()
+  publish('ready', [pr(22), pr(21), { ...pr(19), mergedAt: '2025-04-01' }])
+  assert.deepEqual(rows().map(row => row.dataset.number), ['19', '22', '21'])
+  assert.equal(document.activeElement, rows()[0])
+  scenes.select(0, true)
+  assert.equal(panel.hidden, true)
+  assert.match(hint(), /@ada.*0/)
+
+  document.hidden = true
+  document.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(listeners.size, 0)
+  document.hidden = false
+  document.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(listeners.size, 1)
+  const [previousReleaseListener] = listeners
+  state = { status: 'loading', records: [] }
+  labels.length = 0
+  scenes.show({ snapshot: { ...snapshot, tag: '1.1.0' }, atlas: atlas('claimed') }, 1)
+  previousReleaseListener({ status: 'ready', records: [pr(22)] })
+  assert.match(hint(), /Checking merged PRs/)
+  assert.ok(!labels.includes('#22'))
+  publish('ready', [])
+  assert.match(hint(), /@lin.*0/)
+  scenes.clear()
+  assert.equal(listeners.size, 0)
 })

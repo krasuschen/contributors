@@ -6,6 +6,10 @@
 }
 .graduation-roundtable .share-dialog-heading { align-items: flex-start; }
 .roundtable-pr { display: inline-block; margin-top: 4px; overflow-wrap: anywhere; }
+.roundtable-issues { margin-block: 0 var(--space-4); }
+.roundtable-issues h3 { margin: 0 0 var(--space-1); color: var(--muted); font-size: var(--type-label); }
+.roundtable-issues ul { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.roundtable-issues a { font-size: .875rem; overflow-wrap: anywhere; }
 .roundtable-room {
   position: relative;
   height: clamp(13rem, 32vh, 19rem);

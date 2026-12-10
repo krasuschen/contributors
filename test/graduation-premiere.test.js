@@ -40,8 +40,10 @@ function installGlobals(t, replacements) {
 function drawingTest(t) {
   const draws = []
   function canvas() {
+    const labels = []
     const ctx = new Proxy({
       drawImage: (...args) => draws.push(args),
+      fillText: value => labels.push(value),
       measureText: () => ({ width: 50 }),
       getImageData(x, y, w, h) {
         const data = new Uint8ClampedArray(w * h * 4)
@@ -52,7 +54,7 @@ function drawingTest(t) {
       createRadialGradient: () => ({ addColorStop() {} }),
       createLinearGradient: () => ({ addColorStop() {} })
     }, { get: (obj, key) => obj[key] ?? (() => {}) })
-    const element = Object.assign(new EventTarget(), { width: 0, height: 0, getContext: () => ctx })
+    const element = Object.assign(new EventTarget(), { width: 0, height: 0, labels, getContext: () => ctx })
     ctx.canvas = element
     return element
   }
@@ -62,11 +64,12 @@ function drawingTest(t) {
 
 test('premiere exposes only delivered tiles and finishes on the real class photograph', t => {
   const { draws, canvas } = drawingTest(t)
-  const records = [{ number: 1, author: 'a' }, { number: 3, author: null }]
+  const records = [{ number: 1, author: 'a', mergedAt: '2025-03-01' }, { number: 3, author: null, mergedAt: '2025-03-02' }]
+  const groups = [{ start: 0, end: 1, featured: [0] }, { start: 1, end: 2, featured: [1] }]
   const snapshot = { tag: '1.0.0', repository: 'langgenius/dify', contributors: [{ login: 'a', count: 1 }] }
   const logo = { naturalWidth: 200, naturalHeight: 89 }
   const stage = createPremiereStage(canvas(), { snapshot, logo, atlas: { spriteFor: () => ({ tile: 1, sheet: 'published' }) } }, 'en')
-  stage.setRecords(records, [{ start: 0, end: 1, featured: [0] }, { start: 1, end: 2, featured: [1] }])
+  stage.setRecords(records, groups)
   stage.draw(0.4)
   assert.equal(stage.recordAt(94, 100), null)
   assert.ok(draws.some(([image]) => image === 'published'))
@@ -74,10 +77,18 @@ test('premiere exposes only delivered tiles and finishes on the real class photo
   assert.equal(stage.recordAt(94, 100), records[0])
   assert.equal(stage.recordAt(320, 100), null)
   stage.draw(3)
-  assert.ok(draws.some(([image]) => image?.width === 1800 && image.height === 1040))
+  const finalStill = () => draws.findLast(([image]) => image?.width === 1800 && image.height === 1040)?.[0]
+  assert.ok(finalStill().labels.includes('#1'))
   assert.equal(stage.recordAt(655, 40), records[1])
   stage.draw(0.4)
   assert.equal(stage.recordAt(94, 100), null)
+  const firstStill = finalStill()
+  const refreshedPRs = Array.from({ length: 7 }, (_, i) => ({ number: i + 10, author: 'a', mergedAt: `2025-03-0${i + 1}` }))
+  stage.setRecords(refreshedPRs, [groups[0], { ...groups[1], end: refreshedPRs.length }])
+  stage.draw(3)
+  assert.notEqual(finalStill(), firstStill)
+  assert.deepEqual(finalStill().labels.filter(label => label.startsWith('#')).toSorted(),
+    refreshedPRs.map(pr => '#' + pr.number).toSorted())
 })
 
 

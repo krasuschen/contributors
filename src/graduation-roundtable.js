@@ -2,10 +2,12 @@ import { drawPortrait } from './graduation-stage.js'
 import { keepDialogFocus } from './dialog-focus.js'
 import { fetchReviewPage, roundtableCast, roundtableSeats } from './graduation-roundtable-data.js'
 import { roundtableMessages } from './graduation-roundtable-messages.js'
+import { sceneMessages } from './graduation-scene-messages.js'
+import { issueLabel, sameIssues, validIssue } from './graduation-issue-links.js'
 import { icon } from './icons.js'
 import './graduation-roundtable.css'
 
-export function createRoundtable({ language, getAtlas, onDismiss }) {
+export function createRoundtable({ language, getAtlas, onDismiss, subscribeMerges }) {
   const copy = roundtableMessages[language]
   const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
   const dialog = document.createElement('dialog')
@@ -17,6 +19,10 @@ export function createRoundtable({ language, getAtlas, onDismiss }) {
       <div><h2 id="roundtable-title">${copy.title}</h2><strong class="roundtable-pr"></strong></div>
       <form method="dialog"><button class="soft share-close" aria-label="${copy.close}" autofocus>${icon('close')}</button></form>
     </div>
+    <section class="roundtable-issues" aria-labelledby="roundtable-issues-title" hidden>
+      <h3 id="roundtable-issues-title">${sceneMessages[language].linkedIssues}</h3>
+      <ul></ul>
+    </section>
     <div class="roundtable-room">
       <div class="roundtable-desk" aria-hidden="true"></div><span class="roundtable-card" aria-hidden="true"></span>
       <div class="roundtable-people"></div>
@@ -39,6 +45,7 @@ export function createRoundtable({ language, getAtlas, onDismiss }) {
   const article = find('article'), heading = article.querySelector('strong'), time = article.querySelector('time')
   const body = article.querySelector('p'), link = article.querySelector('a'), status = find('[role="status"]')
   const retry = find('.roundtable-retry')
+  const issues = find('.roundtable-issues'), issueList = issues.querySelector('ul')
   let session, opener, parentDialog, page, selected, cast, atlas, atlasKey, atlasJob, fetchTimer, playTimer, hasStale
   let submitted = new Map()
   const seatNodes = new Map()
@@ -53,6 +60,7 @@ export function createRoundtable({ language, getAtlas, onDismiss }) {
 
   function shutdown() {
     session?.controller.abort()
+    session?.unsubscribe?.()
     session = undefined
     atlasJob?.abort()
     clearTimeout(fetchTimer)
@@ -62,6 +70,35 @@ export function createRoundtable({ language, getAtlas, onDismiss }) {
   function close() {
     shutdown()
     if (dialog.open) dialog.close()
+  }
+
+  function showIssues(record) {
+    const focused = issueList.contains(document.activeElement) ? document.activeElement.href : null
+    const rows = (record.issues || []).filter(validIssue).map(issue => {
+      const row = document.createElement('li')
+      const anchor = document.createElement('a')
+      anchor.className = 'text-link'
+      anchor.target = '_blank'
+      anchor.rel = 'noopener noreferrer'
+      anchor.href = `https://github.com/${issue.repository}/issues/${issue.number}`
+      anchor.textContent = issueLabel(issue, session.snapshot.repository) + (issue.title ? ' · ' + issue.title : '')
+      row.append(anchor)
+      return row
+    })
+    issueList.replaceChildren(...rows)
+    issues.hidden = !rows.length
+    if (focused) {
+      const match = rows.find(row => row.firstElementChild.href === focused)
+      const target = match?.firstElementChild || find('.share-close')
+      target.focus({ preventScroll: true })
+    }
+  }
+
+  function updateRecord(record) {
+    if (!session || session.record.number !== record?.number || !Array.isArray(record.issues)) return
+    if (sameIssues(session.record.issues, record.issues)) return
+    session.record = record
+    showIssues(record)
   }
 
   function select(index) {
@@ -237,10 +274,18 @@ export function createRoundtable({ language, getAtlas, onDismiss }) {
       seatNodes.clear()
       title.textContent = '#' + record.number + ' · ' + record.title
       card.textContent = '#' + record.number
+      showIssues(record)
       if (!dialog.open) dialog.showModal()
+      const active = session
+      active.unsubscribe = subscribeMerges?.(state => {
+        if (session === active && state.status === 'ready') {
+          updateRecord(state.records.find(pr => pr.number === record.number))
+        }
+      })
       refreshCast()
       load()
     },
+    updateRecord,
     close,
     dispose() {
       close()
