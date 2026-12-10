@@ -10,7 +10,7 @@ test('the nearest PR follows the walker around turns before the rest of the merg
   trail.update(person, prs)
   for (let dx = 5; dx <= 60; dx += 5) trail.update({ ...person, x: 500 + dx }, prs, .1)
   let items
-  for (let dy = 5; dy <= 70; dy += 5) items = trail.update({ ...person, x: 560, depth: 400 + dy }, prs, .1)
+  for (let dy = 5; dy <= 55; dy += 5) items = trail.update({ ...person, x: 560, depth: 400 + dy }, prs, .1)
   assert.deepEqual(items.map(item => item.record.number), [91, 10, 24, 37])
   const [a, b, c, d] = items
   assert.equal(a.x, 560)
@@ -71,4 +71,18 @@ test('initial long queues stay on the bounded pavement and keep every record in 
     assert.ok(item.y < item.depth && item.w > 0 && item.h > 0)
   }
   assert.equal(new Set(items.map(p => p.x + ',' + p.depth)).size, many.length)
+})
+
+test('trail cubes taper toward the tail and grow smoothly as they approach the walker', () => {
+  const trail = createPRTrail(0)
+  const records = Array.from({ length: 80 }, (_, i) => ({ number: i + 1 }))
+  const sizes = trail.update(person, records).map(item => item.w)
+  assert.ok(sizes.every((w, i) => w > 0 && (!i || sizes[i - 1] > w)))
+  assert.ok(sizes.at(-1) < sizes[0] / 5)
+  const next = records.slice(1)
+  const frozen = trail.update(person, next, 0)
+  assert.deepEqual(frozen.map(item => item.w), sizes.slice(1))
+  const head = trail.update(person, next, .05)[0]
+  assert.ok(head.w > sizes[1] && head.w < sizes[0])
+  assert.ok(Math.abs(trail.update(person, next, 1)[0].w - sizes[0]) < .01)
 })

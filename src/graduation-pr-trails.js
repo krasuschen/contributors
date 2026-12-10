@@ -60,8 +60,15 @@ export function createPRTrail(index, terrain = {}) {
         // into the vacated space instead of jumping. A new feed starts fresh.
         const removed = items.length - records.length
         const sameTail = removed >= 0 && records.every((record, i) => items[i + removed].record.number === record.number)
+        let offset = 0, previousScale = 1
         items = records.map((record, i) => {
           const item = sameTail ? items[i + removed] : { distance: undefined }
+          // The gap between two centers follows the half-width of each cube.
+          const scale = .12 + .88 / (1 + .58 * i)
+          if (i) offset += (previousScale + scale) / 2
+          previousScale = scale
+          item.scale = scale
+          item.offset = offset
           item.record = record
           return item
         })
@@ -71,26 +78,31 @@ export function createPRTrail(index, terrain = {}) {
       const width = Math.max(15, Math.min(30, person.h * .47))
       const head = person.h * .22 + width * .56
       const reach = Math.min(maxLength, person.h * 4.8)
-      const gap = Math.min(width + 2, (reach - head) / Math.max(1, items.length - 1))
+      // Reserve space for the next throw even when a long queue has to pack tightly.
+      const leadGap = (items[1]?.offset ?? 0) * (width + 2)
+      const remaining = (items.at(-1)?.offset ?? 0) - (items[1]?.offset ?? 0)
+      const spacing = remaining > 0 ? Math.min(width + 2, (reach - head - leadGap) / remaining) : 0
       const ease = 1 - Math.exp(-Math.max(0, dt) / .09)
       // On replay, grow the head out from the walker, then each next cube
       // from its predecessor. Hidden cubes have no connector or hit target.
       const wave = Math.max(0, Math.min(1, regrowth)) * items.length
       const visible = wave < items.length ? items.slice(0, Math.ceil(wave)) : items
-      let segment = path.length - 1
+      let segment = path.length - 1, previousTarget = 0
       for (const [rank, item] of visible.entries()) {
-        const target = head + rank * gap
+        const target = rank ? head + leadGap + (item.offset - items[1].offset) * spacing : head
         item.distance = item.distance === undefined ? target : item.distance + (target - item.distance) * ease
         const growth = Math.min(1, wave - rank)
-        const s = tip.s - item.distance + (1 - growth) * (rank ? gap : head)
+        const s = tip.s - item.distance + (1 - growth) * (target - previousTarget)
+        previousTarget = target
         while (segment > 0 && path[segment].s > s) segment--
         const a = path[segment], b = path[segment + 1] ?? tip
         const f = b.s === a.s ? 0 : Math.max(0, Math.min(1, (s - a.s) / (b.s - a.s)))
         item.x = a.x + (b.x - a.x) * f
         item.depth = a.y + (b.y - a.y) * f
-        // Long releases still get one item per PR. Distant items pack more
-        // tightly; the next PR always keeps its readable full-size face.
-        item.w = growth * (rank ? Math.max(width * .42, Math.min(width, gap * 1.22)) : width)
+        // A follower grows into the head position at the same pace it moves forward.
+        const targetWidth = width * item.scale
+        item.baseWidth = item.baseWidth === undefined ? targetWidth : item.baseWidth + (targetWidth - item.baseWidth) * ease
+        item.w = growth * item.baseWidth
         item.h = item.w / 1.33
         item.y = item.depth - item.h / 2 - 1
       }
