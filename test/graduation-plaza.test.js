@@ -16,7 +16,7 @@ test('wandering plaza shows paused queues, removes the thrown head before landin
   const claimedSheet = { width: 1152, height: 168 }
   const atlas = { spriteFor: login => login === 'person179' ? { sheet: claimedSheet, tile: 2 } : { sheet, tile: 0 } }
   let count = 0, positions = [], origin, label, claimedCenter, maskSource, flightOrigin
-  let groundY, elevations = []
+  let groundY, cottageImage, elevations = []
   const paintedQueue = new Map()
   const airborne = new Set()
   const ctx = new Proxy({
@@ -26,6 +26,7 @@ test('wandering plaza shows paused queues, removes the thrown head before landin
     ellipse(x, y) { groundY = y },
     translate: (x, y) => { origin = [x, y] },
     drawImage(image, ...args) {
+      if (args.length === 2 && image.width === 399) cottageImage = image
       if (args.length === 2 && image.width === 1200) {
         count = 0
         positions = []
@@ -161,6 +162,8 @@ test('wandering plaza shows paused queues, removes the thrown head before landin
   state = { status: 'ready', records }
   for (const listen of listeners) listen(state)
   assert.deepEqual(queues.at(-1), [0, [1, 2]])
+  const damagedCottage = cottageImage
+  assert.ok(damagedCottage)
   let head
   for (let i = 0; i < 180 && queues.at(-1)[1].length === 2; i++) {
     head = paintedQueue.get('#1')
@@ -170,6 +173,7 @@ test('wandering plaza shows paused queues, removes the thrown head before landin
   assert.deepEqual([...paintedQueue.keys()], ['#2'])
   assert.ok(Math.hypot(head[0] - flightOrigin[0], head[1] - flightOrigin[1]) < 1)
   assert.deepEqual(delivered, []) // The head has left the trail but is still in flight.
+  assert.equal(cottageImage, damagedCottage, 'launching a PR does not repair the house')
   scene.setPaused(true)
   assert.equal(frames.size, 0)
   assert.equal(listeners.size, 1)
@@ -190,6 +194,8 @@ test('wandering plaza shows paused queues, removes the thrown head before landin
   assert.equal(listeners.size, 1)
   for (let i = 0; i < 180 && !delivered.length; i++) tick()
   assert.deepEqual(delivered, [1])
+  const partlyRepaired = cottageImage
+  assert.notEqual(partlyRepaired, damagedCottage)
   visibility([{ isIntersecting: false }])
   assert.equal(frames.size, 0)
   assert.equal(listeners.size, 0)
@@ -198,6 +204,8 @@ test('wandering plaza shows paused queues, removes the thrown head before landin
   assert.equal(listeners.size, 1)
   for (let i = 0; i < 250 && delivered.length === 1; i++) tick()
   assert.deepEqual(delivered, [1, 2])
+  assert.notEqual(cottageImage, partlyRepaired)
+  assert.notEqual(cottageImage, damagedCottage)
   assert.deepEqual(queues.at(-1), [0, []])
   for (const listen of listeners) listen({ status: 'loading', records: [] })
   assert.deepEqual(delivered, [1, 2, null])

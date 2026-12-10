@@ -122,9 +122,24 @@ function frontPoint(t, z) {
   return point(u + w * t, v + d, z)
 }
 
-function cottage(ctx, label) {
+const repairStages = 8
+const cottageEave = 76, cottageRidge = cottageEave + 57
+const cottageSign = point(cottageFootprint.u + cottageFootprint.w * .62,
+  cottageFootprint.v + cottageFootprint.d / 2, cottageRidge)
+
+function paintRepairGauge(ctx, progress) {
+  const [x, y] = cottageSign
+  ctx.save()
+  ctx.lineCap = 'round'
+  line(ctx, [x - 37, y - 26], [x + 37, y - 26], '#fff', 8)
+  line(ctx, [x - 37, y - 26], [x + 37, y - 26], '#c6d4eb', 4)
+  if (progress > 0) line(ctx, [x - 37, y - 26], [x - 37 + 74 * progress, y - 26], blue, 4)
+  ctx.restore()
+}
+
+function cottage(ctx, label, stage) {
   const { u, v, w, d } = cottageFootprint
-  const eave = 76
+  const eave = cottageEave
   const front = v + d
   const rightPoint = (t, z) => point(u + w, v + d * t, z)
   const frontRect = (x, y, w, h, color) => shape(ctx, [
@@ -142,6 +157,25 @@ function cottage(ctx, label) {
   frontRect(0.22, 25, 0.013, 31, '#879ac5')
   frontRect(0.39, 25, 0.013, 31, '#879ac5')
   frontRect(0.045, 19, 0.47, 4, '#a1add2')
+  if (stage < 3) {
+    // Boards sit on the window reveal, leaving the original frame visible behind them.
+    const plank = (x0, z0, x1, z1) => {
+      shape(ctx, [frontPoint(x0, z0), frontPoint(x1, z1), frontPoint(x1, z1 + 5), frontPoint(x0, z0 + 5)], '#b39e86')
+      for (const [x, z] of [[x0 + .014, z0], [x1 - .014, z1]]) {
+        const [px, py] = frontPoint(x, z + 2)
+        oval(ctx, px, py, 1.2, 1.2, '#665e66')
+      }
+    }
+    frontRect(.075, 25, .41, 31, '#677691')
+    plank(.06, 23, .50, 49)
+    if (stage < 2) plank(.06, 48, .50, 24)
+  }
+  if (stage < 4) {
+    for (const [start, z] of [[.555, 68], [.93, 44]]) {
+      const crack = [[start, z], [start - .023, z - 9], [start + .004, z - 13], [start - .035, z - 22]]
+      for (let i = 1; i < crack.length; i++) line(ctx, frontPoint(...crack[i - 1]), frontPoint(...crack[i]), '#9597a2', 1.8)
+    }
+  }
   frontRect(0.65, 8, 0.216, 52, '#586b9c')
   frontRect(0.663, 9, 0.19, 49, '#adc9f2')
   frontRect(0.679, 28, 0.155, 26, '#deecff')
@@ -154,19 +188,31 @@ function cottage(ctx, label) {
 
   // A standing-seam cobalt roof casts a deep fascia above the pale shopfront.
   const x0 = u - 0.021, x1 = u + w + 0.021, y0 = v - 0.028, y1 = front + 0.028, mid = (y0 + y1) / 2
-  const ridge = eave + 57, low = eave + 2
+  const ridge = cottageRidge, low = eave + 2
   shape(ctx, [point(x1, y0, low), point(x1, mid, ridge), point(x1, y1, low)], '#7488c4')
   shape(ctx, [point(x0, y0, low), point(x1, y0, low), point(x1, mid, ridge), point(x0, mid, ridge)], '#9bb7ff')
   const enamel = ctx.createLinearGradient(0, point(x0, mid, ridge)[1], 0, point(x1, y1, low)[1])
   enamel.addColorStop(0, '#6487f4')
   enamel.addColorStop(1, '#3456cf')
-  shape(ctx, [point(x0, mid, ridge), point(x1, mid, ridge), point(x1, y1, low), point(x0, y1, low)], enamel)
-  shape(ctx, [point(x0, y1, low), point(x1, y1, low), point(x1, y1, low - 6), point(x0, y1, low - 6)], '#263f99')
-  for (let i = 1; i < 10; i++) {
-    const x = x0 + (x1 - x0) * i / 10
-    line(ctx, point(x, mid, ridge), point(x, y1, low), '#7898f3', 2)
+  const rafter = (t, slope) => point(x0 + (x1 - x0) * t, mid + (y1 - mid) * slope, ridge + (low - ridge) * slope)
+  if (stage < 6) {
+    // Open bays reveal the interior and purlins until the new roof sheets reach them.
+    shape(ctx, [rafter(0, .17), rafter(1, .17), rafter(1, .95), rafter(0, .95)], '#69738c')
+    for (const slope of [.24, .58, .90]) line(ctx, rafter(0, slope), rafter(1, slope), '#b6a594', 4)
+    const installed = [0, 2, 5, 1, 4, 6, 0, 5, 3, 0]
+    for (const [i, milestone] of installed.entries()) {
+      const left = i / 10, right = (i + 1) / 10
+      if (stage >= milestone) {
+        shape(ctx, [rafter(left, 0), rafter(right, 0), rafter(right, 1), rafter(left, 1)], milestone ? enamel : '#8195bc')
+      }
+      line(ctx, rafter(left, 0), rafter(left, 1), stage >= milestone ? '#a0b6dd' : '#cab6a2', 2.5)
+    }
+  } else {
+    shape(ctx, [rafter(0, 0), rafter(1, 0), rafter(1, 1), rafter(0, 1)], enamel)
+    for (let i = 1; i < 10; i++) line(ctx, rafter(i / 10, 0), rafter(i / 10, 1), '#7898f3', 2)
   }
-  line(ctx, point(x0, mid, ridge), point(x1, mid, ridge), '#cbdcff', 4)
+  shape(ctx, [point(x0, y1, low), point(x1, y1, low), point(x1, y1, low - 6), point(x0, y1, low - 6)], stage < 6 ? '#827d87' : '#263f99')
+  line(ctx, rafter(0, 0), rafter(1, 0), stage < 6 ? '#b5aca4' : '#cbdcff', 4)
   // A small attic window sits in the gable, following the plane of its wall.
   const attic = (radius, color) => {
     const ring = Array.from({ length: 24 }, (_, i) => {
@@ -178,14 +224,24 @@ function cottage(ctx, label) {
   attic(10, '#dce7ff')
   attic(7, '#536da7')
   const awning = (t, far) => point(u + w * t, front + (far ? 0.037 : 0), far ? 53 : 66)
-  for (let i = 0; i < 7; i++) {
+  const stripes = stage === repairStages ? 7 : stage === 7 ? 4 : 0
+  for (let i = 0; i < stripes; i++) {
     const a = 0.044 + i * 0.068, b = a + 0.068
     shape(ctx, [awning(a, 0), awning(b, 0), awning(b, 1), awning(a, 1)], i % 2 ? '#f7f8ff' : '#8098e6')
     const [ax, ay] = awning(a, 1), [bx, by] = awning(b, 1)
     shape(ctx, [[ax, ay], [bx, by], [bx, by + 5], [ax, ay + 5]], i % 2 ? '#dfe4f6' : '#667dca')
   }
+  if (stage > 0 && stage < repairStages) {
+    // A ladder leans against the gable while the contributors fit the roof and awning.
+    const rail = (t, z) => {
+      const [x, y] = rightPoint(t, z)
+      return [x + 13 * (1 - z / eave), y + 4 * (1 - z / eave)]
+    }
+    for (const t of [.28, .43]) line(ctx, rail(t, 4), rail(t, eave), '#887a70', 3.5)
+    for (let z = 13; z < eave; z += 11) line(ctx, rail(.28, z), rail(.43, z), '#b59c81', 3)
+  }
   // This sign belongs to the same clickable object as the roof and doorway.
-  const [cx, anchorY] = point(u + w * 0.62, mid, ridge)
+  const [cx, anchorY] = cottageSign
   const y = anchorY - 60
   ctx.font = '600 21px "Helvetica Neue", system-ui, sans-serif'
   const signWidth = Math.max(154, Math.min(310, Math.ceil(ctx.measureText(label).width) + 64))
@@ -232,8 +288,8 @@ function layer(x, y, w, h, depth, paint) {
   return { image, x, y, depth, contains: (px, py) => opaque(image, px - x, py - y) }
 }
 
-export function createPlazaCottage(language) {
-  return layer(673, 48, 399, 381, point(0.83, 0.29)[1], ctx => cottage(ctx, sceneMessages[language].house))
+export function createPlazaCottage(language, stage = repairStages) {
+  return layer(673, 48, 399, 381, point(0.83, 0.29)[1], ctx => cottage(ctx, sceneMessages[language].house, stage))
 }
 
 function walkable(u, v) {
@@ -330,7 +386,8 @@ export function createGraduationPlaza(canvas, atlas, snapshot, {
     floor(ctx)
     drawDifyLogo(ctx, logo, 54, 42, 172)
   })
-  const house = createPlazaCottage(language)
+  let house = createPlazaCottage(language)
+  const cottageLayers = new Map([[repairStages, house]])
   const props = [house]
   for (const [i, [u, v]] of planted.entries()) {
     const [x, y] = point(u, v)
@@ -428,7 +485,6 @@ export function createGraduationPlaza(canvas, atlas, snapshot, {
 
   function gatherFor(delivery) {
     if (people.length < 2) return
-    timeline.issueMeetings.land()
     if (delivery.nearby) waitingGroups.set('nearby', delivery.nearby)
     // Overlapping deliveries can reach the cottage while a review request is still in flight.
     if (reviewLookup) return
@@ -467,6 +523,7 @@ export function createGraduationPlaza(canvas, atlas, snapshot, {
     if (!seconds || !flights.length) return
     for (const { art, delivery, turn } of flights) {
       if (art.advance(seconds)) {
+        timeline.receive()
         lastDelivered = delivery.record
         lastTurn = turn
         onDelivery?.(lastDelivered, turn)
@@ -495,6 +552,9 @@ export function createGraduationPlaza(canvas, atlas, snapshot, {
       p.feet = y + p.h * 0.018 - (p.remaining > 0 ? Math.abs(Math.sin(p.phase)) * p.h * 0.04 : 0)
     }
     timeline.advance(seconds, launch, advanceFlights)
+    const stage = readyRecords ? Math.floor(timeline.repairProgress * repairStages) : 0
+    if (!cottageLayers.has(stage)) cottageLayers.set(stage, createPlazaCottage(language, stage))
+    house = props[0] = cottageLayers.get(stage)
     const cheer = timeline.celebration
     const lift = 4 * cheer * (1 - cheer)
     throwing.clear()
@@ -509,7 +569,10 @@ export function createGraduationPlaza(canvas, atlas, snapshot, {
     items.sort((a, b) => a.depth - b.depth)
     for (const item of items) {
       if (item.owner) paintCube(item)
-      else if (item.image) paintProp(item)
+      else if (item.image) {
+        paintProp(item)
+        if (item === house && timeline.hasDeliveries) paintRepairGauge(ctx, timeline.repairProgress)
+      }
       else paintPerson(item, lift)
     }
     notifyQueue()

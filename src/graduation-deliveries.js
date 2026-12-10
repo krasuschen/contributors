@@ -33,6 +33,7 @@ export function createDeliveryTimeline(contributors) {
   const issueMeetings = createIssueMeetings(contributors)
 
   let queue = [], cursor = 0, elapsed = 0, recent = [], schedule, replay = false
+  let received = 0
   const pending = contributors.map(() => emptyQueue)
 
   function syncPending() {
@@ -64,6 +65,11 @@ export function createDeliveryTimeline(contributors) {
 
   return {
     issueMeetings,
+    receive() {
+      received++
+      issueMeetings.land()
+    },
+    get repairProgress() { return queue.length ? received / queue.length : 1 },
     get hasDeliveries() { return queue.length > 0 },
     get celebration() {
       if (!schedule || cursor < queue.length) return 0
@@ -92,7 +98,7 @@ export function createDeliveryTimeline(contributors) {
       issueMeetings.setRecords(next, changed)
       if (changed) {
         schedule = scheduleRound(queue)
-        cursor = 0
+        cursor = received = 0
         elapsed = 0
         replay = false
         recent = []
@@ -112,7 +118,7 @@ export function createDeliveryTimeline(contributors) {
         elapsed = next
         if (cursor === queue.length) {
           end -= period
-          elapsed = cursor = 0
+          elapsed = cursor = received = 0
           recent = []
           replay = true
           syncPending()

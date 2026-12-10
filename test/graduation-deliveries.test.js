@@ -213,3 +213,24 @@ test('each 10, 30 or 60 second lap finishes with a cheer after the last delivery
     assert.ok(Math.abs(landed.at(-1).due - (2 * budget - 1)) < 1e-8)
   }
 })
+
+test('the cottage counts receipts, keeps repairs across metadata updates and starts over after the cheer', () => {
+  const timeline = createDeliveryTimeline(contributors)
+  const records = [pr(4, '2025-02-02', 'alice'), pr(5, '2025-02-03', 'bob'), pr(6, '2025-02-04', 'outside')]
+  assert.equal(timeline.repairProgress, 1)
+  timeline.setRecords(records)
+  collectThrows(timeline, 1.3)
+  assert.equal(timeline.repairProgress, 0)
+  timeline.receive()
+  assert.equal(timeline.repairProgress, .5)
+  timeline.setRecords(records.map(record => ({ ...record, issues: [] })))
+  assert.equal(timeline.repairProgress, .5)
+  collectThrows(timeline, 7.8)
+  timeline.receive()
+  assert.ok(timeline.celebration > 0)
+  assert.equal(timeline.repairProgress, 1)
+  collectThrows(timeline, 1)
+  assert.equal(timeline.repairProgress, 0)
+  timeline.setRecords([])
+  assert.equal(timeline.repairProgress, 1)
+})
